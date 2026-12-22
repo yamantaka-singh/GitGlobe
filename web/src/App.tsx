@@ -6,6 +6,7 @@ import { SPACE } from './globe/palette';
 import { TIER_BUDGET } from './perf/useDeviceTier';
 import { useGlobeStore } from './store/useGlobeStore';
 
+import { hasWebGL2, makeRenderer } from './globe/renderer';
 import { Scene } from './globe/Scene';
 import { Hud } from './ui/Hud';
 
@@ -30,27 +31,10 @@ const MAX_GL_RECOVERIES = 2;
  *  - `depth: true`, near/far kept tight — a 0.01..100 range on a unit sphere
  *    keeps depth precision high enough that the core sphere occludes cleanly.
  */
-/**
- * Is WebGL actually available?
- *
- * Roughly 8% of sessions cannot render a canvas — old hardware, blocklisted
- * drivers, hardware acceleration switched off, some locked-down enterprise
- * browsers. Without this check they get a black rectangle and no explanation,
- * which is indistinguishable from the site being broken.
- */
-function hasWebGL() {
-  try {
-    const c = document.createElement('canvas');
-    return !!(c.getContext('webgl2') || c.getContext('webgl'));
-  } catch {
-    return false;
-  }
-}
-
 export function App() {
   const wrapper = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(true);
-  const [webgl] = useState(hasWebGL);
+  const [canDraw, setCanDraw] = useState(hasWebGL2);
   const entered = useGlobeStore((s) => s.entered);
   const dprCap = useGlobeStore((s) => TIER_BUDGET(s.tier).dprCap);
   const dprScale = useGlobeStore((s) => s.dprScale);
@@ -79,7 +63,7 @@ export function App() {
     };
   }, []);
 
-  if (!webgl) {
+  if (!canDraw) {
     return (
       <div className="app">
         {/* A crawler without a GPU reads this, so it says what the site is. It scrolls on a short screen. */}
@@ -87,12 +71,12 @@ export function App() {
           <h1>Find open-source projects near the ones you know</h1>
           <p>200,000 GitHub projects on one planet. Projects that do the same work share the same ground.</p>
           <p>
-            The map needs WebGL, and this browser can't render it. It usually means hardware
-            acceleration is switched off, or the GPU driver is blocked.
+            The map needs WebGL 2, and this browser or its graphics chip does not offer it. You can
+            still browse the projects by topic.
           </p>
           <p className="muted">
-            Try enabling hardware acceleration in your browser settings, or open the site in a
-            recent version of Chrome, Firefox, Edge, or Safari.
+            To see the map on a phone, update Chrome and Android System WebView, or try Firefox. On a
+            computer, switch on hardware acceleration in the browser's settings.
           </p>
           <p>
             {/* 44px high for a finger. */}
@@ -114,7 +98,9 @@ export function App() {
         key={glKey}
         frameloop={visible ? 'always' : 'never'}
         dpr={Math.min(window.devicePixelRatio, dprCap) * dprScale}
-        gl={{
+        flat
+        gl={(defaults) => makeRenderer({
+          ...defaults,
           // The planet's edge and the rubble need it on an ordinary screen. On a
           // sharp one the pixels are small enough, and it would cost four times more.
           antialias: window.devicePixelRatio < 2,
@@ -122,8 +108,7 @@ export function App() {
           depth: true,
           stencil: false,
           powerPreference: 'high-performance',
-          toneMapping: THREE.NoToneMapping,
-        }}
+        } as THREE.WebGLRendererParameters, () => setCanDraw(false))}
         camera={{ fov: 40, near: 0.0001, far: 100, position: [0, 0.7, 2.6] }}
         onCreated={({ gl }) => {
           gl.setClearColor(new THREE.Color(SPACE), 1);
