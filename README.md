@@ -243,6 +243,8 @@ uv run gitglobe snapshot   # writes web/data/snapshot.jsonl.gz for the site
 - Once a week the job commits `.github/data-status.json`. GitHub turns off a schedule after 60 days without a commit, and this prevents that.
 - When a daily or manual run on `main` fails, it opens a GitHub issue if the deploy job or the weekly commit job failed or was cancelled. Not every run that leaves the site undeployed opens one: a failed refresh or publish is tried again the next day, and opens an issue only once the snapshot is missing or more than 3 days old. There is never more than one of these issues open.
 
+The site used to live at `gitglobe-yd-mj.vercel.app`. That address redirects to the live site: `web/vercel.json` says so, and Vercel applies it on every push to `main`.
+
 The deploy is the last step, so a failure leaves the live site as it was. A manual run on another branch builds and tests the site without refreshing or deploying.
 
 Runs go one at a time, so a push during a refresh deploys after the refresh ends. Only one run can wait: a newer one, scheduled or manual, replaces a waiting push run, which then shows as cancelled. A scheduled run deploys that push too, but only if its refresh succeeds. To deploy without a refresh, open the newest push run in the **Actions** tab and choose **Re-run all jobs**.

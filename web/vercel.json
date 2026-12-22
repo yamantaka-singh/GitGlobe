@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "",
+  "buildCommand": "",
+  "redirects": [
+    {
+      "source": "/(.*)",
+      "destination": "https://gitglobe.yamantakasingh.workers.dev/$1",
+      "permanent": true
+    }
+  ]
+}
