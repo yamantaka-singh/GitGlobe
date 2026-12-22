@@ -212,7 +212,8 @@ export function RepoDetailPanel() {
         <dt>Domain</dt>
         <dd style={{ color: '#FFFFFF' }}>{domainName}</dd>
         <dt>Global rank</dt>
-        <dd style={{ color: '#FFFFFF' }}>{describeRank(scores.starRank)}</dd>
+        {/* Ranks load with the band, so an undrawn repository's is unknown, not absent. */}
+        <dd style={{ color: '#FFFFFF' }}>{ref ? describeRank(scores.starRank) : '—'}</dd>
         {scores.score !== undefined && (
           <>
             <dt>Score</dt>
