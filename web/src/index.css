@@ -654,6 +654,7 @@ button {
   top: calc(100% + 10px);
   left: 0;
   width: 100%;
+  max-height: min(400px, 60vh);
   max-height: min(400px, 60dvh);
   padding: 10px;
   overflow-y: auto;
@@ -691,6 +692,7 @@ button {
   position: fixed;
   inset: auto var(--right) var(--bottom) var(--left);
   width: auto;
+  max-height: 80vh;
   max-height: 80dvh;
   padding: 20px 16px 16px;
   margin: 0;
@@ -825,6 +827,7 @@ button {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  max-height: 68vh;
   max-height: 68dvh;
   padding: 20px;
   overflow-y: auto;
@@ -864,6 +867,11 @@ button {
     padding: 12px 0;
     margin-block: -10px;
   }
+}
+
+/* No swatch stands before it. */
+.detail-panel__counts {
+  margin-left: 0;
 }
 
 .detail-panel__desc .note {
@@ -1069,6 +1077,7 @@ button {
   z-index: 9;
   display: grid;
   gap: 14px;
+  max-height: 64vh;
   max-height: 64dvh;
   padding: 20px;
   overflow-y: auto;
@@ -1218,6 +1227,7 @@ button {
     right: auto;
     bottom: auto;
     width: min(360px, 46vw);
+    max-height: calc(100vh - var(--top) - var(--bottom) - 64px);
     max-height: calc(100dvh - var(--top) - var(--bottom) - 64px);
     animation-name: side;
   }
@@ -1227,6 +1237,7 @@ button {
     bottom: auto;
     left: auto;
     width: min(320px, 46vw);
+    max-height: calc(100vh - var(--top) - var(--bottom) - 64px);
     max-height: calc(100dvh - var(--top) - var(--bottom) - 64px);
   }
   .menu {

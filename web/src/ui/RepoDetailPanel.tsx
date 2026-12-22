@@ -19,6 +19,8 @@ import { group } from './num';
 /** Hubs have thousands of links; the list is for browsing, the count is exact. */
 const MAX_LISTED = 500;
 
+const plural = (n: number, one: string, many: string) => `${group(n)} ${n === 1 ? one : many}`;
+
 const NO_LINKS: RepoLinks = { dependent: [], dependency: [], together: [] };
 
 /** The link lists, with the colour their lines have on the globe. */
@@ -128,6 +130,9 @@ export function RepoDetailPanel() {
     ? [`${group(repo.stars)} stars`, repo.language, repo.license, activity].filter(Boolean)
     : [];
 
+  const hasPackageLinks = links.dependent.length + links.dependency.length > 0;
+  /** Most projects are not packages, so a 0 there would claim more than the data knows. */
+  const countOf = (key: Relation) => (key === 'together' || hasPackageLinks ? group(links[key].length) : 'None found');
   const activeList = showList ? links[showList].slice(0, MAX_LISTED) : [];
 
   const onSelectNode = (id: number) => {
@@ -200,6 +205,14 @@ export function RepoDetailPanel() {
         </div>
       )}
 
+      {/* The peek hides the lists, so it says that they are there. */}
+      {!expanded && graph && hasPackageLinks && (
+        <button className="cluster-link detail-panel__counts" onClick={() => setExpanded(true)}>
+          {plural(links.dependent.length, 'dependent', 'dependents')} ·{' '}
+          {plural(links.dependency.length, 'dependency', 'dependencies')}
+        </button>
+      )}
+
       <div className="detail-panel__actions">
         {!data?.missing && identity.fullName && (
           <a href={url} target="_blank" rel="noopener noreferrer" className="btn btn--primary">
@@ -223,16 +236,21 @@ export function RepoDetailPanel() {
             className="btn"
             aria-expanded={showList === key}
             aria-pressed={showList === key}
-            aria-label={`${label}: ${graph ? group(links[key].length) : graphFailed ? 'not loaded' : 'loading'}`}
+            aria-label={`${label}: ${graph ? countOf(key) : graphFailed ? 'not loaded' : 'loading'}`}
             onClick={() => setShowList(showList === key ? null : key)}
           >
             <span>
               <span className="line-key" style={{ background: line }} />
               {label}
             </span>
-            <strong>{graph ? group(links[key].length) : graphFailed ? '—' : '…'}</strong>
+            <strong>{graph ? countOf(key) : graphFailed ? '—' : '…'}</strong>
           </button>
         ))}
+        {graph && !hasPackageLinks && (
+          <p className="note">
+            Dependents and dependencies are known only for packages on npm, PyPI, Cargo and RubyGems.
+          </p>
+        )}
       </div>
 
       {showList && (
