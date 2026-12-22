@@ -259,7 +259,9 @@ class TestCommand(TempDir):
         self._assert_refused(self._run(rows, {"a/0": None}, "--batch", "10"), "1 of 10")
 
     def test_an_unanswered_repository_keeps_its_row_and_is_first_in_the_next_run(self):
-        rows = [full("a/a", "2026-08-01"), gone("b/b"), *(full(f"c/{i}") for i in range(98))]
+        # Both known, so both count: exactly the 2% that is allowed.
+        rows = [full("a/a", "2026-08-01"), full("b/b", "2026-07-01"),
+                *(full(f"c/{i}") for i in range(98))]
         answers = {"a/a": UNANSWERED, "b/b": UNANSWERED}
         code, output = self._run(rows, answers, "--batch", "100")
         self.assertEqual(code, 0)
@@ -283,6 +285,27 @@ class TestCommand(TempDir):
         self.assertIn("1 went unanswered", output)
         after = read_snapshot(self.snapshot)
         self.assertEqual(after[2:4], [rows[2], gone("a/3")])
+
+    def test_an_unanswered_repository_that_was_already_missing_is_not_lost(self):
+        rows = [*(gone(f"g/{i}") for i in range(50)), *(full(f"a/{i}") for i in range(50))]
+        silent = dict.fromkeys([f"g/{i}" for i in range(50)], UNANSWERED)
+        code, output = self._run(rows, silent | {"a/0": UNANSWERED, "a/1": None}, "--batch", "100")
+        self.assertEqual(code, 0)
+        self.assertIn("51 went unanswered", output)
+        after = read_snapshot(self.snapshot)
+        self.assertEqual(after[:52], [*rows[:51], gone("a/1")])
+
+        lost = silent | {"a/0": UNANSWERED, "a/1": None, "a/2": UNANSWERED}
+        self._assert_refused(self._run(rows, lost, "--batch", "100"),
+                             "3 of 100 repositories were lost at once (1 newly missing, 2 unanswered)")
+
+    def test_a_refusal_names_some_of_the_repositories_that_are_gone(self):
+        rows = [gone("g/g"), *(full(f"a/{i}") for i in range(30))]
+        lost = dict.fromkeys(["g/g", *(f"a/{i}" for i in range(12))])
+        result = self._run(rows, lost, "--batch", "31")
+        self._assert_refused(result, "Newly missing: " + ", ".join(f"a/{i}" for i in range(10)))
+        self.assertNotIn("a/10", result[1])
+        self.assertNotIn("g/g", result[1])
 
     def test_repositories_already_missing_do_not_count_as_newly_missing(self):
         code, _ = self._run([gone("a/a"), gone("b/b")], {"a/a": None, "b/b": None}, "--batch", "2")

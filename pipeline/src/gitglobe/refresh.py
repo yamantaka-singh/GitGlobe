@@ -25,9 +25,13 @@ from .snapshot import SNAPSHOT_FORMAT, globe_names, row_from_github, write_snaps
 #: One seventh a day rechecks every repository about once a week.
 DAYS_PER_CYCLE = 7
 
-#: More repositories than this gone or unanswered in one batch means GitHub or
-#: our token is at fault, not the repositories.
+#: More repositories than this newly gone or unanswered in one batch means GitHub
+#: or our token is at fault, not the repositories. One that was already missing
+#: has nothing left to lose, so it does not count.
 MAX_LOST_PERCENT = 2
+
+#: How many of the gone repositories a refusal names, so a person can check them.
+EXAMPLES = 10
 
 #: GitHub knows neither, so a refresh carries them over.
 KEPT_FIELDS = ("summary", "onboardingEase")
@@ -121,20 +125,27 @@ def merge(rows: Sequence[Row], fetched: Mapping[str, Row | None], today: str) ->
     return [pick(row) for row in rows]
 
 
-def _count_newly_missing(before: Sequence[Row], after: Sequence[Row]) -> int:
-    return sum(
-        "missing" in new and "missing" not in old for old, new in zip(before, after, strict=True)
-    )
+def _newly_missing(before: Sequence[Row], after: Sequence[Row]) -> list[str]:
+    return [
+        new["name"]
+        for old, new in zip(before, after, strict=True)
+        if "missing" in new and "missing" not in old
+    ]
 
 
-def _check_losses(newly_missing: int, unanswered: int, looked_up: int) -> None:
-    """Raises ValueError when too many repositories were lost at once."""
-    lost = newly_missing + unanswered
+def _check_losses(newly_missing: Sequence[str], unanswered: int, looked_up: int) -> None:
+    """Raises ValueError when too many repositories were lost at once.
+
+    `unanswered` leaves out the repositories that were already missing.
+    """
+    lost = len(newly_missing) + unanswered
     if lost * 100 > MAX_LOST_PERCENT * looked_up:
+        examples = ", ".join(newly_missing[:EXAMPLES]) or "none"
         raise ValueError(
             f"{lost:,} of {looked_up:,} repositories were lost at once "
-            f"({newly_missing:,} newly missing, {unanswered:,} unanswered); "
-            f"the limit is {MAX_LOST_PERCENT}%. Snapshot left unchanged"
+            f"({len(newly_missing):,} newly missing, {unanswered:,} unanswered); "
+            f"the limit is {MAX_LOST_PERCENT}%. Snapshot left unchanged. "
+            f"Newly missing: {examples}"
         )
 
 
@@ -172,15 +183,18 @@ async def refresh(
     now = datetime.now(timezone.utc)
     today = now.strftime("%Y-%m-%d")
     merged = merge(rows, fetched, today)
+    newly_missing = _newly_missing(rows, merged)
+    unanswered = set(names) - fetched.keys()
+    already_missing = {row["name"] for row in rows if "missing" in row}
+    _check_losses(newly_missing, len(unanswered - already_missing), len(names))
     result = RefreshResult(
         looked_up=len(names),
-        newly_missing=_count_newly_missing(rows, merged),
-        unanswered=sum(name not in fetched for name in names),
+        newly_missing=len(newly_missing),
+        unanswered=len(unanswered),
         repositories=len(merged),
         missing=sum("missing" in row for row in merged),
         oldest_check=min((row["checkedAt"] for row in merged if "missing" not in row), default=None),
     )
-    _check_losses(result.newly_missing, result.unanswered, result.looked_up)
     # Status first: if it cannot be written, the snapshot is still untouched.
     if status is not None:
         _write_status(status, result, today)
