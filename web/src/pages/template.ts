@@ -45,23 +45,24 @@ body {
   font-variant-numeric: lining-nums;
   overflow-wrap: anywhere;
 }
-header, main, footer { width: 100%; max-width: 44rem; margin: 0 auto; }
+header, main, footer { width: 100%; max-width: 68rem; margin: 0 auto; }
 main { flex: 1; }
 h1, h2, h3 { margin: 0; font-family: var(--head); font-weight: 500; line-height: 1.25; text-wrap: balance; }
 h1 { font-size: clamp(30px, 6vw, 44px); }
 h2 { margin-top: 48px; font-size: 22px; }
 h3 { font-size: 17px; }
-p { margin: 12px 0 0; text-wrap: pretty; }
-ol { margin: 0; padding: 0; list-style: none; }
+p { max-width: 40rem; margin: 12px 0 0; text-wrap: pretty; }
+ol, ul { margin: 0; padding: 0; list-style: none; }
 a { color: inherit; text-underline-offset: 3px; }
 :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 header, footer { font: 400 15px/20px var(--head); }
-header ol, footer { display: flex; flex-wrap: wrap; column-gap: 20px; }
+header ol, footer { display: flex; flex-wrap: wrap; column-gap: 12px; }
 header { padding: max(8px, env(safe-area-inset-top)) 0 32px; }
-header li { padding: 12px 0; color: var(--text-2); }
-header li + li::before { content: "/"; margin-right: 20px; }
-header a, footer a { display: inline-block; padding: 12px 0; }
-header li a { padding: 0; color: var(--text); }
+/* The slash follows its step, so that no wrapped line starts with one. */
+header li:not(:last-child)::after { content: "/"; margin-left: 12px; color: var(--text-2); }
+header a, header [aria-current], footer a { display: inline-block; padding: 12px 0; }
+header [aria-current] { color: var(--text-2); }
+footer { column-gap: 20px; }
 header .home { font-weight: 500; text-decoration: none; }
 footer { margin-top: 56px; padding-bottom: max(24px, env(safe-area-inset-bottom)); color: var(--text-2); }
 .muted { color: var(--text-2); }
@@ -86,12 +87,34 @@ footer { margin-top: 56px; padding-bottom: max(24px, env(safe-area-inset-bottom)
 .facts dd { margin: 4px 0 0; }
 .project { padding: 16px 0; }
 .project p { margin-top: 4px; }
-.project h3 a { display: inline-block; padding: 8px 0; }
+/* 20px of text and 12px above and below make a target of 44px. */
+.project h3 a, .onmap, .links a, .facts a, .people a { display: inline-block; padding: 12px 0; line-height: 20px; }
+.onmap { font: 400 14px/20px var(--head); }
+.links { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); column-gap: 32px; margin-top: 8px; }
+.links a { display: block; }
+.links span { display: block; font-size: 14px; }
+.bullets { max-width: 40rem; margin-top: 12px; padding-left: 20px; list-style: disc; }
+ol.bullets { list-style: decimal; }
+.bullets li { margin-top: 8px; }
+.split { margin-top: 48px; }
+.split h2 { margin-top: 0; }
+.qa h3 { margin-top: 24px; }
+.qa h3:first-child { margin-top: 12px; }
+.people { display: flex; flex-wrap: wrap; gap: 16px 40px; margin-top: 16px; }
+.people li { display: flex; align-items: center; gap: 12px; }
+.people img { border-radius: 50%; }
+.people a { margin-right: 16px; }
 body:has(.lost) > * { max-width: 72rem; }
 .lost { display: grid; align-items: center; gap: 24px; }
 .lost svg { display: block; width: 100%; max-width: 560px; margin: 0 auto; }
 @media (min-width: 600px) {
   .facts { grid-template-columns: 1fr 1fr; }
+}
+@media (min-width: 900px) {
+  .facts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .projects { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 48px; }
+  .split { display: grid; grid-template-columns: 16rem minmax(0, 1fr); column-gap: 48px; }
+  .split > div > :first-child { margin-top: 0; }
 }
 @media (min-width: 720px) {
   .lost { grid-template-columns: 1fr 1.1fr; }
@@ -160,7 +183,7 @@ ${structured.map(jsonLd)}
 <body>
 <header>${trail(crumbs)}</header>
 ${body}
-<footer><a href="/">Open the map</a><a href="/topics/">All topics</a></footer>
+<footer><a href="/">Open the map</a><a href="/topics/">All topics</a><a href="/about/">About</a></footer>
 </body>
 </html>
 `.html;

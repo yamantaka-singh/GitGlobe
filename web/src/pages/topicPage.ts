@@ -1,15 +1,27 @@
 import { activityLabel, formatDay } from '../data/activity';
 import type { RepoRow } from '../data/repos';
 import { describe } from '../repo/describe';
+import { slugOf } from '../repo/slug';
 import { group } from '../ui/num';
 import { html, repoUrl, type Html } from './escape';
+import { SITE_NAME } from './site';
 import { renderPage } from './template';
 import type { Topic } from './world';
 
 const MAX_LISTED = 50;
 const MAX_LANGUAGES = 3;
+/** Search results cut a longer title short, so the site's name gives way first. */
+const MAX_TITLE = 65;
 
 const percent = (part: number, whole: number): string => `${Math.round((part / whole) * 100)}%`;
+
+export const topicPath = ({ slug }: Topic): string => `/topics/${slug}/`;
+/** The anchor of a region in the topic index. */
+export const regionId = (region: string): string => `region-${slugOf(region)}`;
+export const projectCount = (n: number): string => `${group(n)} ${n === 1 ? 'project' : 'projects'}`;
+
+export const topicLink = (topic: Topic): Html =>
+  html`<li><a href="${topicPath(topic)}">${topic.label} <span class="muted">${projectCount(topic.projects.length)}</span></a></li>`;
 
 function languages(projects: readonly RepoRow[]): string {
   const counts = new Map<string, number>();
@@ -40,6 +52,7 @@ function projectItem(project: RepoRow): Html {
 <h3>${url ? html`<a href="${url}" rel="nofollow ugc">${project.name}</a>` : project.name}</h3>
 <p>${describe(project, '').text}</p>
 <p class="muted">${facts.join(' · ')}</p>
+${url ? html`<a class="onmap" href="/?project=${project.name}" rel="nofollow" aria-label="Show ${project.name} on the map">Show on the map</a>` : ''}
 </li>
 `;
 }
@@ -59,18 +72,20 @@ const listData = (topic: Topic, listed: readonly RepoRow[]): object => ({
 });
 
 /** Says "projects in this neighbourhood", never "Kubernetes projects": a place on the map is a hint. */
-export function topicPage(topic: Topic): string {
-  const { label, region, projects, checked } = topic;
-  const path = `/topics/${topic.slug}/`;
-  const total = group(projects.length);
+export function topicPage(topic: Topic, near: readonly Topic[]): string {
+  const { label, region, slug, projects, checked } = topic;
+  const path = topicPath(topic);
+  const total = `${group(projects.length)} GitHub ${projects.length === 1 ? 'project' : 'projects'}`;
   const listed = projects.slice(0, MAX_LISTED);
   const from = formatDay(checked.from);
   const to = formatDay(checked.to);
+  const title = `${label} neighbourhood: ${total}`;
+  const titled = `${title} | ${SITE_NAME}`;
 
   return renderPage({
     path,
-    title: `${label} neighbourhood: ${total} GitHub projects | GitGlobe`,
-    description: `${total} GitHub projects in the ${label} neighbourhood of GitGlobe: their most used languages, how many are active, and the ${listed.length} with the most stars.`,
+    title: titled.length > MAX_TITLE ? title : titled,
+    description: `${total} in the ${label} neighbourhood of GitGlobe: their most used languages, how many are active, and the ${listed.length} with the most stars.`,
     crumbs: [
       { name: 'GitGlobe', path: '/' },
       { name: 'Topics', path: '/topics/' },
@@ -78,18 +93,22 @@ export function topicPage(topic: Topic): string {
     ],
     data: [listData(topic, listed)],
     body: html`<main>
-<h1>${label}</h1>
-<p>${total} GitHub projects in this neighbourhood of the map, in the region ${region}. Projects are placed by what their READMEs say, so a place on the map is a hint and not a label.</p>
-<p class="actions"><a class="btn btn--primary" href="/">Open the map</a></p>
+<h1>${label}: open-source projects on GitHub</h1>
+<p>${total} in this neighbourhood of the map, in the region ${region}. Projects are placed by what their READMEs and descriptions say, so some may be about something other than the name suggests.</p>
+<p class="actions"><a class="btn btn--primary" href="/?topic=${slug}" rel="nofollow">See it on the map</a></p>
 <dl class="facts">
 <div><dt>Most used languages</dt><dd>${languages(projects)}</dd></div>
 <div><dt>Activity</dt><dd>${percent(projects.filter(isActive).length, projects.length)} had a push in the 60 days before we checked</dd></div>
 <div><dt>Checked on GitHub</dt><dd>${from === to ? `On ${to}` : `Between ${from} and ${to}`}</dd></div>
+<div><dt>Region</dt><dd><a href="/topics/#${regionId(region)}">${region}</a></dd></div>
 </dl>
 <h2>Projects with the most stars</h2>
 <p class="muted">Project owners wrote the descriptions.</p>
-<ol>
+<ol class="projects">
 ${listed.map(projectItem)}</ol>
+<h2>Nearby topics</h2>
+<p class="muted">The closest neighbourhoods on the map.</p>
+<ul class="links">${near.map(topicLink)}</ul>
 </main>`,
   });
 }
