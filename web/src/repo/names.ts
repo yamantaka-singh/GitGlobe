@@ -77,6 +77,11 @@ export function hasRealNames(): boolean {
   return realNames.length > 0;
 }
 
+/** Identity by node ordinal, which is one less than the tile's `repoId`. */
+export function identityOf(ordinal: number): RepoIdentity {
+  return repoIdentity(ordinal + 1, 0);
+}
+
 /** By ordinal. Sparse if a names file failed to load. */
 export function allNames(): readonly (string | undefined)[] {
   return realNames;

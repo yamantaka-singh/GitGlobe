@@ -15,6 +15,8 @@ import { readNames } from './build-data';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DATA = resolve(HERE, '../public/data/search');
 const K = 10;
+/** What the prototype scored. Search may improve on it, never ship below it. */
+const MIN_RECALL = 0.35;
 
 /**
  * Checked at rank 1, not rank 10: searching a repository by its exact name has
@@ -59,7 +61,8 @@ async function main(): Promise<void> {
     total += score;
     console.log(`${score.toFixed(2).padStart(7)}  ${query}`);
   }
-  console.log(`recall@${K} = ${(total / cases.length).toFixed(3)} over ${cases.length} queries\n`);
+  const mean = total / cases.length;
+  console.log(`recall@${K} = ${mean.toFixed(3)} over ${cases.length} queries\n`);
 
   let first = 0;
   for (const [query, expected] of NAME_LOOKUPS) {
@@ -69,6 +72,9 @@ async function main(): Promise<void> {
     console.log(`${(ok ? 'yes' : 'NO').padStart(7)}  ${query} -> ${got ?? '(nothing)'}`);
   }
   console.log(`exact name at rank 1: ${first}/${NAME_LOOKUPS.length}`);
+  if (mean < MIN_RECALL || first < NAME_LOOKUPS.length) {
+    throw new Error(`search got worse: needs recall ${MIN_RECALL} and every exact name first.`);
+  }
 }
 
 main().catch((error: unknown) => {

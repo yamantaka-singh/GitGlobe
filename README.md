@@ -185,12 +185,12 @@ git clone https://github.com/yamantaka-singh/GitGlobe && cd GitGlobe
 cd web && npm install
 
 # The data snapshot is a release asset, not part of the repository.
-gh release download data-snapshot --pattern snapshot.jsonl.gz --dir data
+gh release download data-snapshot --repo yamantaka-singh/GitGlobe --pattern snapshot.jsonl.gz --dir data
 npm run build:data         # details + search index, into public/data
 npm run dev
 ```
 
-`npm run eval:search` scores search against the 30-query eval set.
+`npm run eval:search` scores search against the 30-query eval set, and fails if it drops below 0.35 or misses an exact name.
 
 ### Rebuilding the corpus
 
@@ -220,12 +220,13 @@ uv run gitglobe snapshot   # writes web/data/snapshot.jsonl.gz for the site
 
 `.github/workflows/site.yml` builds, tests and publishes on every push to `main`. The deploy is the last step, so a failure leaves the live site as it was. Set up once:
 
-1. Upload the snapshot: `gh release create data-snapshot web/data/snapshot.jsonl.gz --title "Data snapshot" --notes "Read by the site build." --latest=false`
-2. In Cloudflare, create an API token from the **Edit Cloudflare Workers** template.
-3. In the GitHub repository settings, under **Secrets and variables > Actions**, add the token as the secret `CLOUDFLARE_API_TOKEN` and your account ID as the variable `CLOUDFLARE_ACCOUNT_ID`.
-4. Enable Actions on the repository, which GitHub turns off for forks.
+1. Upload the snapshot: `gh release create data-snapshot web/data/snapshot.jsonl.gz --repo yamantaka-singh/GitGlobe --title "Data snapshot" --notes "Read by the site build." --latest=false`
+2. In Cloudflare, open **Workers & Pages** once and register the account's `workers.dev` subdomain. Without it the first deploy fails.
+3. Under **Account API tokens**, create a token from the **Edit Cloudflare Workers** template, limited to this one account.
+4. In the GitHub repository settings, under **Secrets and variables > Actions**, add the token as the secret `CLOUDFLARE_API_TOKEN` and your account ID as the variable `CLOUDFLARE_ACCOUNT_ID`.
+5. Enable Actions on the repository, which GitHub turns off for forks, then run the **Site** workflow by hand.
 
-To refresh the data, run `gitglobe snapshot`, then `gh release upload data-snapshot web/data/snapshot.jsonl.gz --clobber`, and run the workflow.
+To refresh the data, run `gitglobe snapshot`, then `gh release upload data-snapshot web/data/snapshot.jsonl.gz --repo yamantaka-singh/GitGlobe --clobber`, and run the workflow.
 
 ---
 

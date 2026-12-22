@@ -9,7 +9,7 @@ export type { Shard };
 export interface SearchSources {
   loadShard(n: number): Promise<Shard>;
   loadDocs(): Promise<Uint8Array>;
-  /** By ordinal. An unnamed repository is never returned: there is nothing true to call it. */
+  /** By ordinal. May still have holes; a search then fails rather than hide repositories. */
   names(): readonly (string | undefined)[];
 }
 
@@ -26,7 +26,7 @@ export interface Scored {
   approachable: boolean;
 }
 
-export const STAR_WEIGHT = 0.2;
+const STAR_WEIGHT = 0.2;
 const EXACT_BONUS = 0.5;
 const PREFIX_BONUS = 0.3;
 const MIN_PREFIX_LENGTH = 2;
@@ -42,6 +42,20 @@ async function loadShards(
     numbers.map(async (n) => [n, await sources.loadShard(n)] as const),
   );
   return new Map(loaded);
+}
+
+/**
+ * Most names arrive in the last file. Ranking without it would quietly drop
+ * four repositories in five and look like a poor search.
+ */
+function requireAllNames(
+  names: readonly (string | undefined)[],
+  count: number,
+): readonly string[] {
+  if (names.length !== count || names.includes(undefined)) {
+    throw new Error('Repository names did not finish loading. Try reloading the page.');
+  }
+  return names as readonly string[];
 }
 
 /** IDF-weighted share of the query each document matches. */
@@ -65,15 +79,10 @@ function textScores(
   return new Map([...sums].map(([ordinal, sum]) => [ordinal, total > 0 ? sum / total : 0]));
 }
 
-function nameBonuses(
-  query: string,
-  names: readonly (string | undefined)[],
-  count: number,
-): Map<number, number> {
+function nameBonuses(query: string, names: readonly string[]): Map<number, number> {
   const prefixable = !/\s/.test(query) && query.length >= MIN_PREFIX_LENGTH;
   const bonuses = new Map<number, number>();
   names.forEach((name, ordinal) => {
-    if (name === undefined || ordinal >= count) return;
     const full = name.toLowerCase();
     const repo = full.slice(full.indexOf('/') + 1);
     if (full === query || repo === query) bonuses.set(ordinal, EXACT_BONUS);
@@ -89,11 +98,9 @@ export async function scoreQuery(sources: SearchSources, query: string): Promise
   const terms = [...new Set(tokenize(q))];
   const [docs, shards] = await Promise.all([sources.loadDocs(), loadShards(sources, terms)]);
   const count = docs.length / 2;
-  const names = sources.names();
+  const bonus = nameBonuses(q, requireAllNames(sources.names(), count));
   const text = textScores(terms, shards, count);
-  const bonus = nameBonuses(q, names, count);
   return [...new Set([...text.keys(), ...bonus.keys()])]
-    .filter((ordinal) => names[ordinal] !== undefined)
     .map((ordinal) => ({
       ordinal,
       score:

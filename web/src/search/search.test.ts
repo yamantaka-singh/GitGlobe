@@ -36,10 +36,13 @@ describe('name bonus', () => {
     expect(await run('react na')).toEqual([]);
   });
 
-  it('skips names that have not loaded', async () => {
-    const names = new Array<string | undefined>(3);
-    names[2] = 'o/react';
-    expect(await run('react', sourcesFor(names, [0, 0, 0], [0, 0, 0]))).toEqual([2]);
+  it('fails while any name is missing, instead of hiding repositories', async () => {
+    const hole = new Array<string | undefined>(3);
+    hole[2] = 'o/react';
+    for (const names of [hole, ['o/react'], []]) {
+      const sources = { ...sourcesFor(['a/a', 'b/b', 'o/react']), names: () => names };
+      await expect(run('react', sources)).rejects.toThrow('names did not finish loading');
+    }
   });
 });
 
@@ -48,13 +51,27 @@ describe('createSearch', () => {
     expect(await run('react', sourcesFor(['a/react', 'b/react'], [10, 200]))).toEqual([1, 0]);
   });
 
-  it('never returns a repository whose name did not load', async () => {
+  it('ignores a posting beyond the last repository', async () => {
     const sources: SearchSources = {
-      ...sourcesFor([undefined, 'o/cache']),
-      // Both match "cache"; ordinal 0 is the better match but has no name.
-      loadShard: async () => ({ cach: [100, 0, 200, 1, 100] }),
+      ...sourcesFor(['o/one', 'o/two']),
+      loadShard: async () => ({ cach: [100, 1, 100, 1, 255] }), // ordinals 1 and 2
     };
     expect(await run('cache', sources)).toEqual([1]);
+  });
+
+  it('reads only the first 200 characters of a query', async () => {
+    const loaded = new Set<number>();
+    const sources: SearchSources = {
+      ...sourcesFor(['o/one']),
+      loadShard: async (n) => {
+        loaded.add(n);
+        return {};
+      },
+    };
+    await run(Array.from({ length: 1_000 }, (_, i) => `w${1_000 + i}`).join(' '), sources);
+    // "w1000 " is six characters: 33 whole words and a fragment fit in 200.
+    expect(loaded.size).toBeGreaterThan(20);
+    expect(loaded.size).toBeLessThanOrEqual(34);
   });
 
   it('filters to approachable before applying the limit', async () => {

@@ -3,7 +3,7 @@ import { sceneIndex } from '../globe/Scene';
 import { activityLabel, formatDay } from '../data/activity';
 import { loadRepo } from '../data/repos';
 import { linksOf, type RepoLinks } from '../graph/links';
-import { repoIdentity } from '../repo/names';
+import { identityOf, repoIdentity } from '../repo/names';
 import { describeRank, scoresFor } from '../repo/scores';
 import { DOMAIN_PALETTE } from '../globe/shaders';
 import { globeCamera } from '../camera/Rig';
@@ -30,6 +30,7 @@ export function RepoDetailPanel() {
   // ---- hooks (unconditional, always in the same order) ----------------------
   const selectedId = useGlobeStore((s) => s.selectedId);
   const setSelected = useGlobeStore((s) => s.setSelected);
+  const graphReady = useGlobeStore((s) => s.graphReady);
 
   const ref = selectedId >= 0 ? sceneIndex.resolve(selectedId) : null;
   const repoId = ref?.repoId ?? (selectedId >= 0 ? selectedId + 1 : 0);
@@ -44,7 +45,7 @@ export function RepoDetailPanel() {
     retry: false,
     staleTime: Infinity,
   });
-  // Null while loading, on failure, and for a repository GitHub no longer has.
+  // Null while loading, on failure, and for a repository GitHub does not show.
   const repo = data && !data.missing ? data : null;
 
   const [showList, setShowList] = useState<'dependents' | 'dependencies' | 'alternatives' | null>(null);
@@ -60,7 +61,7 @@ export function RepoDetailPanel() {
     () => !(typeof window !== 'undefined' && window.matchMedia?.('(max-width: 860px)').matches),
   );
 
-  const graph = sceneIndex.graph;
+  const graph = graphReady ? sceneIndex.graph : null;
   const links = useMemo(
     () => (graph && selectedId >= 0 ? linksOf(graph, selectedId) : NO_LINKS),
     [graph, selectedId],
@@ -156,7 +157,7 @@ export function RepoDetailPanel() {
 
       {data?.missing && (
         <p className="detail-panel__error" role="status">
-          This repository is no longer on GitHub.
+          This repository is not available on GitHub.
         </p>
       )}
 
@@ -237,7 +238,7 @@ export function RepoDetailPanel() {
             onClick={() => setShowList(showList === 'dependents' ? null : 'dependents')}
             style={{ textDecoration: 'underline', background: 'none', border: 'none', color: '#fff', cursor: 'pointer', padding: 0 }}
           >
-            {group(links.dependents.length)}
+            {graph ? group(links.dependents.length) : '…'}
           </button>
         </dd>
         <dt>Dependencies</dt>
@@ -247,7 +248,7 @@ export function RepoDetailPanel() {
             onClick={() => setShowList(showList === 'dependencies' ? null : 'dependencies')}
             style={{ textDecoration: 'underline', background: 'none', border: 'none', color: '#fff', cursor: 'pointer', padding: 0 }}
           >
-            {group(links.dependencies.length)}
+            {graph ? group(links.dependencies.length) : '…'}
           </button>
         </dd>
         <dt>Alternatives</dt>
@@ -257,7 +258,7 @@ export function RepoDetailPanel() {
             onClick={() => setShowList(showList === 'alternatives' ? null : 'alternatives')}
             style={{ textDecoration: 'underline', background: 'none', border: 'none', color: '#fff', cursor: 'pointer', padding: 0 }}
           >
-            {group(links.alternatives.length)}
+            {graph ? group(links.alternatives.length) : '…'}
           </button>
         </dd>
         <dt>Focus Arcs</dt>
@@ -279,7 +280,7 @@ export function RepoDetailPanel() {
             {showList === 'dependents' ? 'Dependents' : showList === 'dependencies' ? 'Dependencies' : 'Alternatives'}
           </h3>
           <div style={{ maxHeight: '180px', overflowY: 'auto' }}>
-            {activeList.length === 0 && <div style={{ color: '#888', fontSize: '0.8rem' }}>No edges found.</div>}
+            {activeList.length === 0 && <div style={{ color: '#888', fontSize: '0.8rem' }}>{graph ? 'No edges found.' : 'Loading…'}</div>}
             {activeList.map((id) => (
               <button 
                 key={id} 
@@ -296,7 +297,7 @@ export function RepoDetailPanel() {
                   fontSize: '0.875rem'
                 }}
               >
-                {repoIdentity(id + 1, 0).fullName}
+                {identityOf(id).fullName}
               </button>
             ))}
           </div>

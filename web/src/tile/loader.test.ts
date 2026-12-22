@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { allNames, clearNames } from '../repo/names';
-import { fetchUndrawnNames, type TileManifest } from './loader';
+import { encodeTile } from './format';
+import { fetchBand, fetchUndrawnNames, type TileManifest } from './loader';
 
 const band = (n: number, count: number) => ({
   band: n,
@@ -27,6 +28,29 @@ const FILES: Record<string, string[]> = {
   'names-1.json': ['b/one', 'b/two'],
   'names-2.json': ['c/three'],
 };
+
+describe('fetchBand', () => {
+  beforeEach(clearNames);
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('loads the band and registers its names after every lower band', async () => {
+    const point = { theta: 1, phi: 1, size: 0, domain: 0 };
+    const tile = encodeTile([{ ...point, repoId: 2 }, { ...point, repoId: 3 }], {
+      layoutVersion: 2,
+      lodBand: 1,
+    });
+    vi.stubGlobal('fetch', async (url: string) =>
+      url.endsWith('.bin') ? new Response(tile) : new Response(JSON.stringify(['b/one', 'b/two'])),
+    );
+
+    const loaded = await fetchBand(MANIFEST, 1);
+
+    expect(loaded.idOffset).toBe(1);
+    expect(loaded.tile.count).toBe(2);
+    expect(allNames()[1]).toBe('b/one');
+    expect(allNames()[2]).toBe('b/two');
+  });
+});
 
 describe('fetchUndrawnNames', () => {
   let requested: string[];

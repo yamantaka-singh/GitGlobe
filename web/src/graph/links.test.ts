@@ -41,6 +41,35 @@ describe('linksOf', () => {
     });
   });
 
+  it('lists a repository once when several links reach it', () => {
+    const twice = decodeGraph(
+      encodeGraph({
+        rank: new Float32Array(2),
+        offsets: Uint32Array.from([0, 2, 2]),
+        targets: Uint32Array.from([1, 1]),
+        weights: Uint16Array.from([out(EDGE_DEPENDS_ON, 1), out(EDGE_USED_WITH, 9)]),
+        ambient: new Uint32Array(0),
+        layoutVersion: 2,
+      }),
+    );
+    expect(linksOf(twice, 0).dependencies).toEqual([1]);
+  });
+
+  it('keeps every link of a hub', () => {
+    const n = 1_000;
+    const hub = decodeGraph(
+      encodeGraph({
+        rank: new Float32Array(n + 1),
+        offsets: Uint32Array.from({ length: n + 2 }, (_, i) => (i === 0 ? 0 : n)),
+        targets: Uint32Array.from({ length: n }, (_, i) => i + 1),
+        weights: new Uint16Array(n).fill(into(EDGE_DEPENDS_ON, 1)),
+        ambient: new Uint32Array(0),
+        layoutVersion: 2,
+      }),
+    );
+    expect(linksOf(hub, 0).dependents).toHaveLength(n);
+  });
+
   it('is empty for a repository with no links', () => {
     expect(linksOf(graph, 3)).toEqual({ dependents: [], dependencies: [], alternatives: [] });
   });

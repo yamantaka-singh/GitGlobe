@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useGlobeStore } from '../store/useGlobeStore';
 import { sceneIndex } from '../globe/Scene';
 import { globeCamera } from '../camera/Rig';
-import { allNames, repoIdentity } from '../repo/names';
+import { allNames, identityOf } from '../repo/names';
 import { createSearchClient } from '../search/client';
 
 const MAX_RESULTS = 5;
@@ -23,7 +23,7 @@ export function SearchBox() {
   const [approachable, setApproachable] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Debounce the query for the API
+  // Debounce, so half-typed words do not each fetch their index files
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedQuery(query);
@@ -61,7 +61,7 @@ export function SearchBox() {
     queryFn: async (): Promise<SearchResult[]> => {
       const ids = await searchRepos(debouncedQuery, { limit: MAX_RESULTS, approachable });
       return ids.map((id) => {
-        const { org, name } = repoIdentity(id + 1, 0);
+        const { org, name } = identityOf(id);
         return { id, org, name };
       });
     },
