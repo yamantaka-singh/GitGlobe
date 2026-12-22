@@ -181,21 +181,3 @@ export function neighboursOf(graph: RepoGraph, node: number, limit = 64): Neighb
   out.length = limit;
   return out;
 }
-
-/**
- * Rank expressed as a percentile in [0,1], for display.
- *
- * `rank` must be a value read out of a Float32Array, not a float64 literal:
- * float32(0.05) is 0.050000000745, which is *greater* than the float64 0.05,
- * so a literal walks straight past its own entry and returns 0.
- */
-export function rankPercentile(sortedRanksDesc: Float32Array, rank: number): number {
-  let lo = 0;
-  let hi = sortedRanksDesc.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (sortedRanksDesc[mid] > rank) lo = mid + 1;
-    else hi = mid;
-  }
-  return 1 - lo / Math.max(1, sortedRanksDesc.length);
-}

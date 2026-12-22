@@ -150,7 +150,8 @@ export const useGlobeStore = create<GlobeState>((set) => ({
   dprScale: 1,
   sizeScale: 18,
   autoRotate: true,
-  reducedMotion: false,
+  // Known from the start: the loading screen moves before the scene is there to ask.
+  reducedMotion: typeof window !== 'undefined' && (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false),
   showAmbientArcs: false,
   showGrid: true,
   activeDomain: -1,

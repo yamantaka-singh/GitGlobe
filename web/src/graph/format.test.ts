@@ -4,7 +4,6 @@ import {
   decodeGraph,
   graphByteLength,
   neighboursOf,
-  rankPercentile,
   GRAPH_HEADER_BYTES,
   WEIGHT_OUTGOING,
 } from './format';
@@ -140,15 +139,5 @@ describe('graph format', () => {
     expect(() => encodeGraph({ ...src, offsets: new Uint32Array(2) })).toThrow(/offsets must be length/);
     expect(() => encodeGraph({ ...src, weights: new Uint16Array(1) })).toThrow(/weights must be length/);
     expect(() => encodeGraph({ ...src, ambient: new Uint32Array(3) })).toThrow(/whole pairs/);
-  });
-
-  it('computes rank percentiles', () => {
-    const sorted = Float32Array.from([0.5, 0.3, 0.15, 0.05]);
-    // Ranks must come out of the array, not from float64 literals — see the
-    // note on rankPercentile. Passing 0.05 directly returns 0, not 0.25.
-    expect(rankPercentile(sorted, sorted[0])).toBeCloseTo(1, 6);
-    expect(rankPercentile(sorted, sorted[2])).toBeCloseTo(0.5, 6);
-    expect(rankPercentile(sorted, sorted[3])).toBeCloseTo(0.25, 6);
-    expect(rankPercentile(sorted, 0.0001)).toBeCloseTo(0, 6);
   });
 });

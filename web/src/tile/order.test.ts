@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { allNames, clearNames } from '../repo/names';
 import { clearScores } from '../repo/scores';
 import { useGlobeStore } from '../store/useGlobeStore';
+import { encodeGraph } from '../graph/format';
 import { encodeTile } from './format';
 import type { LoadedBand, TileManifest } from './loader';
 import { type Load, loadOpening, loadRest } from './order';
@@ -29,11 +30,12 @@ const serve = (failing: string[] = []) => {
     const n = Number(file.match(/\d/)?.[0]);
     if (file.startsWith('band')) return new Response(encodeTile([{ theta: 1, phi: 1, size: 0, domain: 0, repoId: n + 1 }], { layoutVersion: 2, lodBand: n }));
     if (file.startsWith('names')) return new Response(`["owner/project-${n}"]`);
+    if (file === 'graph.bin') return new Response(encodeGraph({ rank: new Float32Array(3), offsets: new Uint32Array(4), targets: new Uint32Array(0), weights: new Uint16Array(0), ambient: new Uint32Array(0), layoutVersion: 2 }));
     return new Response('{"score":[1]}');
   });
 };
 const load = (over: Partial<Load> = {}): Load => ({
-  manifest: MANIFEST,
+  manifest: { ...MANIFEST }, // what has been loaded is kept for each manifest
   maxBand: 2,
   known: [],
   signal: new AbortController().signal,
@@ -87,6 +89,21 @@ describe('the opening', () => {
     expect([...allNames()]).toHaveLength(3);
   });
 
+  it('opens without the smaller projects when they do not come', async () => {
+    serve(['band-2.bin']);
+    expect(await loadOpening(load(), '?project=no/such')).toBe(1);
+    expect(placed).toEqual([0, 1]);
+  });
+
+  it('never tells a visitor that there is less of it than before', async () => {
+    const seen: number[] = [];
+    const stop = useGlobeStore.subscribe((s) => seen.push(s.loadProgress));
+    useGlobeStore.setState({ loadProgress: 0 });
+    await loadOpening(load(), '?project=owner/project-2');
+    stop();
+    expect(seen).toEqual([...seen].sort((a, b) => a - b));
+  });
+
   it('fails without its tiles', async () => {
     serve(['band-1.bin']);
     await expect(loadOpening(load(), '')).rejects.toThrow('band-1.bin');
@@ -95,13 +112,25 @@ describe('the opening', () => {
 
 describe('the rest', () => {
   it('brings the names first and the scores last', async () => {
-    await loadRest(load(), 1);
+    const onGraph = vi.fn();
+    await loadRest(load({ onGraph }), 1);
+    expect(onGraph).toHaveBeenCalledTimes(1);
     expect(asked.slice(0, 2).sort()).toEqual(['names-0.json', 'names-1.json']);
     expect(asked.slice(2, 4).sort()).toEqual(['band-2.bin', 'names-2.json']);
     expect(asked[4]).toBe('graph.bin');
     expect(asked.slice(5)).toEqual(['meta-0.json', 'meta-1.json', 'meta-2.json']);
     expect(placed).toEqual([2]);
     expect(useGlobeStore.getState()).toMatchObject({ namesSettled: true, arrivals: 6 });
+  });
+
+  it('asks for nothing again when the scene starts anew', async () => {
+    const same = load({ onGraph: vi.fn() });
+    await loadRest(same, 1);
+    serve();
+    await loadRest({ ...same, known: [{ band: 2 } as LoadedBand] }, 1);
+    expect(asked).toEqual([]);
+    expect(placed).toEqual([2]);
+    expect(same.onGraph).toHaveBeenCalledTimes(2);
   });
 
   it('goes on without a part that fails, and says so', async () => {
