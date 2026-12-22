@@ -226,7 +226,7 @@ uv run gitglobe snapshot   # writes web/data/snapshot.jsonl.gz for the site
 - Every day at 21:43 UTC, `gitglobe refresh` asks GitHub about the seventh of the repositories that was checked longest ago, so each one is rechecked about once a week. It updates stars, last push, description, language, topics, license and archived state, and marks repositories that are gone. If the tests pass, the new snapshot is published to the `data-snapshot` release and the site is deployed. You can also start this by hand: run the **Site** workflow on `main`.
 - The snapshot from before the last refresh stays in the release as `snapshot.prev.jsonl.gz`. The build uses it when the current one is missing or damaged.
 - Once a week the job commits `.github/data-status.json`. GitHub turns off a schedule after 60 days without a commit, and this prevents that.
-- When a daily or manual run on `main` fails, it opens a GitHub issue if the site was not deployed or the weekly commit was refused. A failed refresh or publish is tried again the next day, and opens an issue only once the snapshot is missing or more than 3 days old. There is never more than one of these issues open.
+- When a daily or manual run on `main` fails, it opens a GitHub issue if the deploy job or the weekly commit job failed or was cancelled. Not every run that leaves the site undeployed opens one: a failed refresh or publish is tried again the next day, and opens an issue only once the snapshot is missing or more than 3 days old. There is never more than one of these issues open.
 
 The deploy is the last step, so a failure leaves the live site as it was. A manual run on another branch builds and tests the site without refreshing or deploying.
 
@@ -243,6 +243,16 @@ Runs go one at a time, so a push during a refresh deploys after the refresh ends
 7. Run the **Site** workflow by hand on `main`. That run does the first refresh and deploy.
 
 The refresh uses the token GitHub gives each run, so there is no key to create or renew for it. If you protect `main`, let GitHub Actions push to it. Otherwise the weekly commit is refused: the site still deploys, but the run fails, an issue opens, and the schedule stops after 60 days without a commit.
+
+**If the refresh is refused day after day**
+
+The refresh stops, and changes nothing, when more than 2% of the repositories it asked about are newly missing or got no answer. One refusal usually means GitHub had a bad day, and the next run tries again. If it keeps happening:
+
+1. Open the failed run in the **Actions** tab and read the log of **Refresh the snapshot**. It says how many are newly missing, how many got no answer, and names up to 10 of the missing ones.
+2. If most got no answer, the fault is on GitHub's side. Wait, and do not raise the limit.
+3. Open the named repositories on GitHub. Go on only if they are really gone, because accepting them drops their summaries and ratings for good.
+4. Raise `MAX_LOST_PERCENT` in `pipeline/src/gitglobe/refresh.py` just above the share in the log, push to `main`, and run the **Site** workflow by hand.
+5. When that run has succeeded, set `MAX_LOST_PERCENT` back to 2 and push.
 
 **What never updates by itself**
 

@@ -35,8 +35,6 @@ jobs:
     timeout-minutes: 120
     permissions:
       contents: read
-    outputs:
-      source: ${{ steps.download.outputs.source }}
     defaults:
       run:
         working-directory: web
@@ -77,12 +75,6 @@ jobs:
             exit 1
           fi
           echo "source=$source" >> "$GITHUB_OUTPUT"
-
-      # The refresh rewrites the file in place.
-      - name: Keep the old snapshot
-        run: |
-          mkdir -p "$RUNNER_TEMP/handoff"
-          cp data/snapshot.jsonl.gz "$RUNNER_TEMP/handoff/snapshot.prev.jsonl.gz"
 
       - run: pipx install uv==0.11.29
 
@@ -128,14 +120,13 @@ jobs:
         name: Check the handed-over files
         run: |
           cd "$RUNNER_TEMP/handoff"
-          for file in snapshot.prev.jsonl.gz snapshot.jsonl.gz data-status.json; do
+          for file in snapshot.jsonl.gz data-status.json; do
             # A link could publish some other file of this machine.
             if [ ! -f "$file" ] || [ -L "$file" ]; then
               echo "::error::$file is missing or not a regular file."
               exit 1
             fi
           done
-          gzip -t snapshot.prev.jsonl.gz
           gzip -t snapshot.jsonl.gz
           if ! jq -es '
             def day: type == "string" and test("\\A[0-9]{4}-[0-9]{2}-[0-9]{2}\\z")
@@ -153,15 +144,36 @@ jobs:
             exit 1
           fi
 
-      # Skipped when the refresh itself had to start from the previous snapshot:
-      # that asset is then the only good one, and replacing it deletes it first.
+      # Straight from the release, by the same rule the refresh used. Runs go one
+      # at a time, so this is the file the refresh started from.
+      - *download-snapshot
+
+      # A refresh never changes which repositories there are, or their order. One
+      # JSON value per line, so a name cannot pass for two.
+      - name: Check that the new snapshot holds the same repositories
+        run: |
+          names() {
+            gzip -dc "$1" |
+              jq -cRn 'input | fromjson | [.format, .count], (inputs | fromjson | .name)'
+          }
+          names data/snapshot.jsonl.gz > "$RUNNER_TEMP/old-names"
+          names "$RUNNER_TEMP/handoff/snapshot.jsonl.gz" > "$RUNNER_TEMP/new-names"
+          if ! cmp "$RUNNER_TEMP/old-names" "$RUNNER_TEMP/new-names"; then
+            echo "::error::The new snapshot does not hold the same repositories in the same order."
+            exit 1
+          fi
+
+      # Skipped when the current snapshot is missing or damaged: the previous one
+      # is then the only good asset, and replacing it deletes it first.
       - name: Keep the old snapshot as the previous one
-        if: needs.refresh.outputs.source == 'snapshot'
+        if: steps.download.outputs.source == 'snapshot'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >-
-          gh release upload data-snapshot "$RUNNER_TEMP/handoff/snapshot.prev.jsonl.gz"
-          --repo "$GITHUB_REPOSITORY" --clobber
+        run: |
+          mkdir -p "$RUNNER_TEMP/previous"
+          cp data/snapshot.jsonl.gz "$RUNNER_TEMP/previous/snapshot.prev.jsonl.gz"
+          gh release upload data-snapshot "$RUNNER_TEMP/previous/snapshot.prev.jsonl.gz" \
+            --repo "$GITHUB_REPOSITORY" --clobber
 
       - name: Publish the new snapshot
         env:
@@ -242,8 +254,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: web/package-lock.json
+          # No cache here: `refresh` runs other people's code and could write one,
+          # and this job holds the Cloudflare token.
+          package-manager-cache: false
 
       - run: npm ci
 
