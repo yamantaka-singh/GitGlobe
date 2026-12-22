@@ -111,7 +111,7 @@ Test on a laptop integrated GPU, not just a discrete one.
 scripts/
   gen-world.ts      positions → graph → PageRank → tiles + graph.bin
   verify-world.ts   30 integrity checks over both artifacts
-  preview-planet.ts CPU render of the planet shader, with pass/fail gates
+  preview-planet.ts CPU render of the old planet surface, no longer used
 src/
   tile/format.ts    12 bytes per node — docs/ARCHITECTURE.md §2.6
   graph/
@@ -119,70 +119,36 @@ src/
     format.ts       graph.bin encode/decode, CSR neighbour queries
   globe/
     shaders.ts      point display + GPU-pick shaders
-    arcShaders.ts   slerped ribbon arcs with a travelling pulse
+    arcShaders.ts   slerped ribbon arcs with moving arrowheads
     ArcLayer.tsx    fixed-capacity GPU-resident arc pool
     PointCloud.tsx  one THREE.Points per LOD band
-    Backdrop.tsx    nebula sky, tinted starfield, ice giant, 3 atmosphere shells
-    planetShaders.ts  banded ice-giant surface, baked once to a texture
-    palette.ts      every colour in one place, shared with the Node preview
+    Backdrop.tsx    the paper sphere
+    palette.ts      every colour on the globe
     usePicking.ts   1×1 scissored GPU pick pass, layer-isolated, 30Hz
     useAnchor.ts    projects the hovered node to screen space for the reticle
   camera/Rig.tsx    the single owner of the camera
   repo/names.ts     procedural repository names
-  ui/Reticle.tsx    corner brackets + leader line + identity card
+  ui/Reticle.tsx    hover card and the line to its dot
 ```
 
 ---
 
-## The planet
+## The look
 
-An **ice giant**, not a terrestrial world. Neptune's character comes from
-latitudinal banding, methane cirrus riding above it, a few dark storm ovals —
-and critically from *low* contrast between the bands. Crank the contrast and you
-get a beach ball.
+The globe is drawn like a printed atlas plate: a flat paper sphere, one ink per
+region, and thin lines. Nothing glows and nothing blends additively, so a colour
+in `palette.ts` is the colour on screen. The rules are in
+[the design record](../design-system/gitglobe/MASTER.md).
 
-Geography still means something. There is no land, so a territory is a
-persistent **weather system**: each domain owns a great cloud mass tinted within
-the blue-violet family, and the strongest clusters carry a storm vortex the way
-the Great Dark Spot sits in a belt. Everything is dragged by a shared
-differential-rotation shear — faster at the equator than the poles — which is
-what produces the long swirls rather than flat stripes.
-
-Baked once into a 2048×1024 equirectangular texture at load. RGB is daylight
-albedo; alpha is night-side emissive (polar aurora and storm luminance), which
-stops the dark limb becoming a dead black crescent.
-
-```bash
-npm run preview:planet
-```
-
-Renders the same formula on the CPU to `public/planet-globe.png` and
-`public/planet-preview.png`, and **fails** on: territory outside 20–85%, storms
-outside 0.5–15%, night glow over 12%, mean luminance over 0.55, or band contrast
-under 0.02. That last one is measured across *latitude* specifically — global
-variance would pass on a planet that was merely noisy.
-
-It has already caught a planet that was 100% land, a night side that glowed like
-a lamp, and padding cluster slots winning the nearest-neighbour test.
-
-The whole surface stays under 0.55 luminance on purpose. A hundred thousand data
-points sit on top of it, and the moment the planet competes, the map stops being
-readable.
-
-## The sky
-
-Two thresholded noise fields at different scales, plus a broad galactic-plane
-band, drawn on a camera-locked box with `gl_Position.xyww` so it sits exactly on
-the far plane at zero sorting cost. Stars are tinted across blue-white → amber,
-because a monochrome starfield reads as dust on the lens.
+An older version baked a planet surface into a texture. `usePlanetTexture.ts`,
+`planetShaders.ts`, `planetPalette.ts`, `lighting.ts`, `sun.ts` and
+`npm run preview:planet` belong to it. Nothing on the site uses them now.
 
 ## Idle rotation
 
-The globe drifts when you leave it alone and stops the moment you engage. It
-pauses on **any** pointer activity over the canvas — not just hover — because
-gating on hover alone still let the node you were reaching for slide away before
-you got to it. Aiming had become a chase. It resumes after 4 seconds, ramping up
-over a second so the restart is not its own jolt.
+The globe turns slowly on the first screen and stands still once the map is
+open. "Turn the globe slowly" in Stats switches it back on. Hovering or selecting
+a project pauses it, and reduced motion turns it off.
 
 ## Design decisions worth knowing before you edit
 
@@ -194,8 +160,8 @@ per node, nothing wasted.
 
 **Arc geometry is computed entirely in the vertex shader.** Each vertex knows
 only its two endpoints and its position along the arc; the shader slerps the
-great circle, lifts it, and expands the ribbon toward the camera. The travelling
-pulse is therefore one uniform write per frame — hovering a hub with 600
+great circle, lifts it, and expands the ribbon toward the camera. The moving
+arrowheads are therefore one uniform write per frame — hovering a hub with 600
 neighbours costs the same as hovering a leaf.
 
 **Arcs are two buffers, one shader.** `ambient` is static (the PageRank
@@ -204,11 +170,6 @@ Neither ever reallocates geometry.
 
 **Depth does the occlusion.** The core sphere is opaque and writes depth, so arcs
 passing behind the globe are hidden correctly without any sorting.
-
-**The atmosphere is three layers, not one.** A single Fresnel shell has no edge,
-so the eye never finds the horizon and it reads as a soft lamp. A hard rim
-(`pow 9`), a wide scatter (`pow 2.6`), and a grazing-angle grid on the core give
-the silhouette a boundary and the surface a sense of curvature.
 
 **Picking is size-biased.** The pick shader offsets depth in proportion to node
 size, so overlapping nodes resolve to the more significant one. Combined with
@@ -239,8 +200,6 @@ intended.
 - **No screen-space label collision.** Nebula labels arrive in Phase 3.
 - **No keyboard path.** There must be a way to reach search → results → node
   detail without the canvas. Tracked for Phase 7; do not let it slip past that.
-- **The palette has not been through a colour-blindness simulator.** Hues are
-  spaced with that in mind; it has not been verified.
 - **`graph.bin` is 4.4 MB and loads whole.** At 1M nodes it will need the same
   per-cell treatment as tiles.
 
