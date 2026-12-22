@@ -6,9 +6,11 @@
   "compatibility_date": "2026-12-22",
   "workers_dev": true,
   "assets": {
-    // A missing file must be a 404. An index.html fallback would hand the
-    // search code a web page where it expects data.
+    // A missing file answers 404 with dist/404.html as its body. The data code
+    // is safe with that: it checks the status and never reads the body of a
+    // failed request (src/data/fetch.ts). An index.html fallback would answer
+    // 200 and hand the search code a web page where it expects data.
     "directory": "./dist",
-    "not_found_handling": "none"
+    "not_found_handling": "404-page"
   }
 }
