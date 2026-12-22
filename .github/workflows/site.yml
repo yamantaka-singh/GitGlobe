@@ -5,7 +5,7 @@ name: Site
 # Setup, once: see "Deploying" in the README.
 #
 #   push to main              site
-#   schedule, manual on main  refresh > publish > site, and alert if one fails
+#   schedule, manual on main  refresh > publish > site and record; alert if one fails
 #   manual on another branch  site, stopping before the deploy
 
 on:
@@ -109,8 +109,8 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # The only job that may write to the repository. It installs nothing and runs
-  # no project code, and it does not trust the artifact.
+  # `publish` and `record` may write to the repository. They install nothing, run
+  # no project code, and do not trust the artifact.
   publish:
     needs: refresh
     runs-on: ubuntu-latest
@@ -118,18 +118,14 @@ jobs:
     permissions:
       contents: write
     steps:
-      # The branch, not the commit the run started from: main may have moved
-      # during the refresh.
-      - uses: actions/checkout@v7
-        with:
-          ref: main
-
-      - uses: actions/download-artifact@v8
+      - &download-handoff
+        uses: actions/download-artifact@v8
         with:
           name: data-refresh
           path: ${{ runner.temp }}/handoff
 
-      - name: Check the handed-over files
+      - &check-handoff
+        name: Check the handed-over files
         run: |
           cd "$RUNNER_TEMP/handoff"
           for file in snapshot.prev.jsonl.gz snapshot.jsonl.gz data-status.json; do
@@ -174,8 +170,25 @@ jobs:
           gh release upload data-snapshot "$RUNNER_TEMP/handoff/snapshot.jsonl.gz"
           --repo "$GITHUB_REPOSITORY" --clobber
 
-      # GitHub turns a schedule off after 60 days without a commit. A push made
-      # with this token starts no workflow run.
+  # GitHub turns a schedule off after 60 days without a commit. A push made with
+  # this token starts no workflow run. `site` does not wait for this job, so a
+  # refused push cannot hold back a deploy.
+  record:
+    needs: [refresh, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      # The branch, not the commit the run started from: main may have moved
+      # during the refresh.
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - *download-handoff
+      - *check-handoff
+
       - name: Record the refresh, once a week
         run: |
           recorded=.github/data-status.json
@@ -251,9 +264,11 @@ jobs:
         # From the lockfile: this step holds the token, so nothing here floats.
         run: npx --no-install wrangler deploy
 
-  # One bad day repairs itself on the next run, so this waits for old data.
+  # A failed refresh or publish repairs itself on the next run, so it waits until
+  # the data is old. A failed deploy or record is reported at once: the data is
+  # then fresh, and its age would hide the failure.
   alert:
-    needs: [refresh, publish, site]
+    needs: [refresh, publish, record, site]
     if: >-
       always() && github.ref == 'refs/heads/main' && github.event_name != 'push' &&
       (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
@@ -263,21 +278,33 @@ jobs:
       contents: read
       issues: write
     steps:
-      - name: Open an issue if the data is over 3 days old
+      - name: Open an issue if the failure needs a person
         env:
           GH_TOKEN: ${{ github.token }}
-          TITLE: The daily data refresh is failing
+          RECORD: ${{ needs.record.result }}
+          SITE: ${{ needs.site.result }}
+          TITLE: The daily refresh needs attention
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          # No release at all counts as a missing snapshot.
-          release=$(gh release view data-snapshot --repo "$GITHUB_REPOSITORY" --json assets) ||
-            release='{"assets":[]}'
-          fresh=$(jq '[.assets[]
-            | select(.name == "snapshot.jsonl.gz" and .state == "uploaded")
-            | .createdAt | fromdateiso8601] | any(. > now - 3 * 86400)' <<< "$release")
-          if [ "$fresh" = true ]; then
-            echo "The snapshot is less than 3 days old. The next run tries again."
-            exit 0
+          if [ "$RECORD" != failure ] && [ "$SITE" != failure ]; then
+            # Only a release that is not there counts as a missing snapshot. Any
+            # other error says nothing about the data.
+            if ! release=$(gh release view data-snapshot --repo "$GITHUB_REPOSITORY" \
+              --json assets 2> "$RUNNER_TEMP/gh-error"); then
+              cat "$RUNNER_TEMP/gh-error" >&2
+              if ! grep -qx 'release not found' "$RUNNER_TEMP/gh-error"; then
+                echo "::error::Could not read the data-snapshot release."
+                exit 1
+              fi
+              release='{"assets":[]}'
+            fi
+            fresh=$(jq '[.assets[]
+              | select(.name == "snapshot.jsonl.gz" and .state == "uploaded")
+              | .createdAt | fromdateiso8601] | any(. > now - 3 * 86400)' <<< "$release")
+            if [ "$fresh" = true ]; then
+              echo "The snapshot is less than 3 days old. The next run tries again."
+              exit 0
+            fi
           fi
 
           # Anyone can open an issue with this title. Only our own counts. Filtered
@@ -292,8 +319,12 @@ jobs:
             exit 0
           fi
 
-          gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "The data snapshot is missing or more than 3 days old, and the latest run failed. The live site still shows the last data it was built with.
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "A scheduled or manual run on main failed: $RUN_URL
 
-          Failed run: $RUN_URL
+          At least one of these is true. The run shows which job failed.
 
-          Close this issue once a run succeeds. If it still fails after that, a new one opens."
+          - **refresh** or **publish**: the data snapshot is missing or more than 3 days old.
+          - **site**: the site was not built or deployed. The live site is unchanged.
+          - **record**: the weekly status commit was not made. After 60 days without a commit, GitHub turns off the daily schedule.
+
+          Close this issue once a run succeeds. While it is open, no other one is opened."

@@ -226,9 +226,11 @@ uv run gitglobe snapshot   # writes web/data/snapshot.jsonl.gz for the site
 - Every day at 21:43 UTC, `gitglobe refresh` asks GitHub about the seventh of the repositories that was checked longest ago, so each one is rechecked about once a week. It updates stars, last push, description, language, topics, license and archived state, and marks repositories that are gone. If the tests pass, the new snapshot is published to the `data-snapshot` release and the site is deployed. You can also start this by hand: run the **Site** workflow on `main`.
 - The snapshot from before the last refresh stays in the release as `snapshot.prev.jsonl.gz`. The build uses it when the current one is missing or damaged.
 - Once a week the job commits `.github/data-status.json`. GitHub turns off a schedule after 60 days without a commit, and this prevents that.
-- When a daily or manual run on `main` fails and the snapshot is missing or more than 3 days old, it opens a GitHub issue. A run that fails only at the deploy, with fresh data, opens no issue and shows as failed in the **Actions** tab.
+- When a daily or manual run on `main` fails, it opens a GitHub issue if the site was not deployed or the weekly commit was refused. A failed refresh is tried again the next day, and opens an issue only once the snapshot is missing or more than 3 days old. There is never more than one of these issues open.
 
-The deploy is the last step, so a failure leaves the live site as it was. A push during a refresh deploys after the refresh ends. A manual run on another branch builds and tests the site without refreshing or deploying.
+The deploy is the last step, so a failure leaves the live site as it was. A manual run on another branch builds and tests the site without refreshing or deploying.
+
+Runs go one at a time, so a push during a refresh deploys after the refresh ends. Only one run can wait: a newer one, scheduled or manual, replaces a waiting push run, which then shows as cancelled. A scheduled run deploys that push too, but only if its refresh succeeds. To deploy without a refresh, open the newest push run in the **Actions** tab and choose **Re-run all jobs**.
 
 **Set up once**
 
@@ -236,11 +238,11 @@ The deploy is the last step, so a failure leaves the live site as it was. A push
 2. In Cloudflare, open **Workers & Pages** once and register the account's `workers.dev` subdomain. Without it the first deploy fails.
 3. Under **Account API tokens**, create a token from the **Edit Cloudflare Workers** template, limited to this one account.
 4. In the GitHub repository settings, under **Secrets and variables > Actions**, add the token as the secret `CLOUDFLARE_API_TOKEN` and your account ID as the variable `CLOUDFLARE_ACCOUNT_ID`.
-5. In the repository settings, under **General > Features**, turn on **Issues**. They are off on a fork, and without them the job cannot report old data.
+5. In the repository settings, under **General > Features**, turn on **Issues**. They are off on a fork, and without them the job cannot report a problem.
 6. In the **Actions** tab, enable workflows, which GitHub turns off for forks. Then select **Site** and, if it says the schedule is disabled, enable the workflow.
 7. Run the **Site** workflow by hand on `main`. That run does the first refresh and deploy.
 
-The refresh uses the token GitHub gives each run, so there is no key to create or renew for it. If you protect `main`, let GitHub Actions push to it, or the weekly commit fails and stops that day's deploy.
+The refresh uses the token GitHub gives each run, so there is no key to create or renew for it. If you protect `main`, let GitHub Actions push to it. Otherwise the weekly commit is refused: the site still deploys, but the run fails, an issue opens, and the schedule stops after 60 days without a commit.
 
 **What never updates by itself**
 
@@ -248,7 +250,7 @@ The refresh uses the token GitHub gives each run, so there is no key to create o
 - Positions, point sizes, regions, connections, quality scores and global rank. They are part of the tiles.
 - Summaries and beginner-friendly ratings, which are kept as they are.
 
-To change those, follow [Rebuilding the corpus](#rebuilding-the-corpus) and commit the new tiles without pushing yet. Then run `gh release upload data-snapshot web/data/snapshot.jsonl.gz --repo yamantaka-singh/GitGlobe --clobber` and push: the build refuses a snapshot that does not match the tiles.
+To change those, follow [Rebuilding the corpus](#rebuilding-the-corpus) and commit the new tiles without pushing yet. Check in the **Actions** tab that no run is active or waiting, because a refresh would overwrite your upload. Then run `gh release upload data-snapshot web/data/snapshot.jsonl.gz --repo yamantaka-singh/GitGlobe --clobber` and push: the build refuses a snapshot that does not match the tiles.
 
 ---
 
