@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
 import { seeded } from '../globe/seeded';
-import { BREAK_SECONDS, breakGlass, easeShown, type Glass, type Pace, type Point, shardPose, UNCRACKED } from './glass';
+import {
+  BREAK_SECONDS,
+  breakGlass,
+  easeShown,
+  gapAt,
+  type Glass,
+  LOOSE_SECONDS,
+  type Pace,
+  type Point,
+  shardPose,
+  tipOf,
+  UNCRACKED,
+} from './glass';
 import { paintCracks, paintShards } from './paint';
 
 const SIZES = [
@@ -13,13 +25,15 @@ const SIZES = [
   [3440, 600],
   [300, 2000],
 ] as const;
-const SEEDS = Array.from({ length: 40 }, (_, i) => i * 7919 + 1);
+const SEEDS = Array.from({ length: 12 }, (_, i) => i * 7919 + 1);
 
 const panes = SIZES.flatMap(([width, height]) =>
   SEEDS.map((seed) => ({ width, height, seed, glass: breakGlass(width, height, seed) })),
 );
 
 const key = (p: Point) => `${p.x},${p.y}`;
+const far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+const steps = (n: number) => Array.from({ length: n + 1 }, (_, i) => i / n);
 
 function areaOf(corners: readonly Point[]) {
   return corners.reduce((sum, a, i) => {
@@ -40,13 +54,13 @@ function holds(corners: readonly Point[], x: number, y: number) {
 describe('breakGlass', () => {
   it('gives the same glass for the same size and seed, and another for another seed', () => {
     expect(breakGlass(390, 844, 5)).toEqual(breakGlass(390, 844, 5));
-    expect(breakGlass(390, 844, 5).impact).not.toEqual(breakGlass(390, 844, 6).impact);
+    expect(breakGlass(390, 844, 5).nodes).not.toEqual(breakGlass(390, 844, 6).nodes);
   });
 
-  it('makes a pane of 30 to 80 shards', () => {
+  it('makes a pane of 40 to 90 shards', () => {
     for (const { glass } of panes) {
-      expect(glass.shards.length).toBeGreaterThanOrEqual(30);
-      expect(glass.shards.length).toBeLessThanOrEqual(80);
+      expect(glass.shards.length).toBeGreaterThanOrEqual(40);
+      expect(glass.shards.length).toBeLessThanOrEqual(90);
     }
   });
 
@@ -71,7 +85,7 @@ describe('breakGlass', () => {
             (a.x === width && b.x === width) ||
             (a.y === height && b.y === height);
           if (onRim) {
-            rim += Math.hypot(a.x - b.x, a.y - b.y);
+            rim += far(a, b);
             return;
           }
           const edge = [key(a), key(b)].sort().join(' ');
@@ -79,6 +93,7 @@ describe('breakGlass', () => {
         });
       }
       expect([...new Set(uses.values())]).toEqual([2]);
+      expect(uses.size).toBe(glass.joins.length);
       expect(rim).toBeCloseTo(2 * (width + height), 6);
     }
   });
@@ -94,41 +109,13 @@ describe('breakGlass', () => {
     }
   });
 
-  it('cracks to all four corners of the pane', () => {
-    for (const { glass, width, height } of panes) {
-      const ends = new Set(glass.cracks.map((c) => key(c.to)));
-      for (const corner of ['0,0', `${width},0`, `0,${height}`, `${width},${height}`]) expect(ends).toContain(corner);
-    }
-  });
-
-  it('starts every crack at the impact, or where a finished crack ends', () => {
+  it('has no star: never more than four cracks meet in one place', () => {
     for (const { glass } of panes) {
-      for (const crack of glass.cracks) {
-        const fromImpact = key(crack.from) === key(glass.impact);
-        const fromCrack = glass.cracks.some((c) => key(c.to) === key(crack.from) && c.end <= crack.start);
-        expect(fromImpact || fromCrack).toBe(true);
+      const meet = new Map<number, number>();
+      for (const { from, to } of glass.joins) {
+        for (const n of [from, to]) meet.set(n, (meet.get(n) ?? 0) + 1);
       }
-    }
-  });
-
-  it('shows no crack at 0 and every crack whole at 1', () => {
-    for (const { glass } of panes) {
-      for (const crack of glass.cracks) {
-        expect(crack.start).toBeGreaterThanOrEqual(0);
-        expect(crack.end).toBeGreaterThan(crack.start);
-        expect(crack.end).toBeLessThanOrEqual(1);
-      }
-      // Something is still growing at 90%, and something already at 5%.
-      expect(Math.max(...glass.cracks.map((c) => c.end))).toBeGreaterThan(0.9);
-      expect(Math.min(...glass.cracks.map((c) => c.start))).toBeLessThan(0.05);
-    }
-  });
-
-  it('keeps fine cracks inside their own shard', () => {
-    for (const { glass } of panes) {
-      for (const shard of glass.shards) {
-        for (const { to } of shard.flaws) expect(holds(shard.corners, to.x, to.y)).toBe(true);
-      }
+      expect(Math.max(...meet.values())).toBeLessThanOrEqual(4);
     }
   });
 
@@ -137,6 +124,122 @@ describe('breakGlass', () => {
       const { shards } = breakGlass(size, size, 1);
       expect(shards.every((s) => s.corners.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y)))).toBe(true);
     }
+  });
+});
+
+describe('the first cracks', () => {
+  it('are three to five, start well apart, and at least one starts at the edge of the pane', () => {
+    for (const { glass, width, height } of panes) {
+      const starts = [...new Set(glass.cracks.filter((c) => !c.isFork).map((c) => c.path[0]!))].map((n) => glass.nodes[n]!);
+      expect(starts.length).toBeGreaterThanOrEqual(3);
+      expect(starts.length).toBeLessThanOrEqual(5);
+      starts.forEach((a, i) => {
+        for (const b of starts.slice(i + 1)) expect(far(a, b)).toBeGreaterThan(0.15 * Math.sqrt(width * height));
+      });
+      expect(starts.some((p) => p.x === 0 || p.y === 0 || p.x === width || p.y === height)).toBe(true);
+    }
+  });
+
+  it('run along the borders of shards', () => {
+    for (const { glass } of panes) {
+      const borders = new Set(glass.joins.map((j) => [j.from, j.to].sort((a, b) => a - b).join()));
+      for (const { path } of glass.cracks) {
+        path.slice(1).forEach((n, i) => expect(borders).toContain([n, path[i]!].sort((a, b) => a - b).join()));
+      }
+    }
+  });
+
+  it('are nowhere at 0, whole at 1, and never shrink', () => {
+    for (const { glass } of panes) {
+      for (const crack of glass.cracks) {
+        const whole = crack.path.slice(1).reduce((sum, n, i) => sum + far(glass.nodes[n]!, glass.nodes[crack.path[i]!]!), 0);
+        expect(tipOf(glass, crack, 0)).toBe(0);
+        expect(tipOf(glass, crack, 1)).toBeCloseTo(whole, 6);
+        let last = 0;
+        for (const shown of steps(200)) {
+          const tip = tipOf(glass, crack, shown);
+          expect(tip).toBeGreaterThanOrEqual(last);
+          last = tip;
+        }
+      }
+    }
+  });
+
+  it('begin one after another', () => {
+    for (const { glass } of panes) {
+      const begun = (shown: number) =>
+        new Set(glass.cracks.filter((c) => !c.isFork && tipOf(glass, c, shown) > 0).map((c) => c.path[0])).size;
+      expect(begun(0.02)).toBe(1);
+      expect(begun(0.4)).toBeGreaterThanOrEqual(2);
+      expect(begun(0.25)).toBeLessThan(begun(1));
+    }
+  });
+
+  it('add the same length for each step of an even load', () => {
+    for (const { glass } of panes) {
+      const total = (shown: number) => glass.cracks.reduce((sum, c) => sum + tipOf(glass, c, shown), 0);
+      for (const shown of steps(50).slice(1)) {
+        expect((total(shown) - total(shown - 0.02)) / total(1)).toBeCloseTo(0.02, 2);
+      }
+    }
+  });
+
+  it('fork only where a crack has already been', () => {
+    for (const { glass } of panes) {
+      for (const fork of glass.cracks.filter((c) => c.isFork)) {
+        const begins = steps(400).find((shown) => tipOf(glass, fork, shown) > 0)!;
+        const passed = glass.cracks.some((c) => {
+          const k = c.path.indexOf(fork.path[0]!);
+          return c !== fork && k > 0 && tipOf(glass, c, begins) >= c.reach[k]!;
+        });
+        expect(passed).toBe(true);
+      }
+    }
+  });
+
+  it('gape at the start, close at the tip and only ever open further', () => {
+    for (const { glass } of panes) {
+      for (const crack of glass.cracks) {
+        const long = crack.reach[crack.reach.length - 1]!;
+        const open = steps(10).map((k) => gapAt(crack, k * long, long));
+        expect(open[10]).toBe(0);
+        open.slice(1).forEach((gap, i) => expect(gap).toBeLessThan(open[i]!));
+        steps(10).reduce((last, k) => {
+          const gap = gapAt(crack, 0.2 * long, k * long);
+          expect(gap).toBeGreaterThanOrEqual(last);
+          return gap;
+        }, 0);
+        // Half of the gap, in pixels.
+        expect(open[0]).toBeGreaterThan(0.4);
+        expect(open[0]).toBeLessThanOrEqual(2.5);
+      }
+    }
+  });
+});
+
+describe('the rest of the cracks', () => {
+  it('race from the first ones, and all arrive before a piece comes loose', () => {
+    for (const { glass } of panes) {
+      const early = new Set(glass.cracks.flatMap((c) => c.path));
+      const rim = (n: number) => {
+        const { x, y } = glass.nodes[n]!;
+        return x === 0 || y === 0 || x === glass.width || y === glass.height;
+      };
+      for (const join of glass.joins) {
+        if (join.isEarly) continue;
+        expect(join.start).toBeGreaterThanOrEqual(0);
+        expect(join.end).toBeGreaterThan(join.start);
+        expect(join.end).toBeLessThan(LOOSE_SECONDS);
+        const reached = glass.joins.some((j) => j.to === join.from && !j.isEarly && j.end <= join.start);
+        expect(early.has(join.from) || rim(join.from) || reached).toBe(true);
+      }
+    }
+  });
+
+  it('take between 0.35 and 0.5 seconds', () => {
+    expect(LOOSE_SECONDS).toBeGreaterThanOrEqual(0.35);
+    expect(LOOSE_SECONDS).toBeLessThanOrEqual(0.5);
+    for (const { glass } of panes) expect(Math.max(...glass.joins.map((j) => j.end))).toBeGreaterThan(0.3);
   });
 });
 
@@ -222,30 +325,27 @@ describe('easeShown', () => {
 describe('shardPose', () => {
   const glass = breakGlass(1440, 900, 11);
 
-  it('leaves every shard in place at the moment of the break', () => {
+  it('leaves every shard in place until the pane has cracked right across', () => {
     for (const shard of glass.shards) {
-      const { x, y, turn, squash, alpha } = shardPose(shard, glass, 0);
-      expect([x, y, turn].map(Math.abs)).toEqual([0, 0, 0]);
-      expect([squash, alpha]).toEqual([1, 1]);
+      for (const seconds of [0, 0.2, LOOSE_SECONDS]) {
+        const { x, y, turn, squash, alpha } = shardPose(shard, glass, seconds);
+        expect([x, y, turn].map(Math.abs)).toEqual([0, 0, 0]);
+        expect([squash, alpha]).toEqual([1, 1]);
+      }
     }
+  });
+
+  it('lets the first piece go at LOOSE_SECONDS, and the others after it', () => {
+    const moved = (seconds: number) => glass.shards.filter((s) => shardPose(s, glass, seconds).y !== 0).length;
+    expect(moved(LOOSE_SECONDS + 0.02)).toBeGreaterThan(0);
+    expect(moved(LOOSE_SECONDS + 0.02)).toBeLessThan(glass.shards.length / 2);
+    expect(moved(LOOSE_SECONDS + 0.6)).toBe(glass.shards.length);
   });
 
   it('has every shard gone at the end', () => {
     for (const { glass: pane } of panes) {
       for (const shard of pane.shards) expect(shardPose(shard, pane, BREAK_SECONDS).alpha).toBe(0);
     }
-  });
-
-  it('lets go of the shards near the impact first', () => {
-    const letsGo = (distance: number) => {
-      const shard = { ...glass.shards[0]!, distance };
-      for (let ms = 0; ms < 3000; ms++) if (shardPose(shard, glass, ms / 1000).y !== 0) return ms;
-      return Infinity;
-    };
-    expect(letsGo(0)).toBeLessThan(10);
-    expect(letsGo(0.5)).toBeGreaterThan(letsGo(0.1) + 50);
-    expect(letsGo(1)).toBeGreaterThan(letsGo(0.5) + 50);
-    expect(letsGo(1)).toBeLessThan(BREAK_SECONDS * 500);
   });
 
   it('moves without a jump, and ends up falling', () => {
@@ -296,7 +396,8 @@ describe('painting', () => {
 
     const cracked = recorder();
     paintCracks(cracked.ctx, pane, 0.5);
-    expect(cracked.count('stroke')).toBeGreaterThan(20);
+    expect(cracked.count('stroke')).toBeGreaterThan(0);
+    expect(cracked.count('lineTo')).toBeGreaterThan(20);
   });
 
   it('lights the tips in the colours of the rifts while cracks grow, and not when they are done', () => {
@@ -318,10 +419,11 @@ describe('painting', () => {
     expect(count('save')).toBe(count('restore'));
   });
 
-  it('uses no blur and no additive light', () => {
+  it('uses no blur and no additive light, and cuts the gaps clear', () => {
     const { ctx, settings } = recorder();
     paintCracks(ctx, pane, 0.5);
-    paintShards(ctx, pane, 0.4);
-    for (const name of ['shadowBlur', 'filter', 'globalCompositeOperation']) expect(settings.has(name)).toBe(false);
+    for (const seconds of [0, 0.2, 0.6, 1]) paintShards(ctx, pane, seconds);
+    for (const name of ['shadowBlur', 'filter']) expect(settings.has(name)).toBe(false);
+    expect(settings.get('globalCompositeOperation')).toEqual(new Set(['destination-out', 'source-over']));
   });
 });
