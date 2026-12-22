@@ -101,12 +101,13 @@ export function readWorld(dist: string): World {
     if (!row.missing) projects[clusterOf[ordinal]].push(clean(row));
   });
   const regions = manifest.domains.map((name) => plain(name.replace(' (mixed)', '')));
-  const named = [...slugs.values()];
+  // A topic with nothing left has no page. It must not stop the daily deploy.
+  const listed = [...slugs].filter(([, cluster]) => projects[cluster].length > 0);
+  const named = listed.map(([, cluster]) => cluster);
 
-  const topics = [...slugs].map(([slug, cluster]): Topic => {
+  const topics = listed.map(([slug, cluster]): Topic => {
     const here = manifest.clusters[cluster];
     const own = projects[cluster].sort(byStars);
-    if (own.length === 0) throw new Error(`The topic "${here.label}" has no projects.`);
     const nearness = (other: number) => closeness(here, manifest.clusters[other]);
     return {
       cluster,

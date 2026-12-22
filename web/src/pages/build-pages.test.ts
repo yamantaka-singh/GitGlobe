@@ -146,11 +146,6 @@ describe('readWorld', () => {
       () => write('data/repo/0.json', rows().map((d, i) => (i ? d : { ...d, description: { html: '<script>' } }))),
       /repo\/0\.json does not match the tiles at org\/beta/,
     ],
-    [
-      'a topic has no projects left',
-      () => writeDist(PROJECTS.map(([c, d]) => (c === 8 ? [c, { name: d.name, missing: true }] : [c, d]))),
-      /"Java" has no projects/,
-    ],
   ])('stops when %s', (_, damage, message) => {
     damage();
     expect(() => readWorld(dist)).toThrow(message);
@@ -170,6 +165,33 @@ const visible = (out: string) =>
 const structured = (out: string) =>
   [...out.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)].map((m) => JSON.parse(m[1]));
 const links = (out: string) => [...out.matchAll(/<a [^>]*>/g)].map((m) => m[0]);
+
+describe('a topic whose projects are all gone', () => {
+  /** Java is cluster 8, and holds one project. */
+  const withoutJava = () =>
+    writeDist(PROJECTS.map(([c, d]) => (c === 8 ? [c, { name: d.name, missing: true }] : [c, d])));
+
+  it('is left out, and is no one’s neighbour', () => {
+    withoutJava();
+    const world = readWorld(dist);
+    expect(world.topics.map((t) => t.slug)).toEqual([
+      'go-and-c-sharp', 'kubernetes', 'c-plus-plus-and-compilers', 'resumes', 'node-js', 'rust', 'dot-net',
+    ]);
+    expect(world.topics.find((t) => t.slug === 'kubernetes')!.near).toEqual([3, 0, 4, 5, 7, 6]);
+    expect(world.gone).toBe(2);
+  });
+
+  it('has no page, and nothing leads to one', () => {
+    buildPages(dist);
+    withoutJava();
+    expect(buildPages(dist)).toBe(13);
+    expect(existsSync(join(dist, 'topics/java'))).toBe(false);
+    for (const file of ['sitemap.xml', 'llms.txt', 'topics/index.html', 'topics/kubernetes/index.html']) {
+      expect(page(file), file).not.toContain('topics/java/');
+    }
+    expect(visible(page('about/index.html'))).toContain('7 named neighbourhoods');
+  });
+});
 
 describe('buildPages', () => {
   it('writes a page for every named topic, the three other pages and the files for crawlers', () => {
@@ -194,6 +216,16 @@ describe('buildPages', () => {
     expect(out).toContain('<h1>Kubernetes: open-source projects on GitHub</h1>');
     expect(visible(out)).toContain('so some may be about something other than the name suggests');
     expect(visible(page('topics/rust/index.html'))).toContain('1 GitHub project in this neighbourhood');
+  });
+
+  it.each([
+    ['Static site builders', '<title>Static site builders neighbourhood: 56 GitHub projects | GitGlobe</title>'],
+    ['Static site generator', '<title>Static site generator neighbourhood: 56 GitHub projects</title>'],
+  ])('keeps the site name in the title of "%s" only when it fits in 65 characters', (label, title) => {
+    writeDist(PROJECTS, CLUSTERS.map((c) => (c.label === 'Kubernetes' ? { ...c, label } : c)));
+    buildPages(dist);
+    const out = page(`topics/${label.toLowerCase().replaceAll(' ', '-')}/index.html`);
+    expect(out).toContain(title);
   });
 
   it('leads from a topic to the map, to its region and to the nearest topics', () => {
@@ -226,8 +258,8 @@ describe('buildPages', () => {
     const description = `56 GitHub projects in the ${inert} neighbourhood of GitGlobe: `
       + 'their most used languages, how many are active, and the 50 with the most stars.';
 
-    expect(out).toContain(`<title>${inert} neighbourhood: 56 GitHub projects | GitGlobe</title>`);
-    expect(out).toContain(`<meta property="og:title" content="${inert} neighbourhood: 56 GitHub projects | GitGlobe">`);
+    expect(out).toContain(`<title>${inert} neighbourhood: 56 GitHub projects</title>`);
+    expect(out).toContain(`<meta property="og:title" content="${inert} neighbourhood: 56 GitHub projects">`);
     expect(out).toContain(`<meta name="description" content="${description}">`);
     expect(out).toContain(`<meta property="og:description" content="${description}">`);
     expect(out).toContain(`<h1>${inert}: open-source projects on GitHub</h1>`);
@@ -422,6 +454,46 @@ describe('the about page', () => {
       expect(text).toContain(`${name} ${acceptedAnswer.text}`);
     }
     expect(faq.mainEntity[6].acceptedAnswer.text).toMatch(/^Yes, GitGlobe is free to use/);
+  });
+});
+
+describe('what the pages say of the map', () => {
+  const answers = () => {
+    const [, faq] = structured(page('about/index.html'));
+    return Object.fromEntries(
+      faq.mainEntity.map((q: { name: string; acceptedAnswer: { text: string } }) => [q.name, q.acceptedAnswer.text]),
+    );
+  };
+
+  it('says that a line is a dependency or a shared star, and that the two look alike', () => {
+    buildPages(dist);
+    expect(answers()['What do the lines mean?']).toBe(
+      'A line joins two related projects: one depends on the other, or the same people star both. '
+        + 'The map does not tell the two kinds apart yet, and most projects have no lines.',
+    );
+    const text = visible(page('about/index.html'));
+    expect(text).toContain(
+      'The map does not yet tell a dependency from a shared star, '
+        + 'so a project listed as a dependency or a dependent may only be starred by the same people.',
+    );
+    expect(text).toContain('Dependencies from deps.dev and shared stars from GH Archive became the lines');
+    expect(text).not.toMatch(/orange lines|blue lines/i);
+  });
+
+  it('names GH Archive as a source', () => {
+    buildPages(dist);
+    expect(answers()['Where does the data come from?']).toMatch(
+      /^The data comes from GitHub, deps\.dev and GH Archive\./,
+    );
+  });
+
+  it('says that descriptions place a project as well as READMEs', () => {
+    buildPages(dist);
+    for (const file of ['about/index.html', 'topics/index.html', 'topics/kubernetes/index.html', 'llms.txt']) {
+      expect(page(file), file).toContain('by what their READMEs and descriptions say');
+      expect(page(file), file).not.toContain('by what their READMEs say');
+    }
+    expect(visible(page('about/index.html'))).toContain('name, description, language, topics and README');
   });
 });
 

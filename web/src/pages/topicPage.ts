@@ -4,11 +4,14 @@ import { describe } from '../repo/describe';
 import { slugOf } from '../repo/slug';
 import { group } from '../ui/num';
 import { html, repoUrl, type Html } from './escape';
+import { SITE_NAME } from './site';
 import { renderPage } from './template';
 import type { Topic } from './world';
 
 const MAX_LISTED = 50;
 const MAX_LANGUAGES = 3;
+/** Search results cut a longer title short, so the site's name gives way first. */
+const MAX_TITLE = 65;
 
 const percent = (part: number, whole: number): string => `${Math.round((part / whole) * 100)}%`;
 
@@ -76,10 +79,12 @@ export function topicPage(topic: Topic, near: readonly Topic[]): string {
   const listed = projects.slice(0, MAX_LISTED);
   const from = formatDay(checked.from);
   const to = formatDay(checked.to);
+  const title = `${label} neighbourhood: ${total}`;
+  const titled = `${title} | ${SITE_NAME}`;
 
   return renderPage({
     path,
-    title: `${label} neighbourhood: ${total} | GitGlobe`,
+    title: titled.length > MAX_TITLE ? title : titled,
     description: `${total} in the ${label} neighbourhood of GitGlobe: their most used languages, how many are active, and the ${listed.length} with the most stars.`,
     crumbs: [
       { name: 'GitGlobe', path: '/' },
@@ -89,7 +94,7 @@ export function topicPage(topic: Topic, near: readonly Topic[]): string {
     data: [listData(topic, listed)],
     body: html`<main>
 <h1>${label}: open-source projects on GitHub</h1>
-<p>${total} in this neighbourhood of the map, in the region ${region}. Projects are placed by what their READMEs say, so some may be about something other than the name suggests.</p>
+<p>${total} in this neighbourhood of the map, in the region ${region}. Projects are placed by what their READMEs and descriptions say, so some may be about something other than the name suggests.</p>
 <p class="actions"><a class="btn btn--primary" href="/?topic=${slug}" rel="nofollow">See it on the map</a></p>
 <dl class="facts">
 <div><dt>Most used languages</dt><dd>${languages(projects)}</dd></div>

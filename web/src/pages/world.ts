@@ -18,7 +18,7 @@ export interface Topic {
 }
 
 export interface World {
-  /** In cluster order. */
+  /** In cluster order. A topic with no project left on GitHub is not among them. */
   topics: readonly Topic[];
   regions: readonly string[];
   /** Everything on the map, including the ones in `gone`. */

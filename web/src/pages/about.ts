@@ -24,11 +24,11 @@ function questions({ repositories, checked }: World): Question[] {
     },
     {
       question: 'How are projects placed?',
-      answer: 'Projects are placed by what their READMEs say, so projects that do similar work sit near each other. A language model turns each README into a list of numbers, and those numbers are laid out on the surface of a sphere. A place on the map is a hint, not a label.',
+      answer: 'Projects are placed by what their READMEs and descriptions say, so projects that do similar work sit near each other. A language model turns the name, description, language, topics and README of each project into a list of numbers, and those numbers are laid out on the surface of a sphere. A place on the map is a hint, not a label.',
     },
     {
       question: 'Where does the data come from?',
-      answer: 'The data comes from GitHub and from deps.dev. GitHub gives the names, descriptions, READMEs, stars, languages, licences and dates. deps.dev, a service run by Google, gives the dependencies between projects.',
+      answer: 'The data comes from GitHub, deps.dev and GH Archive. GitHub gives the names, descriptions, topics, READMEs, stars, languages, licences and dates. deps.dev, a service run by Google, gives the dependencies between projects. GH Archive, a public record of activity on GitHub, shows which projects the same people star.',
     },
     {
       question: 'How fresh is the data?',
@@ -36,7 +36,7 @@ function questions({ repositories, checked }: World): Question[] {
     },
     {
       question: 'What do the lines mean?',
-      answer: 'A line means that one project depends on another. When a project is open, orange lines go to what it uses and blue lines come from what uses it. The dependencies are those of published packages, so most projects have no lines.',
+      answer: 'A line joins two related projects: one depends on the other, or the same people star both. The map does not tell the two kinds apart yet, and most projects have no lines.',
     },
     {
       question: 'Why is my project missing?',
@@ -84,11 +84,11 @@ export function aboutPage(world: World): string {
 <h2>How it is made</h2>
 <div>
 <ol class="bullets">
-<li>Projects and their READMEs were collected from GitHub.</li>
-<li>Each README was stripped of badges and other boilerplate, then turned into numbers by Google’s gemini-embedding-001 model.</li>
+<li>Projects, their descriptions and their READMEs were collected from GitHub.</li>
+<li>Each README was stripped of badges and other boilerplate. Google’s gemini-embedding-001 model then turned it into numbers, together with the project’s name, description, language and topics.</li>
 <li>A method called UMAP laid those numbers out on a sphere.</li>
 <li>The sphere has ${places}. A neighbourhood is named after the topics that owners put on their projects.</li>
-<li>Dependencies from deps.dev became the lines between projects.</li>
+<li>Dependencies from deps.dev and shared stars from GH Archive became the lines between projects.</li>
 <li>The result is published as plain files, with no server of its own.</li>
 </ol>
 </div>
@@ -101,6 +101,7 @@ export function aboutPage(world: World): string {
 <li>Search matches words, not meaning. Use the words a project would use about itself.</li>
 <li>A project’s position is a hint. A sphere cannot hold every kind of likeness, so some projects sit near others they have little to do with.</li>
 <li>New repositories are not added automatically. The map holds ${repositories} repositories, and GitHub no longer has ${group(world.gone)} of them.</li>
+<li>The map does not yet tell a dependency from a shared star, so a project listed as a dependency or a dependent may only be starred by the same people.</li>
 <li>Summaries and beginner ratings come from AI and may be wrong. Read the README before you rely on one.</li>
 </ul>
 </div>
