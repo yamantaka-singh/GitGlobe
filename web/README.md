@@ -258,7 +258,7 @@ src/                tests sit beside what they test
   globe/
     Scene.tsx       loads the map and puts the scene together
     shaders.ts      point display + GPU-pick shaders
-    arcShaders.ts   slerped ribbon arcs with moving arrowheads
+    arcShaders.ts   slerped ribbon arcs
     ArcLayer.tsx    fixed-capacity GPU-resident arc pool
     PointCloud.tsx  one THREE.Points per LOD band
     plates.ts       which region owns each patch of ground
@@ -384,9 +384,8 @@ per node, nothing wasted.
 
 **Arc geometry is computed entirely in the vertex shader.** Each vertex knows
 only its two endpoints and its position along the arc; the shader slerps the
-great circle, lifts it, and expands the ribbon toward the camera. The moving
-arrowheads are therefore one uniform write per frame — hovering a hub with 600
-neighbours costs the same as hovering a leaf.
+great circle, lifts it, and expands the ribbon toward the camera. The processor
+has nothing to do per frame, however many lines there are.
 
 **Arcs are two buffers, one shader.** `ambient` is static (the PageRank
 backbone); `focus` is a 64-arc pool whose endpoints are rewritten on hover.

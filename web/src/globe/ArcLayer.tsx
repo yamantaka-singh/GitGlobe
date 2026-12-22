@@ -1,11 +1,10 @@
 import { useEffect, useRef } from 'react';
-import { useFrame, useThree } from '@react-three/fiber';
+import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 
 import { ARC_FRAG, ARC_VERT } from './arcShaders';
 import { ARC_KIND_COLOR, MARK, rgbOf } from './palette';
 import { live } from './motion';
-import { useGlobeStore } from '../store/useGlobeStore';
 
 const SEGMENTS = 20;
 const VERTS_PER_ARC = (SEGMENTS + 1) * 2;
@@ -29,7 +28,6 @@ export interface ArcEndpoints {
 export interface ArcStyle {
   color: THREE.Color;
   baseAlpha: number;
-  pulseSpeed: number;
   widthPx: number;
   liftBase: number;
   liftScale: number;
@@ -116,8 +114,6 @@ export class ArcPool {
         uRadius: { value: radius },
         uWidthPx: { value: style.widthPx },
         uWorldPerPixel: { value: 0.002 },
-        uTime: { value: 0 },
-        uPulseSpeed: { value: style.pulseSpeed },
         uLiftBase: { value: style.liftBase },
         uLiftScale: { value: style.liftScale },
         uFocusNode: { value: -1 },
@@ -153,15 +149,6 @@ export class ArcPool {
 
     for (let arc = 0; arc < n; arc++) {
       const { a, b, weight, nodeA, nodeB, kind = 0 } = arcs[arc];
-      // A stable per-arc phase, so pulses don't march in lockstep. Derived from
-      // the node ids rather than random, so it survives a re-render unchanged.
-      //
-      // Kind rides in the INTEGER part of the same float. Phase is [0,1) by
-      // construction, so kind + phase is exactly recoverable with floor/fract,
-      // and it avoids widening aMeta to a vec3 — which would mean reallocating
-      // the buffer, changing itemSize in three places, and touching the upload
-      // range arithmetic, all to carry two bits.
-      const phase = ((nodeA * 2654435761 + nodeB * 40503) % 1000) / 1000;
       const vBase = arc * VERTS_PER_ARC;
       for (let v = vBase; v < vBase + VERTS_PER_ARC; v++) {
         ea[v * 3] = a.x;
@@ -171,7 +158,7 @@ export class ArcPool {
         eb[v * 3 + 1] = b.y;
         eb[v * 3 + 2] = b.z;
         me[v * 2] = weight;
-        me[v * 2 + 1] = kind + phase;
+        me[v * 2 + 1] = kind;
         nd[v * 2] = nodeA;
         nd[v * 2 + 1] = nodeB;
       }
@@ -209,7 +196,6 @@ const mark = new THREE.Color(...rgbOf(MARK));
 export const AMBIENT_STYLE: ArcStyle = {
   color: mark,
   baseAlpha: 0.16,
-  pulseSpeed: 0,
   widthPx: 1.5,
   liftBase: 0.012,
   liftScale: 0.30,
@@ -219,7 +205,6 @@ export const AMBIENT_STYLE: ArcStyle = {
 export const FOCUS_STYLE: ArcStyle = {
   color: mark,
   baseAlpha: 0.95,
-  pulseSpeed: 0.2,
   widthPx: 7,
   liftBase: 0.02,
   liftScale: 0.34,
@@ -229,7 +214,6 @@ export const FOCUS_STYLE: ArcStyle = {
 export function ArcLayer({ pool, radius: _radius }: { pool: ArcPool; radius: number }) {
   const meshRef = useRef<THREE.Mesh>(null);
   const { camera, size } = useThree();
-  const reducedMotion = useGlobeStore((s) => s.reducedMotion);
 
   // Screen-constant ribbon width needs the vertical world-units-per-pixel at
   // unit distance. It changes only on resize or fov change, not per frame.
@@ -247,12 +231,6 @@ export function ArcLayer({ pool, radius: _radius }: { pool: ArcPool; radius: num
       mesh.renderOrder = 2;
     }
   }, []);
-
-  useFrame((_, delta) => {
-    // Freezing time rather than skipping the uniform keeps the pulses where
-    // they were instead of snapping when motion is re-enabled.
-    if (!reducedMotion) pool.material.uniforms.uTime.value += delta;
-  });
 
   return <mesh ref={meshRef} geometry={pool.geometry} material={pool.material} />;
 }

@@ -2,8 +2,7 @@
  * Arc ribbon shaders. GLSL ES 1.00.
  *
  * Every arc's geometry is computed on the GPU from its two endpoints, so the
- * CPU never touches a vertex after upload. That is what makes the moving
- * arrowheads free: they are one uniform write per frame, not a buffer rewrite.
+ * CPU never touches a vertex after upload.
  *
  * Attributes, per vertex:
  *   position  vec3   endpoint A, unit vector    (named `position` because
@@ -11,8 +10,7 @@
  *                                                from it — see PointCloud)
  *   aEndB     vec3   endpoint B, unit vector
  *   aParams   vec2   (t along arc 0..1, side -1/+1)
- *   aMeta     vec2   (weight 0..1, kind + phase — integer part is the
- *                        edge kind, fraction is the pulse phase)
+ *   aMeta     vec2   (weight 0..1, edge kind)
  *   aNodes    vec2   (global id of A, global id of B)
  *
  * The ribbon is expanded in world space perpendicular to both the arc tangent
@@ -41,7 +39,6 @@ export const ARC_VERT = /* glsl */ `
   varying float vFacing;
   varying float vKind;
   varying float vT;
-  varying float vMetaY;
 
   const float PI = 3.141592653589793;
 
@@ -95,8 +92,7 @@ export const ARC_VERT = /* glsl */ `
 
     vWeight = aMeta.x;
     vEdge = side;
-    vMetaY = aMeta.y;
-    vKind = floor(aMeta.y);
+    vKind = aMeta.y;
     vT = t;
     vFacing = dot(normalize(p), viewDir);
 
@@ -115,8 +111,6 @@ export const ARC_FRAG = /* glsl */ `
   uniform vec3  uKindColor[4];
   uniform float uBaseAlpha;
   uniform highp float uWidthPx;
-  uniform highp float uPulseSpeed;
-  uniform highp float uTime;
   uniform float uGrow;
 
   varying float vWeight;
@@ -124,7 +118,6 @@ export const ARC_FRAG = /* glsl */ `
   varying float vEdge;
   varying float vFacing;
   varying float vKind;
-  varying float vMetaY;
   varying float vT;
 
   void main() {
@@ -146,30 +139,9 @@ export const ARC_FRAG = /* glsl */ `
     float baseLineWidth = 1.0;
     float shape = 1.0 - smoothstep(baseLineWidth - 0.5, baseLineWidth + 0.5, pixelDist);
 
-    // Kind 0 (outdegree): moving arrowhead
-    // Kind 3 (indegree): moving arrowhead
-    // Kind 2 (used_with): faint dashed
-    // Kind -1 (ambient): solid
-    if ((vKind > -0.5 && vKind < 0.5) || (vKind > 2.5 && vKind < 3.5)) {
-       float phase = fract(vMetaY);
-       float head = fract(uTime * uPulseSpeed + phase);
-       float d = vT - head;
-       d -= floor(d + 0.5);
-
-       float arrowLength = 0.06;
-       float maxArrowHalfWidth = uWidthPx * 0.5;
-       float arrowMask = 0.0;
-       
-       if (d <= 0.0 && d >= -arrowLength) {
-           float allowedWidth = (-d / arrowLength) * maxArrowHalfWidth;
-           arrowMask = 1.0 - smoothstep(allowedWidth - 0.5, allowedWidth + 0.5, pixelDist);
-           float backCut = smoothstep(-arrowLength - 0.005, -arrowLength + 0.005, d);
-           arrowMask *= backCut;
-       }
-       
-       shape = max(shape, arrowMask);
-    } else if (vKind > 1.5 && vKind < 2.5) {
-       // kind 2
+    // Kinds 0 and 3, a dependency and a dependent, and -1, the backbone, are solid.
+    // Kind 2, starred by the same people, is faint and dashed.
+    if (vKind > 1.5 && vKind < 2.5) {
        float dash = step(0.5, fract(vT * 30.0));
        shape *= dash;
        base *= 0.5; // faint
