@@ -212,7 +212,6 @@ scripts/
   eval-search.ts    scores search against the eval set
   pack-tiles.ts     gzip copies of the .bin files, in dist
   build-pages.ts    the pages and files listed under Generated pages
-  preview-planet.ts CPU render of the old planet surface, no longer used
   gen-tiles.ts      replaced by gen-world.ts; only says so
   verify-tiles.ts   replaced by verify-world.ts; only says so
 src/                tests sit beside what they test
@@ -276,8 +275,6 @@ src/                tests sit beside what they test
     layers.ts       keeps the pick pass to the dots
     usePicking.ts   1×1 scissored GPU pick pass, layer-isolated, 30Hz
     useAnchor.ts    projects the hovered node to screen space for the reticle
-    usePlanetTexture.ts, planetShaders.ts, planetPalette.ts,
-    lighting.ts, sun.ts   the old baked planet, not used by the site
   camera/
     Rig.tsx         the single owner of the camera
     zoom.ts         how the wheel, a pinch and the cursor change the height
@@ -353,10 +350,6 @@ Four things made the picture flicker, and each is easy to bring back:
   `usePicking.ts` marks nothing until the map slows down.
 - **Two owners of the pixel ratio.** Only the `dpr` on the canvas in `App.tsx` sets
   it. A resized buffer starts blank, so `Scene.tsx` draws into it at once.
-
-An older version baked a planet surface into a texture. `usePlanetTexture.ts`,
-`planetShaders.ts`, `planetPalette.ts`, `lighting.ts`, `sun.ts` and
-`npm run preview:planet` belong to it. Nothing on the site uses them now.
 
 ### Zooming
 

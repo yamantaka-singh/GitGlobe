@@ -23,7 +23,7 @@ The values live in code. This file records the rules behind them.
 - The light sits above the top left corner and stays put while the planet turns. Fire and the lights of the projects show best on the dark side.
 - A cluster is a town: a crowded middle, thinner edges, and open ground around it. From far off it is a patch of light. Close up it is its projects.
 - A project is a light on the ground, with a hot core and a soft glow. The largest two in a hundred have a thin ring, the way a map marks a city.
-- The project under the cursor, or the open one, draws its lines, at most 64. Blue lines come from what depends on it, orange lines go to what it uses.
+- The project under the cursor, or the open one, draws its lines, at most 64. Blue lines come from what depends on it, orange lines go to what it uses, and grey lines join projects that the same people star. The panel lists the three apart.
 - The ring under the cursor lies on the ground, so it bends with it.
 
 ## Few things on screen
