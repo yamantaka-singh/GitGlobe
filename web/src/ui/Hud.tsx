@@ -7,6 +7,7 @@ import { useGlobeStore } from '../store/useGlobeStore';
 import { goToRegion } from '../camera/goTo';
 import { sceneIndex } from '../globe/Scene';
 import { DOMAIN_PALETTE } from '../globe/palette';
+import { followAddress } from '../share/followAddress';
 import { nameLayer } from '../globe/useMapNames';
 import { CloseButton } from './CloseButton';
 import { Reticle } from './Reticle';
@@ -54,6 +55,8 @@ function showRegion(index: number) {
 export function Hud() {
   const entered = useGlobeStore((s) => s.entered);
   const showTelemetry = useGlobeStore((s) => s.showTelemetry);
+
+  useEffect(followAddress, []);
 
   return (
     // `main` rather than `div`: with the canvas hidden from assistive tech, this
@@ -140,6 +143,12 @@ function Menu() {
         >
           Stats
         </button>
+        <a className="btn" href="/topics/">
+          All topics
+        </a>
+        <a className="btn" href="/about/">
+          About
+        </a>
       </div>
     </div>
   );

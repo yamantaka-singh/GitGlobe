@@ -3,7 +3,7 @@ import { sceneIndex } from '../globe/Scene';
 import { activityLabel, formatDay } from '../data/activity';
 import { loadRepo } from '../data/repos';
 import { linksOf, type RepoLinks } from '../graph/links';
-import { identityOf, repoIdentity } from '../repo/names';
+import { allNames, identityOf, repoIdentity } from '../repo/names';
 import { clusterName } from '../repo/clusters';
 import { describe } from '../repo/describe';
 import { describeRank, scoresFor } from '../repo/scores';
@@ -11,7 +11,9 @@ import { ARC_KIND_COLOR, DOMAIN_PALETTE } from '../globe/palette';
 import { goToCluster, goToProject } from '../camera/goTo';
 import { useQuery } from '@tanstack/react-query';
 import { useState, useEffect, useMemo } from 'react';
+import { writeAddress } from '../share/address';
 import { CloseButton } from './CloseButton';
+import { CopyLink } from './CopyLink';
 import { MAX_LINES } from '../globe/Scene';
 import { group } from './num';
 
@@ -89,6 +91,8 @@ export function RepoDetailPanel() {
   const scores = scoresFor(selectedId);
 
   const url = `https://github.com/${identity.fullName}`;
+  // '' when its name did not load, and then there is nothing to share.
+  const address = writeAddress({ kind: 'project', id: selectedId }, allNames(), sceneIndex.manifest);
 
   const cluster = ref ? clusterName(sceneIndex.manifest, ref.cluster) : '';
   const described = repo ? describe(repo, cluster) : null;
@@ -198,6 +202,7 @@ export function RepoDetailPanel() {
             View on GitHub
           </a>
         )}
+        {address && <CopyLink key={address} address={address} />}
         <button
           className="btn detail-panel__expand"
           onClick={() => setExpanded((v) => !v)}

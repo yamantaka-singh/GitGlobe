@@ -872,11 +872,29 @@ button {
 
 .detail-panel__actions {
   display: flex;
-  gap: 14px;
+  flex-wrap: wrap;
+  gap: 14px 10px;
 }
 
-.detail-panel__actions .btn--primary {
-  flex: 1;
+/* They grow to fill the row. The small padding fits all three on one at 390px. */
+.detail-panel__actions .btn {
+  flex: 1 0 auto;
+  padding: 0 12px;
+}
+
+/* As wide with "Copied" on it, so the buttons stay where they are. */
+.detail-panel__actions .copy-link {
+  flex-basis: 96px;
+}
+
+.detail-panel__actions [role='status'] {
+  flex-basis: 100%;
+  order: 1; /* under the buttons, which keep their row */
+}
+
+/* Out of the row, or it would leave a gap. */
+.detail-panel__actions [role='status']:empty {
+  position: absolute;
 }
 
 .detail-panel--peek :is(.detail-panel__desc, .links, .facts, .detail-panel__list) {

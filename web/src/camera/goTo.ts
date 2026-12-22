@@ -14,7 +14,7 @@ const direction = ({ theta, phi }: { theta: number; phi: number }) => {
 /** Shows one region alone. The region already showing, or -1, shows them all. */
 export function goToRegion(region: number) {
   const store = useGlobeStore.getState();
-  store.setSelected(-1);
+  store.setTopic(-1); // closes a project as well
   if (region < 0 || region === store.activeDomain) {
     store.setActiveDomain(-1);
     void globeCamera.reset(store.reducedMotion);
@@ -28,7 +28,7 @@ export function goToRegion(region: number) {
 export function goToCluster(cluster: number) {
   const c = sceneIndex.manifest?.clusters[cluster];
   if (!c) return;
-  useGlobeStore.getState().setSelected(-1);
+  useGlobeStore.getState().setTopic(cluster);
   void globeCamera.flyToDirections([direction(c)], { padding: 0.15 });
 }
 

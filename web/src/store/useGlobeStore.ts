@@ -52,6 +52,8 @@ interface GlobeState {
   // --- interaction ---
   hoveredId: number;
   selectedId: number;
+  /** The topic last gone to, as its cluster, until a project opens or a region is chosen. -1 for none. */
+  topic: number;
   cameraBusy: boolean;
   anchor: ScreenAnchor;
 
@@ -91,6 +93,7 @@ interface GlobeState {
   setShattered: (on: boolean) => void;
   setHovered: (id: number) => void;
   setSelected: (id: number) => void;
+  setTopic: (cluster: number) => void;
   setCameraBusy: (busy: boolean) => void;
   setAnchor: (anchor: ScreenAnchor) => void;
   setTier: (tier: Tier) => void;
@@ -125,6 +128,7 @@ export const useGlobeStore = create<GlobeState>((set) => ({
 
   hoveredId: -1,
   selectedId: -1,
+  topic: -1,
   cameraBusy: false,
   anchor: { x: 0, y: 0, visible: false },
 
@@ -170,7 +174,9 @@ export const useGlobeStore = create<GlobeState>((set) => ({
   // Guarded so a 30Hz pick loop doesn't publish an identical value and wake
   // every subscriber for nothing.
   setHovered: (id) => set((s) => (s.hoveredId === id ? s : { hoveredId: id })),
-  setSelected: (selectedId) => set({ selectedId }),
+  // One update for both, or the address would pass through a place that nobody opened.
+  setSelected: (selectedId) => set(selectedId >= 0 ? { selectedId, topic: -1 } : { selectedId }),
+  setTopic: (topic) => set({ topic, selectedId: -1 }),
   setCameraBusy: (cameraBusy) => set({ cameraBusy }),
   setAnchor: (anchor) =>
     set((s) =>

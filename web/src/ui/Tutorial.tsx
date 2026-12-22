@@ -60,9 +60,12 @@ export function Tutorial() {
   const [step, setStep] = useState(0);
 
   // Auto-open once, and only for someone who has never seen it. Waiting for
-  // `entered` keeps it from stacking on top of the intro.
+  // `entered` keeps it from stacking on top of the intro. Someone who came for one
+  // place, by its address, sees that place first: on a phone this would cover it.
   useEffect(() => {
-    if (entered && !hasSeenTutorial()) setOpen(true);
+    const { selectedId, topic } = useGlobeStore.getState();
+    const cameForPlace = selectedId >= 0 || topic >= 0;
+    if (entered && !cameForPlace && !hasSeenTutorial()) setOpen(true);
   }, [entered, setOpen]);
 
   const close = () => {
