@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 
 import { inSteps } from '../data/steps';
+import { isLite } from '../perf/lite';
 import type { LoadedBand } from '../tile/loader';
 import { useGlobeStore } from '../store/useGlobeStore';
 import { live } from './motion';
@@ -18,7 +19,7 @@ export const LIGHT = new THREE.Vector3(-0.62, 0.56, 0.55).normalize();
 
 /** Texels along a cube face. A phone's screen shows about half as many. */
 const COARSE = typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches ?? false);
-const TERRAIN_SIZE = COARSE ? 768 : 1280;
+const terrainSize = () => (isLite() ? 384 : COARSE ? 768 : 1280);
 /** Lamps added in one go, once the map is open. */
 const LAMPS_STEP = 12_000;
 
@@ -231,10 +232,10 @@ export function Planet({ radius, bands }: { radius: number; bands: readonly Load
   // The ground follows from the regions alone, so it is made once, with the first bands.
   const hasGround = bands.length > 0;
   const terrain = useMemo(
-    () => (hasGround ? bakeTerrain(gl, bakePlates(sceneIndex.manifest?.clusters ?? []), TERRAIN_SIZE) : null),
+    () => (hasGround ? bakeTerrain(gl, bakePlates(sceneIndex.manifest?.clusters ?? []), terrainSize()) : null),
     [gl, hasGround],
   );
-  const towns = useMemo(() => (hasGround ? makeLights(gl, TERRAIN_SIZE) : null), [gl, hasGround]);
+  const towns = useMemo(() => (hasGround ? makeLights(gl, terrainSize()) : null), [gl, hasGround]);
   useEffect(() => {
     if (!towns) return;
     planet.uniforms.uTowns.value = towns.texture;

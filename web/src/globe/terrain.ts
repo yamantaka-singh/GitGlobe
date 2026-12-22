@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 import type { LoadedBand } from '../tile/loader';
+import { drawCube } from './drawCube';
 import { DOMAIN_PALETTE, LANDS, rgbOf } from './palette';
 import { PLATE_H, PLATE_W, type Plates } from './plates';
 import { TINT } from './shaders';
@@ -202,7 +203,7 @@ export function bakeTerrain(gl: THREE.WebGLRenderer, plates: Plates, size: numbe
       depthTest: false,
       blending: THREE.NoBlending,
     });
-    new THREE.CubeCamera(0.1, 10, target).update(gl, new THREE.Scene().add(new THREE.Mesh(box, material)));
+    drawCube(gl, target, new THREE.Scene().add(new THREE.Mesh(box, material)));
     material.dispose();
     return target;
   };
@@ -293,7 +294,6 @@ export function makeLights(gl: THREE.WebGLRenderer, size: number): Lights {
     generateMipmaps: true,
     minFilter: THREE.LinearMipmapLinearFilter,
   });
-  const camera = new THREE.CubeCamera(0.1, 10, target);
   let isEmpty = true;
 
   const draw = (geometry: THREE.BufferGeometry) => {
@@ -308,7 +308,8 @@ export function makeLights(gl: THREE.WebGLRenderer, size: number): Lights {
     const { autoClear } = gl;
     gl.setClearColor(0x000000, 1);
     gl.autoClear = isEmpty;
-    camera.update(gl, scene);
+    // Whole faces: every piece would go through all the lamps again.
+    drawCube(gl, target, scene, size);
     gl.autoClear = autoClear;
     gl.setClearColor(clear, alpha);
     isEmpty = false;

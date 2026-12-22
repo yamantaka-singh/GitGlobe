@@ -2,6 +2,8 @@ import { useEffect, useMemo } from 'react';
 import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 
+import { isLite } from '../perf/lite';
+import { drawCube } from './drawCube';
 import { GALAXY, SPACE, rgbOf } from './palette';
 import { seeded } from './seeded';
 
@@ -12,6 +14,7 @@ const GALAXY_CORE = new THREE.Vector3(0.12, -0.1, -1).normalize();
 
 const STARS = 14000;
 const CUBE_SIZE = 1024;
+const CUBE_SIZE_LITE = 512;
 
 const color = (hex: string) => ({ value: new THREE.Vector3(...rgbOf(hex)) });
 
@@ -158,7 +161,7 @@ function starGeometry() {
 /** Draws the galaxy into a cube map once. Its noise is too slow to run on every
     pixel of every frame. */
 function bakeGalaxy(gl: THREE.WebGLRenderer) {
-  const target = new THREE.WebGLCubeRenderTarget(CUBE_SIZE, { type: THREE.HalfFloatType });
+  const target = new THREE.WebGLCubeRenderTarget(isLite() ? CUBE_SIZE_LITE : CUBE_SIZE, { type: THREE.HalfFloatType });
   const material = new THREE.ShaderMaterial({
     uniforms: {
       uSpace: color(SPACE),
@@ -181,7 +184,7 @@ function bakeGalaxy(gl: THREE.WebGLRenderer) {
   });
   const box = new THREE.BoxGeometry(2, 2, 2);
   const scene = new THREE.Scene().add(new THREE.Mesh(box, material));
-  new THREE.CubeCamera(0.1, 10, target).update(gl, scene);
+  drawCube(gl, target, scene);
   material.dispose();
   box.dispose();
   return target;

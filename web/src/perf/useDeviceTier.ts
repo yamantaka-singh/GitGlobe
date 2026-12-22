@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useThree } from '@react-three/fiber';
 import type * as THREE from 'three';
 import { useGlobeStore, type Tier } from '../store/useGlobeStore';
+import { isLite } from './lite';
 
 /**
  * Device tiering, per web3d-performance-budget.
@@ -64,6 +65,7 @@ export function detectTier(gl: THREE.WebGLRenderer): Tier {
   if (/Apple (M\d|GPU)/i.test(renderer) && !mobile) return 'high';
   if (/(SwiftShader|llvmpipe|Software)/i.test(renderer)) return 'low';
   if (mobile && mem <= 3) return 'low';
+  if (isLite()) return 'mid';
   // Phones get the full corpus. They used to be pinned to `mid`, which caps
   // loading at band 1 — 39,747 of 198,731 nodes. All bands are one draw call
   // each, so the extra points cost geometry bandwidth once at load, not frame
