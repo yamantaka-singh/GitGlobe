@@ -124,16 +124,25 @@ describe('the head of the page', () => {
     }
   });
 
-  it('loads the fonts by link, not by @import', () => {
+  it('asks for the fonts from the script, so that nothing in the head holds up the first paint', () => {
     expect(links(source, 'preconnect').map((t) => t.href)).toEqual([
       'https://fonts.googleapis.com',
       'https://fonts.gstatic.com',
     ]);
     expect(source).toMatch(/<link rel="preconnect" href="https:\/\/fonts\.gstatic\.com" crossorigin/);
-    expect(links(source, 'stylesheet').map((t) => t.href)).toEqual([
-      'https://fonts.googleapis.com/css2?family=Lora:wght@400;500&amp;family=Poppins:wght@400;500&amp;display=swap',
-    ]);
+    expect(links(source, 'stylesheet')).toEqual([]);
+    expect(read('src/main.tsx')).toContain('https://fonts.googleapis.com/css2?family=Lora:wght@400;500&family=Poppins:wght@400;500&display=swap');
     expect(read('src/index.css')).not.toContain('@import');
+  });
+
+  it('asks early for the files that the map opens with, in the build only', () => {
+    const plugin = (config.plugins ?? []).flat().find((p) => p && 'name' in p && p.name === 'preload-opening');
+    const { apply, transformIndexHtml } = plugin as unknown as { apply: string; transformIndexHtml: () => { attrs: Record<string, string> }[] };
+    expect(apply).toBe('build');
+    // `fetch` takes a preloaded file only if both ask in the same way.
+    expect(transformIndexHtml().map(({ attrs }) => attrs)).toEqual(
+      ['manifest.json', 'band-0.bin.gz', 'band-1.bin.gz'].map((name) => ({ rel: 'preload', as: 'fetch', href: `/tiles/${name}`, crossorigin: 'anonymous' })),
+    );
   });
 
   it('has no inline script but the data block, as the security policy demands', () => {
