@@ -96,6 +96,7 @@ export function Scene() {
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
   const tier = useGlobeStore((s) => s.tier);
+  const loadAttempt = useGlobeStore((s) => s.loadAttempt);
   const showAmbientArcs = useGlobeStore((s) => s.showAmbientArcs);
 
   const [bands, setBands] = useState<LoadedBand[]>([]);
@@ -131,9 +132,9 @@ export function Scene() {
         if (cancelled) return;
         sceneIndex.manifest = manifest;
 
-        expectBytes(manifest, useGlobeStore.getState().setLoadProgress);
-
         const maxBand = TIER_BUDGET(tier).maxBand;
+        expectBytes(manifest, maxBand, useGlobeStore.getState().setLoadProgress);
+
         // Everything is asked for at once, then put in place in order.
         const wanted = Array.from({ length: maxBand + 1 }, (_, b) => {
           const existing = sceneIndex.bands.find((x) => x.band === b);
@@ -173,6 +174,13 @@ export function Scene() {
         useGlobeStore.getState().setLoadError(null);
       } catch (err) {
         if ((err as Error).name === 'AbortError' || cancelled) return;
+        // The other files have no use without this one.
+        ac.abort();
+        // A deploy in the middle of a load leaves files of two versions, so the
+        // next try starts from a new manifest.
+        sceneIndex.manifest = null;
+        sceneIndex.bands = [];
+        sceneIndex.graph = null;
         useGlobeStore.getState().setLoadError((err as Error).message);
       }
     })();
@@ -181,7 +189,7 @@ export function Scene() {
       cancelled = true;
       ac.abort();
     };
-  }, [tier]);
+  }, [tier, loadAttempt]);
 
   // ---- ambient backbone -----------------------------------------------------
   useEffect(() => {

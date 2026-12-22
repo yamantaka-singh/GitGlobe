@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build && tsx scripts/build-pages.ts",
+    "build": "tsc --noEmit && vite build && tsx scripts/pack-tiles.ts && tsx scripts/build-pages.ts",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
