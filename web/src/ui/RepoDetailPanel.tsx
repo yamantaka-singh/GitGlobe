@@ -2,7 +2,7 @@ import { useGlobeStore } from '../store/useGlobeStore';
 import { sceneIndex } from '../globe/Scene';
 import { activityLabel, formatDay } from '../data/activity';
 import { loadRepo } from '../data/repos';
-import { linksOf, type RepoLinks } from '../graph/links';
+import { linksOf, MAX_LINES, type Relation, type RepoLinks } from '../graph/links';
 import { allNames, identityOf, labelOf, repoIdentity } from '../repo/names';
 import { clusterName } from '../repo/clusters';
 import { describe } from '../repo/describe';
@@ -14,18 +14,18 @@ import { useState, useEffect, useMemo } from 'react';
 import { writeAddress } from '../share/address';
 import { CloseButton } from './CloseButton';
 import { CopyLink } from './CopyLink';
-import { MAX_LINES } from '../globe/Scene';
 import { group } from './num';
 
 /** Hubs have thousands of links; the list is for browsing, the count is exact. */
 const MAX_LISTED = 500;
 
-const NO_LINKS: RepoLinks = { dependents: [], dependencies: [], alternatives: [] };
+const NO_LINKS: RepoLinks = { dependent: [], dependency: [], together: [] };
 
-/** The two link lists, with the colour their lines have on the globe. */
+/** The link lists, with the colour their lines have on the globe. */
 const LISTS = [
-  { key: 'dependents', label: 'Dependents', line: ARC_KIND_COLOR[3] },
-  { key: 'dependencies', label: 'Dependencies', line: ARC_KIND_COLOR[0] },
+  { key: 'dependent', label: 'Dependents', line: ARC_KIND_COLOR[3] },
+  { key: 'dependency', label: 'Dependencies', line: ARC_KIND_COLOR[0] },
+  { key: 'together', label: 'Starred by the same people', line: ARC_KIND_COLOR[2] },
 ] as const;
 
 /**
@@ -58,7 +58,7 @@ export function RepoDetailPanel() {
   // Null while loading, on failure, and for a repository GitHub does not show.
   const repo = data && !data.missing ? data : null;
 
-  const [showList, setShowList] = useState<'dependents' | 'dependencies' | null>(null);
+  const [showList, setShowList] = useState<Relation | null>(null);
 
   /**
    * On a phone the panel is a bottom sheet capped at 50vh — half the screen —
@@ -226,11 +226,11 @@ export function RepoDetailPanel() {
             aria-label={`${label}: ${graph ? group(links[key].length) : graphFailed ? 'not loaded' : 'loading'}`}
             onClick={() => setShowList(showList === key ? null : key)}
           >
-            <strong>{graph ? group(links[key].length) : graphFailed ? '—' : '…'}</strong>
             <span>
               <span className="line-key" style={{ background: line }} />
               {label}
             </span>
+            <strong>{graph ? group(links[key].length) : graphFailed ? '—' : '…'}</strong>
           </button>
         ))}
       </div>
@@ -238,7 +238,7 @@ export function RepoDetailPanel() {
       {showList && (
         <div className="detail-panel__list">
           <h3>{LISTS.find((l) => l.key === showList)?.label}</h3>
-          {links.dependents.length + links.dependencies.length > MAX_LINES && (
+          {LISTS.reduce((sum, { key }) => sum + links[key].length, 0) > MAX_LINES && (
             <p className="note">The globe draws the {MAX_LINES} strongest links.</p>
           )}
           {activeList.length === 0 && (
@@ -258,7 +258,7 @@ export function RepoDetailPanel() {
 
       <dl className="facts">
         <dt>Stars rank</dt>
-        {/* Ranks load with the band, so an undrawn repository's is unknown, not absent. */}
+        {/* Ranks load last, and only for the bands that are drawn. Until then one is unknown, not absent. */}
         <dd>{ref && scoresArrived(selectedId) ? describeRank(scores.starRank) : '—'}</dd>
         {scores.score !== undefined && (
           <>

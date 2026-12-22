@@ -10,13 +10,13 @@ const SHORTCODE = /(?<![\w:]):[a-z][a-z0-9_+-]*:(?![\w:])/g;
 const PICTURES = /[\p{Extended_Pictographic}\p{Regional_Indicator}\u{1F3FB}-\u{1F3FF}\u200d\ufe0f\u20e3]/gu;
 /** Marks that look like pictures to Unicode and like text to a reader. */
 const KEEP = /[©®™]/u;
-const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'" };
+const ENTITIES = new Map([['amp', '&'], ['lt', '<'], ['gt', '>'], ['quot', '"'], ['apos', "'"], ['nbsp', ' '], ['#39', "'"]]);
 
 /** The owner's words without the decoration. */
 export function tidy(text: string): string {
   return text
     .replace(/<\/?[a-z][^>]*>/gi, ' ')
-    .replace(/&(#?\w+);/g, (whole, name: string) => ENTITIES[name] ?? whole)
+    .replace(/&(#?\w+);/g, (whole, name: string) => ENTITIES.get(name) ?? whole)
     .replace(SHORTCODE, ' ')
     .replace(PICTURES, (c) => (KEEP.test(c) ? c : ' '))
     .replace(/\s+/g, ' ')

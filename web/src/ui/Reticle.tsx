@@ -1,10 +1,11 @@
+import { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useGlobeStore } from '../store/useGlobeStore';
 import { sceneIndex } from '../globe/Scene';
 import { labelOf, repoIdentity } from '../repo/names';
 import { rarity, scoresFor } from '../repo/scores';
 import { DOMAIN_PALETTE } from '../globe/palette';
-import { degreeOf } from '../graph/format';
+import { linksOf } from '../graph/links';
 import { group } from './num';
 
 const CARD_W = 240;
@@ -26,14 +27,18 @@ export function Reticle() {
   const isSettled = useGlobeStore((s) => s.namesSettled);
   useGlobeStore((s) => s.arrivals); // names and scores are read below, and may come while the card is open
 
+  // The card moves with its dot, and a hub has thousands of links to sort.
+  const graph = useGlobeStore((s) => s.graphReady) ? sceneIndex.graph : null;
+  const dependents = useMemo(
+    () => (graph && hoveredId >= 0 ? linksOf(graph, hoveredId).dependent.length : 0),
+    [graph, hoveredId],
+  );
+
   const ref = sceneIndex.resolve(hoveredId);
   if (!ref || !anchor.visible) return null;
 
   const identity = repoIdentity(ref.repoId, ref.domain);
   const domains = sceneIndex.manifest?.domains ?? [];
-  const graph = sceneIndex.graph;
-
-  const degree = graph ? degreeOf(graph, hoveredId) : { in: 0, out: 0 };
   // Same measured global scale as the detail panel. This card used to show an
   // in-corpus PageRank percentile labelled "top X%", which was both a different
   // number and a different meaning from the panel one click later.
@@ -60,9 +65,9 @@ export function Reticle() {
           {domains[ref.domain] ?? '—'}
         </span>
         {scores.starRank !== undefined && <span className="note">{rarity(scores.starRank)} by stars</span>}
-        {degree.in > 0 && (
+        {dependents > 0 && (
           <span className="note">
-            {group(degree.in)} {degree.in === 1 ? 'project depends' : 'projects depend'} on it
+            {group(dependents)} {dependents === 1 ? 'project depends' : 'projects depend'} on it
           </span>
         )}
       </div>

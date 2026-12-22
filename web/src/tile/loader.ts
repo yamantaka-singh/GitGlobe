@@ -120,6 +120,11 @@ export async function fetchBand(manifest: TileManifest, band: number, { signal, 
   return { band, tile, idOffset: idOffsetOf(manifest, band), bytes: buf.byteLength, loadMs: performance.now() - t0, cluster };
 }
 
+/** The names and scores that are here already, for a scene that starts anew after the browser has dropped its graphics. */
+const kept = new WeakMap<TileManifest, Set<string>>();
+const isKept = (manifest: TileManifest, file: string) => kept.get(manifest)?.has(file) ?? false;
+const keep = (manifest: TileManifest, file: string) => kept.set(manifest, (kept.get(manifest) ?? new Set()).add(file));
+
 /**
  * The names of a band. Search and the dependency lists reach every project, so a device
  * needs them for the bands that it does not draw as well. If they fail to load, the map
@@ -127,7 +132,7 @@ export async function fetchBand(manifest: TileManifest, band: number, { signal, 
  */
 export async function fetchNames(manifest: TileManifest, band: number, { signal, isOpening }: FetchOptions = {}): Promise<void> {
   const entry = manifest.bands.find((b) => b.band === band);
-  if (!entry?.names) return;
+  if (!entry?.names || isKept(manifest, entry.names)) return;
   try {
     const bytes = await download(`${TILE_ROOT}${entry.names}`, { signal, onBytes: countFor(isOpening) });
     const names = await parseStrings(new TextDecoder().decode(bytes));
@@ -138,15 +143,16 @@ export async function fetchNames(manifest: TileManifest, band: number, { signal,
       );
     }
     registerNames(idOffsetOf(manifest, band), names);
+    keep(manifest, entry.names);
   } catch (err) {
     if ((err as Error)?.name !== 'AbortError') console.warn(`Could not load ${entry.names}.`, err);
   }
 }
 
-/** The scores of a band. Without them its projects show as not scored. */
+/** The scores of a band. Without them nothing is said of how its projects rank. */
 export async function fetchScores(manifest: TileManifest, band: number, { signal }: FetchOptions = {}): Promise<void> {
   const entry = manifest.bands.find((b) => b.band === band);
-  if (!entry?.meta) return;
+  if (!entry?.meta || isKept(manifest, entry.meta)) return;
   try {
     const columns = await downloadJson<Parameters<typeof registerScores>[2]>(`${TILE_ROOT}${entry.meta}`, { signal });
     const length = columns.score?.length ?? columns.starRank?.length ?? 0;
@@ -157,7 +163,8 @@ export async function fetchScores(manifest: TileManifest, band: number, { signal
       return;
     }
     registerScores(idOffsetOf(manifest, band), entry.count, columns);
+    keep(manifest, entry.meta);
   } catch (err) {
-    if ((err as Error)?.name !== 'AbortError') console.warn(`Could not load ${entry.meta}; scores will show as unranked.`, err);
+    if ((err as Error)?.name !== 'AbortError') console.warn(`Could not load ${entry.meta}.`, err);
   }
 }

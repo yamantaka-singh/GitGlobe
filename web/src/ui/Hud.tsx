@@ -227,7 +227,7 @@ function Telemetry() {
         <dd>{group(totalPoints)}</dd>
         <dt>Map layers loaded</dt>
         <dd>{loadedBands.length || '—'}</dd>
-        <dt>Dependencies</dt>
+        <dt>Links between projects</dt>
         <dd>{graphMeta ? group(graphMeta.directedEdges) : '—'}</dd>
         <dt>Main lines</dt>
         <dd>{graphReady ? group(ambientArcCount) : '—'}</dd>
@@ -266,7 +266,7 @@ function Telemetry() {
           checked={showAmbientArcs}
           onChange={(e) => useGlobeStore.getState().setShowAmbientArcs(e.target.checked)}
         />
-        Show main dependency lines
+        Show main lines
       </label>
 
       <label className="control control--check">

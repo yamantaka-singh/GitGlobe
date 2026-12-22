@@ -465,17 +465,14 @@ describe('what the pages say of the map', () => {
     );
   };
 
-  it('says that a line is a dependency or a shared star, and that the two look alike', () => {
+  it('says that a line is a dependency or a shared star, and that the lists are not complete', () => {
     buildPages(dist);
     expect(answers()['What do the lines mean?']).toBe(
       'A line joins two related projects: one depends on the other, or the same people star both. '
-        + 'The map does not tell the two kinds apart yet, and most projects have no lines.',
+        + 'An open project lists the two kinds apart, and most projects have no lines.',
     );
     const text = visible(page('about/index.html'));
-    expect(text).toContain(
-      'The map does not yet tell a dependency from a shared star, '
-        + 'so a project listed as a dependency or a dependent may only be starred by the same people.',
-    );
+    expect(text).toContain('A dependency is there only if deps.dev knows it, so the lists of an open project are not complete.');
     expect(text).toContain('Dependencies from deps.dev and shared stars from GH Archive became the lines');
     expect(text).not.toMatch(/orange lines|blue lines/i);
   });

@@ -33,6 +33,10 @@ group('describe', () => {
     );
   });
 
+  it('leaves an entity alone that it does not know', () => {
+    expect(tidy('a &constructor; of &lt;b&gt; &hellip;')).toBe('a &constructor; of <b> &hellip;');
+  });
+
   it('treats the name repeated, or decoration alone, as no description', () => {
     expect(describe({ ...blank, description: 'Thing' }, '').own).toBe(false);
     expect(describe({ ...blank, description: ':tada: 🎉' }, '').own).toBe(false);

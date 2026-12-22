@@ -12,6 +12,8 @@ const BUSY_FRAME = 0.05;
 const CALM_FRAMES = 3;
 /** Or after this many frames of any kind: some devices have no good ones. */
 const PATIENCE = 12;
+/** The planet waits this long for the glass to stand still. */
+const STILL_MS = 1000;
 /** The glass has this long to break once the map is here. Then the first screen comes in without it. */
 const OVERDUE_MS = 6000;
 /** Canvas pixels for each CSS pixel. A phone gets fewer: it draws the planet as well. */
@@ -52,7 +54,7 @@ function Pane({ isFirst }: { isFirst: boolean }) {
           <p role="progressbar" aria-label="Loading the map" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
             Loading the map
           </p>
-          <p role="status">{slow && !broken && 'The connection is slow. The map is still on its way.'}</p>
+          <p role="status">{slow && !broken && 'This is taking longer than usual. The map is still on its way.'}</p>
         </div>
       )}
     </div>
@@ -76,24 +78,43 @@ function runPane(box: HTMLElement, onGone: () => void): () => void {
   let isOver = false;
   let overdue = 0;
 
+  const resize = new ResizeObserver(() => player?.resize(sizeOf(box)));
+
+  /** Stops the worker and gives back the memory of its canvases: the page stays open for long after this. */
+  const stop = () => {
+    isOver = true;
+    window.clearTimeout(overdue);
+    resize.disconnect();
+    watch.stop();
+    player?.stop();
+    player = null;
+    box.replaceChildren();
+  };
   const finish = () => {
     if (isOver) return;
-    isOver = true;
+    stop();
     useGlobeStore.getState().setShattered(true);
     onGone();
   };
-  const onNews = (news: News) => (news === 'gone' ? finish() : useGlobeStore.getState().setShattered(true));
+  const onNews = (news: News) => {
+    if (news === 'still') watch.makePlanet();
+    else if (news === 'loose') useGlobeStore.getState().setShattered(true);
+    else finish();
+  };
 
   const giveUp = (error: unknown) => {
+    if (isOver) return;
     console.error('The loading screen could not be drawn.', error);
     player?.stop();
     player = null;
     box.replaceChildren();
-    if (watch.isHere()) finish();
+    if (watch.now().isBusy) watch.makePlanet();
+    if (watch.now().isHere) finish();
   };
 
   const watch = watchLoad((signals) => {
     player?.tell(signals);
+    if (signals.isBusy && !player) watch.makePlanet();
     if (!signals.isHere) return;
     if (!player) finish();
     else overdue = window.setTimeout(finish, OVERDUE_MS);
@@ -108,16 +129,8 @@ function runPane(box: HTMLElement, onGone: () => void): () => void {
     })
     .catch(giveUp);
 
-  const resize = new ResizeObserver(() => player?.resize(sizeOf(box)));
   resize.observe(box);
-  return () => {
-    isOver = true;
-    window.clearTimeout(overdue);
-    resize.disconnect();
-    watch.stop();
-    player?.stop();
-    box.replaceChildren();
-  };
+  return stop;
 }
 
 /** Starts the glass in a worker, or on the page where a worker cannot draw. */
@@ -143,14 +156,17 @@ async function startGlass(box: HTMLElement, isStill: boolean, onNews: (news: New
   };
 }
 
-/** Follows the load, has the planet made once everything is here, and waits for the page to be calm again. */
+/** Follows the load. Once the map can open, it asks for a still moment, has the planet made in it, and waits for the page to be calm. */
 function watchLoad(onChange: (signals: Signals) => void) {
+  let isBusy = false;
+  let isMaking = false;
   let isHere = false;
   let raf = 0;
+  let timer = 0;
 
   const now = (): Signals => {
     const { loadProgress, loadError } = useGlobeStore.getState();
-    return { progress: loadProgress, hasFailed: loadError !== null, isHere };
+    return { progress: loadProgress, hasFailed: loadError !== null, isBusy, isHere };
   };
 
   const waitForCalm = () => {
@@ -165,29 +181,40 @@ function watchLoad(onChange: (signals: Signals) => void) {
         raf = requestAnimationFrame(tick);
         return;
       }
+      isBusy = false;
       isHere = true;
       onChange(now());
     };
     raf = requestAnimationFrame(tick);
   };
 
-  const check = () => {
-    const store = useGlobeStore.getState();
-    if (!store.canOpen || store.cracked) return;
-    store.setCracked(true);
+  const makePlanet = () => {
+    if (isMaking) return;
+    isMaking = true;
+    window.clearTimeout(timer);
+    useGlobeStore.getState().setCracked(true);
     waitForCalm();
+  };
+
+  const check = () => {
+    if (!useGlobeStore.getState().canOpen || isBusy || isHere) return;
+    isBusy = true;
+    timer = window.setTimeout(makePlanet, STILL_MS);
+    onChange(now());
   };
 
   const unsubscribe = useGlobeStore.subscribe((state, prev) => {
     if (state.loadProgress !== prev.loadProgress || state.loadError !== prev.loadError) onChange(now());
     check();
   });
-  check();
+  // The caller has to have this object before the first change.
+  queueMicrotask(check);
   return {
     now,
-    isHere: () => isHere,
+    makePlanet,
     stop: () => {
       unsubscribe();
+      window.clearTimeout(timer);
       cancelAnimationFrame(raf);
     },
   };

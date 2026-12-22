@@ -1,4 +1,4 @@
-/* The fonts are linked from `index.html`. */
+/* `main.tsx` links the fonts. */
 
 /* Forged iron controls over space. One material for every surface: raised can be
    pressed, sunken is on or takes input. Colours of the planet and the sky live in
@@ -909,20 +909,21 @@ button {
 
 .links {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
+  gap: 10px;
 }
 
+/* One under the other: three names side by side do not fit a phone. */
 .links .btn {
-  flex-direction: column;
-  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
   padding: 10px 14px;
   font-size: 13px;
+  text-align: left;
 }
 
 .links strong {
-  font-size: 20px;
-  line-height: 26px;
+  font-size: 16px;
   font-variant-numeric: tabular-nums;
 }
 

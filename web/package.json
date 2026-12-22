@@ -13,8 +13,7 @@
     "gen:world": "tsx scripts/gen-world.ts",
     "gen:world:stress": "tsx scripts/gen-world.ts --total 1000000",
     "verify": "tsx scripts/verify-world.ts",
-    "setup": "npm run gen:world && npm run verify && npm run preview:planet",
-    "preview:planet": "tsx scripts/preview-planet.ts",
+    "setup": "npm run gen:world && npm run verify",
     "build:data": "tsx scripts/build-data.ts",
     "name:clusters": "tsx scripts/name-clusters.ts",
     "eval:search": "tsx scripts/eval-search.ts"

@@ -14,21 +14,20 @@ import { PointCloud, type PointCloudHandle } from './PointCloud';
 import { ArcLayer, ArcPool, AMBIENT_STYLE, FOCUS_STYLE, type ArcEndpoints } from './ArcLayer';
 import { usePicking } from './usePicking';
 import { useAnchor } from './useAnchor';
+import { goToProject } from '../camera/goTo';
 import { Rig, globeCamera } from '../camera/Rig';
 import { Benchmark } from '../bench/Benchmark';
 import { useDeviceTier, TIER_BUDGET } from '../perf/useDeviceTier';
 import { fetchManifest, type LoadedBand, type TileManifest } from '../tile/loader';
 import { type Load, loadOpening, loadRest } from '../tile/order';
-import { neighboursOf, type RepoGraph, EDGE_SIMILAR_TO } from '../graph/format';
+import type { RepoGraph } from '../graph/format';
+import { linesOf, MAX_LINES } from '../graph/links';
 import { dequantisePhi, dequantiseTheta } from '../tile/format';
 import { useGlobeStore } from '../store/useGlobeStore';
 
 export const GLOBE_RADIUS = 1;
-/** Lines drawn for one project. A hub has over a thousand links, and all of them
-    at once hide the map. */
-export const MAX_LINES = 64;
-/** What a project uses gets a fair share, however many projects use it. */
-const MAX_OUTGOING = 32;
+/** Places in `ARC_KIND_COLOR`. */
+const ARC_KIND = { dependency: 0, together: 2, dependent: 3 } as const;
 /** How long the cursor rests on a project before its lines are drawn. Without a
     pause, crossing the map flashes every web under the cursor. */
 const HOVER_MS = 140;
@@ -148,6 +147,9 @@ export function Scene() {
               placed.map((x) => x.band),
               placed.reduce((sum, x) => sum + x.tile.count, 0),
             );
+            // A smaller project may be open already, from search. Now there is a place to fly to.
+            const { selectedId, shattered } = useGlobeStore.getState();
+            if (shattered && selectedId >= band.idOffset && selectedId < band.idOffset + band.tile.count) goToProject(selectedId);
           },
           onGraph: (graph) => {
             sceneIndex.graph = graph;
@@ -233,28 +235,27 @@ export function Scene() {
         return;
       }
 
-      const linked = neighboursOf(graph, focus, Infinity)
-        .filter((n) => n.kind !== EDGE_SIMILAR_TO)
-        .sort((p, q) => q.weight - p.weight);
-      const outgoing = linked.filter((n) => n.outgoing).slice(0, MAX_OUTGOING);
-      const incoming = linked.filter((n) => !n.outgoing).slice(0, MAX_LINES - outgoing.length);
       const arcs: ArcEndpoints[] = [];
       const origin = a.clone();
-      for (const n of [...outgoing, ...incoming]) {
-        if (!sceneIndex.directionInto(n.node, b)) continue;
+      for (const { node, weight, relation } of linesOf(graph, focus)) {
+        if (!sceneIndex.directionInto(node, b)) continue;
 
+        const isOut = relation !== 'dependent';
         arcs.push({
-          a: n.outgoing ? origin : b.clone(),
-          b: n.outgoing ? b.clone() : origin,
-          weight: 0.35 + 0.65 * (n.weight / 32767),
-          nodeA: n.outgoing ? focus : n.node,
-          nodeB: n.outgoing ? n.node : focus,
-          kind: (n.kind === 0 && !n.outgoing) ? 3 : n.kind,
+          a: isOut ? origin : b.clone(),
+          b: isOut ? b.clone() : origin,
+          weight: 0.35 + 0.65 * (weight / 32767),
+          nodeA: isOut ? focus : node,
+          nodeB: isOut ? node : focus,
+          kind: ARC_KIND[relation],
         });
       }
       focusPool.setArcs(arcs);
       useGlobeStore.getState().setFocusArcCount(arcs.length);
     };
+
+    // This runs again when the lines or more projects arrive, and one may be open by then.
+    draw(useGlobeStore.getState().selectedId);
 
     const unsubscribe = useGlobeStore.subscribe((state, prev) => {
       if (state.hoveredId === prev.hoveredId && state.selectedId === prev.selectedId) return;
@@ -269,7 +270,7 @@ export function Scene() {
       window.clearTimeout(timer);
       unsubscribe();
     };
-  }, [ambientPool, focusPool]);
+  }, [ambientPool, focusPool, graphVersion, bands]);
 
   // ---- point clouds ---------------------------------------------------------
   const handleReady = useCallback((handle: PointCloudHandle) => {

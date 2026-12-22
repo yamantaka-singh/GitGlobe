@@ -75,11 +75,11 @@ export const DOMAIN_PALETTE: readonly string[] = LANDS.map((land) => land.light)
 
 /**
  * Line colour by relationship, indexed by edge kind. The detail panel shows the
- * same two colours beside "Dependencies" and "Dependents".
+ * same colours beside its three lists.
  */
 export const ARC_KIND_COLOR: readonly string[] = [
   '#ff9d73', // 0 depends_on: what the selected project uses
   '#5c6072', // 1 similar_to: not drawn
-  '#8d91a3', // 2 used_with
+  '#8d91a3', // 2 used_with: the same people star both
   '#9cc4ff', // 3 dependent_on: what uses the selected project
 ];

@@ -205,6 +205,7 @@ class GlobeCamera {
    * put the camera inside the cloud and filled the screen with points.
    */
   setOrbitAngle(azimuth: number, polar: number, distance: number) {
+    stopOpening();
     this.controls?.rotateTo(azimuth, polar, false);
     this.controls?.dollyTo(this.fit(distance), false);
   }
@@ -229,6 +230,7 @@ class GlobeCamera {
     if (!this.controls || !this.saved) return;
     const eye = this.saved;
     this.saved = null;
+    stopOpening();
     const store = useGlobeStore.getState();
     this.flownAt = performance.now();
     store.setCameraBusy(true);
@@ -432,8 +434,11 @@ export function Rig({ radius }: { radius: number }) {
     const w = wheel.current;
     if (isOpening()) {
       w.goal = null; // the zoom starts when the globe is in its place
+      // A drag may start now. Its throw is measured from here, not from before the move.
+      spin.current.lastAzimuth = c.azimuthAngle;
+      spin.current.lastPolar = c.polarAngle;
       const { autoRotate, reducedMotion } = useGlobeStore.getState();
-      if (autoRotate && !reducedMotion) c.rotate(Math.min(delta, 0.1) * MAP_DRIFT * drift.value, 0, false);
+      if (autoRotate && !reducedMotion && !spin.current.dragging) c.rotate(Math.min(delta, 0.1) * MAP_DRIFT * drift.value, 0, false);
       return;
     }
     if (w.goal !== null && Math.abs(end - w.set) > 1e-9) w.goal = null; // a flight or a pinch took over

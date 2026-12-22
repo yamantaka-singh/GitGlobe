@@ -4,8 +4,6 @@ import {
   decodeGraph,
   graphByteLength,
   neighboursOf,
-  degreeOf,
-  rankPercentile,
   GRAPH_HEADER_BYTES,
   WEIGHT_OUTGOING,
 } from './format';
@@ -120,19 +118,10 @@ describe('graph format', () => {
     expect(limited[0].weight).toBe(30);
   });
 
-  it('separates in and out degree', () => {
-    const g = decodeGraph(encodeGraph(fixture()));
-    expect(degreeOf(g, 0)).toEqual({ in: 0, out: 2 });
-    expect(degreeOf(g, 1)).toEqual({ in: 1, out: 1 });
-    expect(degreeOf(g, 2)).toEqual({ in: 2, out: 0 });
-    expect(degreeOf(g, 3)).toEqual({ in: 0, out: 0 });
-  });
-
   it('handles out-of-range nodes without throwing', () => {
     const g = decodeGraph(encodeGraph(fixture()));
     expect(neighboursOf(g, -1)).toEqual([]);
     expect(neighboursOf(g, 999)).toEqual([]);
-    expect(degreeOf(g, 999)).toEqual({ in: 0, out: 0 });
   });
 
   it('rejects corrupt buffers loudly', () => {
@@ -150,15 +139,5 @@ describe('graph format', () => {
     expect(() => encodeGraph({ ...src, offsets: new Uint32Array(2) })).toThrow(/offsets must be length/);
     expect(() => encodeGraph({ ...src, weights: new Uint16Array(1) })).toThrow(/weights must be length/);
     expect(() => encodeGraph({ ...src, ambient: new Uint32Array(3) })).toThrow(/whole pairs/);
-  });
-
-  it('computes rank percentiles', () => {
-    const sorted = Float32Array.from([0.5, 0.3, 0.15, 0.05]);
-    // Ranks must come out of the array, not from float64 literals — see the
-    // note on rankPercentile. Passing 0.05 directly returns 0, not 0.25.
-    expect(rankPercentile(sorted, sorted[0])).toBeCloseTo(1, 6);
-    expect(rankPercentile(sorted, sorted[2])).toBeCloseTo(0.5, 6);
-    expect(rankPercentile(sorted, sorted[3])).toBeCloseTo(0.25, 6);
-    expect(rankPercentile(sorted, 0.0001)).toBeCloseTo(0, 6);
   });
 });

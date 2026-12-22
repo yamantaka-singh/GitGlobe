@@ -76,8 +76,9 @@ describe('fetchNames', () => {
   });
 
   it('puts the names of a band after those of every lower band', async () => {
-    await fetchNames(MANIFEST, 2);
-    await fetchNames(MANIFEST, 1);
+    const world = { ...MANIFEST };
+    await fetchNames(world, 2);
+    await fetchNames(world, 1);
     expect([...allNames()]).toEqual([undefined, 'b/one', 'b/two', 'c/three']);
   });
 
@@ -85,7 +86,7 @@ describe('fetchNames', () => {
     vi.useFakeTimers();
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.stubGlobal('fetch', async () => new Response('', { status: 503 }));
-    const done = fetchNames(MANIFEST, 2);
+    const done = fetchNames({ ...MANIFEST }, 2);
     await vi.advanceTimersByTimeAsync(10_000);
     await done;
     expect(allNames()[3]).toBeUndefined();
@@ -93,10 +94,8 @@ describe('fetchNames', () => {
 });
 
 describe('the files of a load', () => {
-  const world: TileManifest = {
-    ...MANIFEST,
-    bands: [{ ...band(0, 1), bytes: 28, names: 'names-0.json', meta: 'meta-0.json' }],
-  };
+  /** A new one for each test: what has been loaded is kept for each manifest. */
+  let world: TileManifest;
   const tile = encodeTile([{ theta: 1, phi: 1, size: 0, domain: 0, repoId: 1 }], { layoutVersion: 2, lodBand: 0 });
   let urls: string[];
 
@@ -116,6 +115,7 @@ describe('the files of a load', () => {
   };
 
   beforeEach(() => {
+    world = { ...MANIFEST, bands: [{ ...band(0, 1), bytes: 28, names: 'names-0.json', meta: 'meta-0.json' }] };
     clearNames();
     clearScores();
   });
@@ -147,7 +147,7 @@ describe('the files of a load', () => {
     expect(seen).toEqual([]);
     await fetchBand(world, 0, { isOpening: true });
     expect(seen.at(-1)).toBeCloseTo(28 / 54, 6);
-    await fetchNames(world, 0, { isOpening: true });
+    await fetchNames({ ...world }, 0, { isOpening: true });
     expect(seen.at(-1)).toBeCloseTo(38 / 54, 6);
   });
 

@@ -10,7 +10,7 @@ import { expectBytes } from './progress';
 /**
  * What is downloaded, and when.
  *
- * The map opens with the bands up to this one: the 40,000 projects with the most stars,
+ * The map opens with the bands up to this one: the 40,000 projects that rank highest,
  * which is all that can be told apart from far off. Everything else is 5 of the 6 MB, and
  * follows once the map is open.
  */
@@ -34,13 +34,18 @@ export interface Load {
 export async function loadOpening({ manifest, maxBand, known, signal, onBand }: Load, search: string): Promise<number> {
   if (manifest.bands.some((b) => b.names)) expectNames();
   const wanted = projectAsked(search);
-  const report = useGlobeStore.getState().setLoadProgress;
-  let last = Math.min(maxBand, OPENING_BAND);
+  // The count starts over when it turns out that more is needed. What a visitor hears of it does not go back.
+  let most = 0;
+  const report = (share: number) => {
+    most = Math.max(most, share);
+    useGlobeStore.getState().setLoadProgress(most);
+  };
+  const last = Math.min(maxBand, OPENING_BAND);
 
-  const put = async (from: number) => {
-    const names = wanted ? upTo(last, from).map((b) => fetchNames(manifest, b, { signal, isOpening: true })) : [];
+  const put = async (from: number, to: number) => {
+    const names = wanted ? upTo(to, from).map((b) => fetchNames(manifest, b, { signal, isOpening: true })) : [];
     // All at once. One after another, each would wait a full round trip.
-    const bands = upTo(last, from).map(
+    const bands = upTo(to, from).map(
       async (b) => known.find((k) => k.band === b) ?? (await fetchBand(manifest, b, { signal, isOpening: true })),
     );
     for (const band of bands) band.catch(() => {}); // reported below, when its turn comes
@@ -49,19 +54,29 @@ export async function loadOpening({ manifest, maxBand, known, signal, onBand }: 
   };
 
   expectBytes(manifest, last, wanted !== null, report);
-  await put(0);
-  if (wanted && projectCalled(wanted, allNames()) < 0) {
-    // The address names a smaller project, or none at all. Only the full list can tell.
-    const next = last + 1;
-    last = maxBand;
-    expectBytes(manifest, manifest.bands.length - 1, true, report);
-    await Promise.all([
-      put(next),
-      ...upTo(manifest.bands.length - 1, maxBand + 1).map((b) => fetchNames(manifest, b, { signal, isOpening: true })),
-    ]);
+  await put(0, last);
+  if (!wanted || projectCalled(wanted, allNames()) >= 0) return last;
+
+  // The address names a smaller project, or none at all. Only the full list can tell.
+  const all = manifest.bands.length - 1;
+  expectBytes(manifest, all, true, report);
+  const undrawn = upTo(all, maxBand + 1).map((b) => fetchNames(manifest, b, { signal, isOpening: true }));
+  try {
+    await put(last + 1, maxBand);
+    await Promise.all(undrawn);
+    return maxBand;
+  } catch (error) {
+    if (signal.aborted) throw error;
+    // The map is worth opening without that one project.
+    warn(error);
+    return last;
   }
-  return last;
 }
+
+const warn = (error: unknown) => console.warn('A part of the map did not load.', error);
+
+/** Kept for a scene that starts anew after the browser has dropped its graphics. */
+const graphs = new WeakMap<TileManifest, RepoGraph>();
 
 /**
  * Loads everything else, the most missed first. The map works without any of it, so a
@@ -88,20 +103,21 @@ export async function loadRest({ manifest, maxBand, known, signal, onBand, onGra
   };
   const lines = async () => {
     if (!manifest.graph) return;
-    const graph = await fetchGraph(manifest.graph.file, manifest.layoutVersion, signal);
+    const graph = graphs.get(manifest) ?? (await fetchGraph(manifest.graph.file, manifest.layoutVersion, signal));
+    graphs.set(manifest, graph);
     if (!signal.aborted) onGraph(graph);
   };
-  const warn = (error: unknown) => {
-    if (!signal.aborted) console.warn('A part of the map did not load.', error);
+  const orWarn = (error: unknown) => {
+    if (!signal.aborted) warn(error);
   };
 
   await Promise.all(all.filter((b) => b <= opened).map(name));
   await Promise.all([
     Promise.all(all.filter((b) => b > opened).map(name)).then(settle),
-    smallerDots().catch(warn),
+    smallerDots().catch(orWarn),
   ]);
   await lines().catch((error: unknown) => {
-    warn(error);
+    orWarn(error);
     if (!signal.aborted) setGraphFailed();
   });
   for (const b of upTo(maxBand)) {

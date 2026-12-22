@@ -3,7 +3,7 @@ import { goToCluster, goToProject, goToRegion } from '../camera/goTo';
 import { sceneIndex } from '../globe/Scene';
 import { allNames } from '../repo/names';
 import { useGlobeStore } from '../store/useGlobeStore';
-import { readAddress, titleOf, writeAddress, type Place } from './address';
+import { projectAsked, readAddress, titleOf, writeAddress, type Place } from './address';
 
 /**
  * Keeps the address bar and the map on the same place. Returns what stops it.
@@ -14,6 +14,8 @@ import { readAddress, titleOf, writeAddress, type Place } from './address';
 export function followAddress(): () => void {
   const homeTitle = document.title;
   let shown = '';
+  /** The address asks for a project whose name may still be on its way. */
+  let isEarly = false;
 
   const show = (place: Place, address: string) => {
     shown = address;
@@ -24,7 +26,10 @@ export function followAddress(): () => void {
   const write = () => {
     const place = openPlace();
     const address = writeAddress(place, allNames(), sceneIndex.manifest);
+    // Its name is still on its way. An entry for "nothing open" now would be one too many.
+    if (place?.kind === 'project' && address === '' && !useGlobeStore.getState().namesSettled) return;
     if (address === shown) return;
+    isEarly = false;
     history.pushState(null, '', address || '/');
     show(place, address);
   };
@@ -34,6 +39,8 @@ export function followAddress(): () => void {
     // Until the glass comes loose there is no map to move. It is read again then.
     if (!useGlobeStore.getState().shattered) return;
     const place = readAddress(location.search, allNames(), sceneIndex.manifest);
+    isEarly = place === null && projectAsked(location.search) !== null && !useGlobeStore.getState().namesSettled;
+    if (isEarly) return;
     const address = writeAddress(place, allNames(), sceneIndex.manifest);
     if (address === shown) return;
     show(place, address);
@@ -43,6 +50,7 @@ export function followAddress(): () => void {
 
   const unsubscribe = useGlobeStore.subscribe((state, prev) => {
     if (state.shattered && !prev.shattered) read();
+    else if (isEarly && state.namesSettled) read();
     // A project opened before its name arrived gets its address now.
     else if (state.selectedId !== prev.selectedId || state.topic !== prev.topic || state.arrivals !== prev.arrivals) write();
   });
