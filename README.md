@@ -1,15 +1,18 @@
 # GitGlobe 🌌
 
-![Status](https://img.shields.io/badge/Status-Shipped-success?style=for-the-badge)
+[![Live](https://img.shields.io/badge/Live-Open%20the%20map-ff9152?style=for-the-badge)](https://gitglobe.yamantakasingh.workers.dev)
+![Version](https://img.shields.io/badge/Version-1.0.0-success?style=for-the-badge)
 ![Tech](https://img.shields.io/badge/WebGL-Three.js-black?style=for-the-badge&logo=three.js)
 ![Data](https://img.shields.io/badge/Nodes-198%2C731-blue?style=for-the-badge)
 
 **A 3D interactive globe of the open-source universe.** 198,731 repositories placed on a sphere by what they *do*, not what they're called — navigable by dragging, pinching, and tapping, with search and per-domain filters that fly the camera there for you.
 
+**Live site: [gitglobe.yamantakasingh.workers.dev](https://gitglobe.yamantakasingh.workers.dev)** · [all topics](https://gitglobe.yamantakasingh.workers.dev/topics/) · [about](https://gitglobe.yamantakasingh.workers.dev/about/)
+
 Every repository carries a **measured global rank** — its position among all ~420M public repositories, from an empirically sampled star distribution rather than an assumed power law — and a **quality score** distilled from an LLM into a gradient-boosted regressor that is never shown a star count.
 
 <div align="center">
-  <img src="./design-system/gitglobe/assets/hero-placeholder.png" alt="GitGlobe Demo" width="100%" />
+  <a href="https://gitglobe.yamantakasingh.workers.dev"><img src="./design-system/gitglobe/assets/hero.jpg" alt="GitGlobe's first screen: the planet beside the words &quot;Find open-source projects near the ones you know&quot;" width="100%" /></a>
 </div>
 
 ---
