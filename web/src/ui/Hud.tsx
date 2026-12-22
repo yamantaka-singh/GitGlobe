@@ -99,7 +99,7 @@ export function Hud() {
           Stats
         </button>
 
-        {/* The map's legend: each region's ink, and a filter for it. */}
+        {/* The map's legend: each region's colour, and a filter for it. */}
         <nav className="tabs" aria-label="Regions">
           <button
             aria-pressed={activeDomain === -1}

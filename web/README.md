@@ -122,7 +122,7 @@ src/
     arcShaders.ts   slerped ribbon arcs with moving arrowheads
     ArcLayer.tsx    fixed-capacity GPU-resident arc pool
     PointCloud.tsx  one THREE.Points per LOD band
-    Backdrop.tsx    the paper sphere
+    Backdrop.tsx    the globe's body and the shadows around it
     palette.ts      every colour on the globe
     usePicking.ts   1×1 scissored GPU pick pass, layer-isolated, 30Hz
     useAnchor.ts    projects the hovered node to screen space for the reticle
@@ -135,9 +135,11 @@ src/
 
 ## The look
 
-The globe is drawn like a printed atlas plate: a flat paper sphere, one ink per
-region, and thin lines. Nothing glows and nothing blends additively, so a colour
-in `palette.ts` is the colour on screen. The rules are in
+The interface is dark and neumorphic: page, panels, controls and globe share one
+material, and paired light and dark shadows separate them. The globe is a ball
+moulded from the page, lit from the top left like every control, with one colour
+per region. Nothing blends additively, so a colour in `palette.ts` is the colour
+on screen. The rules are in
 [the design record](../design-system/gitglobe/MASTER.md).
 
 An older version baked a planet surface into a texture. `usePlanetTexture.ts`,

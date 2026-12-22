@@ -98,7 +98,7 @@ ${VERTEX_COMMON}
   uniform float uHoverIndex;
   uniform float uDimLowSignal;
   uniform float uDomainFilter;   // -1 = show everything
-  uniform vec3  uInk;
+  uniform vec3  uMark;
 
   varying vec3  vColor;
   varying float vAlpha;
@@ -139,7 +139,7 @@ ${VERTEX_COMMON}
     vHover = step(abs(aIndex - uHoverIndex), 0.5);
 
     if (vHover > 0.5) {
-      vColor = uInk;
+      vColor = uMark;
       vAlpha = 1.0;
       vPx = max(p.pointSize * 1.8, 16.0 * uPixelRatio);
       gl_PointSize = vPx;
@@ -156,7 +156,7 @@ export const POINTS_FRAG = /* glsl */ `
   varying float vPx;
 
   /**
-   * A dot of ink: flat colour with an edge about one pixel wide at any size.
+   * A flat dot: one colour with an edge about one pixel wide at any size.
    * The hovered or selected project becomes a dot inside a ring, like a marked
    * town on a map.
    */

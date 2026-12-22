@@ -3,7 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 
 import type { LoadedBand } from '../tile/loader';
-import { DOMAIN_PALETTE, INK, rgbOf } from './palette';
+import { DOMAIN_PALETTE, MARK, rgbOf } from './palette';
 import { PICK_FRAG, PICK_VERT, POINTS_FRAG, POINTS_VERT } from './shaders';
 import { PICK_LAYER } from './layers';
 import { useGlobeStore } from '../store/useGlobeStore';
@@ -79,14 +79,14 @@ export function PointCloud({ band, radius, onReady, onDispose }: Props) {
         uHoverIndex: { value: -1 },
         uDimLowSignal: { value: 0.32 },
         uDomainFilter: { value: -1 },
-        uInk: { value: new THREE.Vector3(...rgbOf(INK)) },
+        uMark: { value: new THREE.Vector3(...rgbOf(MARK)) },
       },
       vertexShader: POINTS_VERT,
       fragmentShader: POINTS_FRAG,
       transparent: true,
       depthWrite: false,
       depthTest: true,
-      // Ink covers, it does not add. Overlapping dots share a region's colour
+      // Dots cover, they do not add. Overlapping dots share a region's colour
       // nearly everywhere, so drawing them unsorted is not visible.
       blending: THREE.NormalBlending,
     });

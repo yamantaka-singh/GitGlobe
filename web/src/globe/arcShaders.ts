@@ -134,7 +134,7 @@ export const ARC_FRAG = /* glsl */ `
     // Arcs on the far limb fade rather than pop. The backbone fades well before
     // it, so the globe keeps a clean outline.
     float limb = vKind < -0.5
-      ? smoothstep(0.3, 0.7, vFacing)
+      ? smoothstep(0.5, 0.85, vFacing)
       : smoothstep(-0.55, -0.1, vFacing);
 
     float weight = 0.3 + 0.7 * vWeight;

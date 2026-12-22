@@ -2,7 +2,7 @@ import { Suspense, useEffect, useRef, useState, type ComponentType } from 'react
 import { Canvas } from '@react-three/fiber';
 import * as THREE from 'three';
 
-import { PAPER } from './globe/palette';
+import { BASE } from './globe/palette';
 import { useGlobeStore } from './store/useGlobeStore';
 
 import { Scene } from './globe/Scene';
@@ -117,7 +117,7 @@ export function App() {
         camera={{ fov: 40, near: 0.0001, far: 100, position: [0, 0.7, 2.6] }}
         onCreated={({ gl }) => {
           // The same colour as the page, so the canvas has no visible edge.
-          gl.setClearColor(new THREE.Color(PAPER), 1);
+          gl.setClearColor(new THREE.Color(BASE), 1);
 
           // The browser drops the WebGL context on memory pressure and — most
           // commonly — when iOS Safari backgrounds the tab for a while. The

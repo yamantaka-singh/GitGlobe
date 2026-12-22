@@ -1,18 +1,26 @@
 @import url('https://fonts.googleapis.com/css2?family=Lora:wght@400;500&family=Poppins:wght@400;500&display=swap');
 
-/* A printed atlas: paper, ink, and colour only where it means something.
-   Region inks live in `globe/palette.ts`. See design-system/gitglobe/MASTER.md. */
+/* One dark material. Page, panels, controls and globe share its colour, and only
+   light and shade separate them: raised can be pressed, sunken is held down or
+   takes input. Region colours live in `globe/palette.ts`. See
+   design-system/gitglobe/MASTER.md. */
 :root {
-  --paper: #faf9f5; /* equal to PAPER in globe/palette.ts */
-  --wash: #e8e6dc; /* selection, hover */
-  --ink: #141413;
-  --ink-2: #5e5c54; /* secondary text, 6.4:1 on paper */
-  --line: rgba(20, 20, 19, 0.12);
-  --edge: #87857a; /* control outlines, 3.5:1 on paper */
-  --accent: #d97757; /* fills only: too light for text on paper */
-  --accent-press: #cd6847;
-  --good: #51613c;
-  --bad: #a3321f;
+  --base: #262624; /* equal to BASE in globe/palette.ts */
+  --text: #faf9f5; /* 14.4:1 on base */
+  --text-2: #b0aea5; /* secondary text, 6.8:1 on base */
+  --edge: #87857a; /* outlines where shade is not enough, 4.1:1 on base */
+  --accent: #d97757; /* main button, and whatever is switched on; 4.9:1 on base */
+  --accent-press: #e38a6c;
+  --on-accent: #141413;
+  --good: #9bb07c;
+  --bad: #ef8e86;
+
+  /* The light sits above the top left corner, for every surface and the globe. */
+  --lit: #3b3b37;
+  --shade: #141413;
+  --raised: 4px 4px 10px var(--shade), -3px -3px 8px var(--lit);
+  --raised-lg: 10px 10px 28px var(--shade), -6px -6px 18px var(--lit);
+  --sunken: inset 3px 3px 7px var(--shade), inset -3px -3px 7px var(--lit);
 
   --head: Poppins, Arial, sans-serif; /* names, labels, controls */
   --body: Lora, Georgia, serif; /* sentences */
@@ -20,7 +28,7 @@
   --bar: 64px; /* height of the top bar */
   --gap: 24px; /* page edge */
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
-  color-scheme: light;
+  color-scheme: dark;
 }
 
 * {
@@ -32,8 +40,8 @@ body,
 #root {
   margin: 0;
   height: 100%;
-  background: var(--paper);
-  color: var(--ink);
+  background: var(--base);
+  color: var(--text);
   font: 400 16px/1.5 var(--body);
   overflow: hidden;
 }
@@ -80,12 +88,12 @@ button {
 }
 
 :focus-visible {
-  outline: 2px solid var(--ink);
+  outline: 2px solid var(--text);
   outline-offset: 2px;
 }
 
 .muted {
-  color: var(--ink-2);
+  color: var(--text-2);
 }
 
 .is-good {
@@ -98,33 +106,52 @@ button {
 
 /* ------------------------------------------------------------ shared parts */
 
+/* Shade is all that marks these edges, and forced-colours mode removes shade.
+   The clear border is what it draws instead. */
+.btn,
+.card,
+.search-box__input {
+  border: 1px solid transparent;
+}
+
 .btn {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
   min-height: 36px;
-  padding: 0 12px;
+  padding: 0 14px;
   font: 400 14px/20px var(--head);
   white-space: nowrap;
   text-decoration: none;
-  border-radius: 8px;
-  transition: background-color 150ms var(--ease);
+  background: var(--base);
+  border-radius: 12px;
+  box-shadow: var(--raised);
+  transition:
+    color 150ms var(--ease),
+    background-color 150ms var(--ease),
+    box-shadow 150ms var(--ease);
 }
 
-.btn:hover,
-[aria-pressed='true'] {
-  background: var(--wash);
+.btn:hover {
+  color: var(--accent);
 }
 
-/* The fill alone is too faint to say "on", and a tapped button keeps it. */
+.btn:active,
 [aria-pressed='true'] {
-  box-shadow: inset 0 0 0 1px var(--ink);
+  color: var(--accent);
+  box-shadow: var(--sunken);
 }
 
 .btn--primary {
-  padding: 0 16px;
+  padding: 0 18px;
   font-weight: 500;
+}
+
+.btn--primary,
+.btn--primary:hover,
+.btn--primary:active {
+  color: var(--on-accent);
   background: var(--accent);
 }
 
@@ -132,26 +159,30 @@ button {
   background: var(--accent-press);
 }
 
+.btn--primary:active {
+  box-shadow: inset 3px 3px 7px rgba(20, 20, 19, 0.45);
+}
+
 .btn:disabled {
-  color: var(--ink-2);
-  background: var(--wash);
+  color: var(--text-2);
+  background: var(--base);
+  box-shadow: var(--sunken);
   cursor: default;
 }
 
 .card {
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: 0 8px 24px rgba(20, 20, 19, 0.08);
+  background: var(--base);
+  border-radius: 20px;
+  box-shadow: var(--raised-lg);
   pointer-events: auto;
 }
 
-/* A region's ink, the same wherever the region is named. */
+/* A region's colour, drawn as its dots are. */
 .swatch {
   flex: none;
   width: 12px;
   height: 12px;
-  border-radius: 3px;
+  border-radius: 50%;
 }
 
 .region {
@@ -171,7 +202,7 @@ button {
 }
 
 .facts dt {
-  color: var(--ink-2);
+  color: var(--text-2);
 }
 
 .facts dd {
@@ -181,15 +212,15 @@ button {
 .note {
   font-size: 14px;
   line-height: 20px;
-  color: var(--ink-2);
+  color: var(--text-2);
 }
 
 .alert {
   padding: 12px;
   font-size: 15px;
   color: var(--bad);
-  border: 1px solid currentColor;
-  border-radius: 8px;
+  border-radius: 12px;
+  box-shadow: var(--sunken);
 }
 
 /* ------------------------------------------------------------------- globe */
@@ -229,9 +260,9 @@ button {
   height: fit-content;
   margin: auto;
   padding: 24px;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  background: var(--base);
+  border-radius: 20px;
+  box-shadow: var(--raised-lg);
 }
 
 .app__fallback h1 {
@@ -273,9 +304,9 @@ button {
 .intro__inner {
   width: clamp(320px, 40vw, 520px);
   margin: auto 0;
-  /* Paper under the text, feathered, for windows where the globe reaches it. */
-  background: var(--paper);
-  box-shadow: 0 0 24px 24px var(--paper);
+  /* Plain ground under the text, feathered, for windows where the globe reaches it. */
+  background: var(--base);
+  box-shadow: 0 0 24px 24px var(--base);
 }
 
 .intro__headline {
@@ -290,13 +321,14 @@ button {
   margin: 24px 0 32px;
   font-size: 19px;
   line-height: 30px;
-  color: var(--ink-2);
+  color: var(--text-2);
 }
 
 .intro__start {
   min-height: 48px;
   padding: 0 24px;
   font-size: 16px;
+  border-radius: 16px;
 }
 
 .intro__team {
@@ -315,17 +347,19 @@ button {
 .intro__team img {
   display: block;
   object-fit: cover;
+  border: 4px solid var(--base);
   border-radius: 50%;
+  box-shadow: var(--raised);
 }
 
 .intro__team a {
   margin-right: 12px;
   font-size: 15px;
-  color: var(--ink-2);
+  color: var(--text-2);
 }
 
 .intro__team a:hover {
-  color: var(--ink);
+  color: var(--text);
 }
 
 .intro__name {
@@ -341,11 +375,12 @@ button {
   z-index: 10;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 16px;
   min-height: var(--bar);
   padding: 0 var(--gap);
-  background: var(--paper);
-  border-bottom: 1px solid var(--line);
+  background: var(--base);
+  /* Only below: the globe passes under this edge when it is zoomed in. */
+  box-shadow: 0 6px 16px var(--shade);
   pointer-events: auto;
   transition:
     opacity 300ms var(--ease),
@@ -373,9 +408,9 @@ button {
   max-height: calc(100vh - var(--bar) - 32px);
   padding: 8px;
   overflow: auto;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  background: var(--base);
+  border-radius: 20px;
+  box-shadow: var(--raised-lg);
 }
 
 .tabs button {
@@ -387,12 +422,14 @@ button {
   padding: 0 12px 0 8px;
   font: 400 13px/20px var(--head);
   white-space: nowrap;
-  border-radius: 4px;
-  transition: background-color 150ms var(--ease);
+  border-radius: 12px;
+  transition:
+    color 150ms var(--ease),
+    box-shadow 150ms var(--ease);
 }
 
 .tabs button:hover {
-  background: var(--wash);
+  color: var(--accent);
 }
 
 /* ------------------------------------------------------------------ search */
@@ -401,23 +438,19 @@ button {
   position: relative;
   z-index: 1; /* results cover the region strip */
   display: flex;
-  gap: 8px;
-}
-
-.search-box > .btn {
-  border: 1px solid var(--edge);
+  gap: 16px;
 }
 
 .search-box__input {
   width: 280px;
   min-width: 0;
   height: 36px;
-  padding: 0 12px;
+  padding: 0 14px;
   font: 400 14px/20px var(--head);
   color: inherit;
-  background: transparent;
-  border: 1px solid var(--edge);
-  border-radius: 8px;
+  background: var(--base);
+  border-radius: 12px;
+  box-shadow: var(--sunken);
 }
 
 .search-box__input:focus-visible {
@@ -425,7 +458,7 @@ button {
 }
 
 .search-box__input::placeholder {
-  color: var(--ink-2);
+  color: var(--text-2);
   opacity: 1;
 }
 
@@ -454,13 +487,13 @@ button {
   padding: 8px;
   font: 400 14px/20px var(--head);
   overflow-wrap: anywhere;
-  border-radius: 4px;
+  border-radius: 12px;
 }
 
 /* Arrowing through the list looks identical to hovering it. */
 .search-box__list button:hover,
 .search-box__list button.is-active {
-  background: var(--wash);
+  box-shadow: var(--sunken);
 }
 
 /* ------------------------------------------------------------ project panel */
@@ -499,6 +532,7 @@ button {
   right: 12px;
   width: 36px;
   padding: 0;
+  border-radius: 50%;
 }
 
 .detail-panel__desc .note {
@@ -513,7 +547,7 @@ button {
 
 .detail-panel__actions {
   display: flex;
-  gap: 8px;
+  gap: 16px;
 }
 
 .detail-panel__actions .btn--primary {
@@ -546,8 +580,11 @@ button {
 
 .detail-panel__list ul {
   max-height: 180px;
-  margin-top: 4px;
+  padding: 8px 14px;
+  margin-top: 8px;
   overflow-y: auto;
+  border-radius: 12px;
+  box-shadow: var(--sunken);
 }
 
 .detail-panel__list button {
@@ -572,7 +609,7 @@ button {
 }
 
 .reticle line {
-  stroke: var(--ink);
+  stroke: var(--text);
 }
 
 .reticle__card {
@@ -606,9 +643,9 @@ button {
   font-size: 15px;
   line-height: 20px;
   white-space: nowrap;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  background: var(--base);
+  border-radius: 12px;
+  box-shadow: var(--raised);
 }
 
 /* Coarse-pointer devices get the touch wording even at tablet widths. */
@@ -648,7 +685,7 @@ button {
 .tutorial__actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
 }
 
 .tutorial__actions .muted {
@@ -674,34 +711,78 @@ button {
   font-variant-numeric: lining-nums tabular-nums; /* the frame rate ticks */
 }
 
-.telemetry .btn {
-  background: var(--wash);
-}
-
 .control {
   display: grid;
   grid-template-columns: 1fr auto;
   font-size: 15px;
 }
 
-.control input {
-  accent-color: var(--ink);
-}
-
+/* A groove with a raised thumb. Each engine needs its own rule: one selector it
+   does not know drops the whole list. */
 .control input[type='range'] {
   grid-column: 1 / -1;
   width: 100%;
-  margin: 4px 0 0;
+  height: 12px;
+  margin: 12px 0 8px;
+  appearance: none;
+  background: none;
+  border-radius: 6px;
+  box-shadow: var(--sunken);
+}
+
+.control input::-webkit-slider-thumb {
+  width: 24px;
+  height: 24px;
+  appearance: none;
+  background: var(--accent);
+  border: 6px solid var(--base);
+  border-radius: 50%;
+  box-shadow: var(--raised);
+}
+
+.control input::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  background: var(--accent);
+  border: 6px solid var(--base);
+  border-radius: 50%;
+  box-shadow: var(--raised);
 }
 
 .control--check {
-  grid-template-columns: 16px 1fr;
-  gap: 8px;
+  grid-template-columns: 44px 1fr;
+  gap: 12px;
   align-items: center;
 }
 
+/* A switch: the knob slides, and is lit when on. */
 .control--check input {
+  width: 44px;
+  height: 24px;
+  padding: 4px;
   margin: 0;
+  appearance: none;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  box-shadow: var(--sunken);
+}
+
+.control--check input::before {
+  display: block;
+  width: 14px;
+  height: 14px;
+  content: '';
+  background: var(--edge);
+  border-radius: 50%;
+  transition:
+    transform 150ms var(--ease),
+    background-color 150ms var(--ease);
+}
+
+.control--check input:checked::before {
+  background: var(--accent);
+  transform: translateX(20px);
 }
 
 @keyframes rise {
@@ -738,8 +819,8 @@ button {
     touch-action: pan-x;
     overscroll-behavior-x: contain;
     scrollbar-width: none;
-    border: 0;
     border-radius: 0;
+    box-shadow: none;
     mask-image: linear-gradient(90deg, #000 calc(100% - 48px), transparent);
   }
   .tabs button:first-child {
@@ -771,7 +852,6 @@ button {
   }
   .detail-panel__expand {
     display: inline-flex;
-    background: var(--wash);
   }
   .detail-panel--peek :is(.detail-panel__desc, .facts, .detail-panel__list) {
     display: none;
@@ -831,10 +911,10 @@ button {
 
 @media (max-width: 560px) {
   :root {
-    --bar: 156px;
+    --bar: 168px;
   }
   .topbar {
-    padding-top: 4px;
+    padding-top: 8px;
   }
   .search-box {
     order: 1;
@@ -887,6 +967,17 @@ button {
     inset: calc(var(--bar) + 8px) 8px auto auto;
     width: 320px;
     max-height: calc(100vh - var(--bar) - 16px);
+  }
+}
+
+/* Asked for more contrast: outline what shade alone was marking. */
+@media (prefers-contrast: more) {
+  .btn,
+  .card,
+  .tabs,
+  .search-box__input,
+  .control--check input {
+    border: 1px solid var(--edge);
   }
 }
 

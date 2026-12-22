@@ -3,7 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 
 import { ARC_FRAG, ARC_VERT } from './arcShaders';
-import { ARC_KIND_COLOR, INK, rgbOf } from './palette';
+import { ARC_KIND_COLOR, MARK, rgbOf } from './palette';
 import { useGlobeStore } from '../store/useGlobeStore';
 
 const SEGMENTS = 20;
@@ -202,10 +202,10 @@ export class ArcPool {
   }
 }
 
-const ink = new THREE.Color(...rgbOf(INK));
+const mark = new THREE.Color(...rgbOf(MARK));
 
 export const AMBIENT_STYLE: ArcStyle = {
-  color: ink,
+  color: mark,
   baseAlpha: 0.16,
   pulseSpeed: 0,
   widthPx: 1.5,
@@ -215,8 +215,8 @@ export const AMBIENT_STYLE: ArcStyle = {
 };
 
 export const FOCUS_STYLE: ArcStyle = {
-  color: ink,
-  baseAlpha: 0.5,
+  color: mark,
+  baseAlpha: 0.42,
   pulseSpeed: 0.2,
   widthPx: 7,
   liftBase: 0.02,

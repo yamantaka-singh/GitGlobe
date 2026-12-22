@@ -1,10 +1,10 @@
 /**
- * Every colour on the globe, as ink on paper.
+ * Every colour on the globe.
  *
- * The page is a printed atlas plate: a flat paper sphere, one ink per region,
- * and thin lines. Blending is never additive, so a colour here is the colour
- * that reaches the screen. `index.css` holds the matching tokens
- * for the interface; PAPER and INK must stay equal to `--paper` and `--ink`.
+ * The globe is a ball moulded from the same dark material as the page, with one
+ * colour per region on it. Blending is never additive, so a colour here is the
+ * colour that reaches the screen. `index.css` holds the matching tokens for the
+ * interface; BASE and MARK must stay equal to `--base` and `--text`.
  */
 
 type RGB = readonly [number, number, number];
@@ -16,33 +16,35 @@ export const rgbOf = (hex: string): RGB => [
   parseInt(hex.slice(5, 7), 16) / 255,
 ];
 
-export const PAPER = '#faf9f5';
-export const INK = '#141413';
+export const BASE = '#262624';
+/** The hovered or selected dot, and the main dependency lines. */
+export const MARK = '#faf9f5';
 
-/** A shade under the page, darkening at the limb so the disc reads as a ball. */
-export const GLOBE = { body: '#f0eee6', edge: '#d6d3c6' } as const;
+/** The ball's lit side and shaded side, and the light it throws on the page. */
+export const GLOBE = { lit: '#3a3a36', shade: '#141413', haloLit: '#3b3b37' } as const;
 
 /**
- * One ink per region, in the fixed order of `domains` in the manifest.
+ * One colour per region, in the fixed order of `domains` in the manifest.
  *
- * Found by search, not by eye: the smallest OKLab distance between any two inks
- * was maximised for normal, deuteranopic, protanopic and tritanopic vision, and
- * every ink keeps 3:1 contrast against the globe. The order then puts the most
- * different inks on regions that touch. Swapping one by hand undoes both.
+ * Found by search, not by eye: the smallest OKLab distance between any two
+ * colours was maximised for normal, deuteranopic, protanopic and tritanopic
+ * vision, and every colour keeps 3:1 contrast against GLOBE.lit, the lightest
+ * part of the ball. The order then puts the most different colours on regions
+ * that touch. Swapping one by hand undoes both.
  */
 export const DOMAIN_PALETTE: readonly string[] = [
-  '#326a9a', // Android and Kotlin
-  '#71477a', // Game development
-  '#aa4d7a', // iOS and macOS
-  '#48188f', // Cloud and databases
-  '#3842ac', // Data science, HTML (mixed)
-  '#89651c', // Security and blockchain
-  '#cf6e4e', // PHP and Node.js
-  '#5d8dbd', // Rust, Linux and CLI
-  '#555e3e', // Ruby, R and Julia
-  '#788c5d', // Deep learning
-  '#523a1c', // React, Flutter, AI agents (mixed)
-  '#223d70', // Editors and desktops
+  '#c9bdfe', // Android and Kotlin
+  '#beb46c', // Game development
+  '#f8be7f', // iOS and macOS
+  '#92dbb5', // Cloud and databases
+  '#d4e7a5', // Data science, HTML (mixed)
+  '#a685a5', // Security and blockchain
+  '#d97757', // PHP and Node.js
+  '#fbccf8', // Rust, Linux and CLI
+  '#6a9bcc', // Ruby, R and Julia
+  '#e599b3', // Deep learning
+  '#8aa088', // React, Flutter, AI agents (mixed)
+  '#71bcd2', // Editors and desktops
 ];
 
 /**
@@ -50,8 +52,8 @@ export const DOMAIN_PALETTE: readonly string[] = [
  * same two colours beside "Dependencies" and "Dependents".
  */
 export const ARC_KIND_COLOR: readonly string[] = [
-  '#b5502f', // 0 depends_on: what the selected project uses
-  '#b0aea5', // 1 similar_to: not drawn
-  '#8a887e', // 2 used_with
-  '#326a9a', // 3 dependent_on: what uses the selected project
+  '#e8906f', // 0 depends_on: what the selected project uses
+  '#5e5c54', // 1 similar_to: not drawn
+  '#87857a', // 2 used_with
+  '#7fb0e0', // 3 dependent_on: what uses the selected project
 ];
