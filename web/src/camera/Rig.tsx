@@ -6,6 +6,7 @@ import * as THREE from 'three';
 
 import { live } from '../globe/motion';
 import { useGlobeStore } from '../store/useGlobeStore';
+import { fly } from './fly';
 import {
   DRAG_SPEED,
   FARTHEST,
@@ -29,7 +30,6 @@ import {
 // source of the sawtooth GC stutter web3d-performance-budget warns about.
 const _centroid = new THREE.Vector3();
 const _eye = new THREE.Vector3();
-const _target = new THREE.Vector3();
 const _p = new THREE.Vector3();
 
 /** Wheel events further apart than this, in milliseconds, are separate turns of it. */
@@ -126,21 +126,12 @@ class GlobeCamera {
 
     const altitude = this.fit(this.radius * (1.18 + spread * 1.7 + (opts.padding ?? 0)));
     _eye.copy(_centroid).multiplyScalar(altitude);
-    _target.set(0, 0, 0);
 
     const store = useGlobeStore.getState();
     this.flownAt = performance.now();
     store.setCameraBusy(true);
     try {
-      await this.controls.setLookAt(
-        _eye.x,
-        _eye.y,
-        _eye.z,
-        _target.x,
-        _target.y,
-        _target.z,
-        !opts.instant && !store.reducedMotion,
-      );
+      await fly(this.controls, _eye, !opts.instant && !store.reducedMotion);
     } finally {
       useGlobeStore.getState().setCameraBusy(false);
     }
@@ -160,7 +151,7 @@ class GlobeCamera {
     this.flownAt = performance.now();
     useGlobeStore.getState().setCameraBusy(true);
     try {
-      await this.controls.setLookAt(0, d * 0.28, d, 0, 0, 0, !instant);
+      await fly(this.controls, _eye.set(0, d * 0.28, d), !instant);
     } finally {
       useGlobeStore.getState().setCameraBusy(false);
     }
@@ -199,30 +190,22 @@ class GlobeCamera {
    * benchmark keeps the rule that this class is the only thing that touches the
    * camera.
    */
-  private saved: { eye: THREE.Vector3; target: THREE.Vector3 } | null = null;
+  private saved: THREE.Vector3 | null = null;
 
   saveState() {
     if (!this.controls) return;
-    const eye = new THREE.Vector3();
-    const target = new THREE.Vector3();
-    this.controls.getPosition(eye);
-    this.controls.getTarget(target);
-    this.saved = { eye, target };
+    this.saved = this.controls.getPosition(new THREE.Vector3());
   }
 
   async restoreState(smooth = true) {
     if (!this.controls || !this.saved) return;
-    const { eye, target } = this.saved;
+    const eye = this.saved;
     this.saved = null;
     const store = useGlobeStore.getState();
     this.flownAt = performance.now();
     store.setCameraBusy(true);
     try {
-      await this.controls.setLookAt(
-        eye.x, eye.y, eye.z,
-        target.x, target.y, target.z,
-        smooth && !store.reducedMotion,
-      );
+      await fly(this.controls, eye, smooth && !store.reducedMotion);
     } finally {
       useGlobeStore.getState().setCameraBusy(false);
     }
