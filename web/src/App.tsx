@@ -82,15 +82,26 @@ export function App() {
   if (!webgl) {
     return (
       <div className="app">
-        <div className="app__fallback" role="alert">
-          <h1>GitGlobe needs WebGL</h1>
+        {/* A crawler without a GPU reads this, so it says what the site is. It scrolls on a short screen. */}
+        <div className="app__fallback" role="alert" style={{ maxHeight: '100%', overflowY: 'auto' }}>
+          <h1>Find open-source projects near the ones you know</h1>
+          <p>200,000 GitHub projects on one planet. Projects that do the same work share the same ground.</p>
           <p>
-            This browser can't render the globe. It usually means hardware acceleration is
-            switched off, or the GPU driver is blocked.
+            The map needs WebGL, and this browser can't render it. It usually means hardware
+            acceleration is switched off, or the GPU driver is blocked.
           </p>
           <p className="muted">
             Try enabling hardware acceleration in your browser settings, or open the site in a
             recent version of Chrome, Firefox, Edge, or Safari.
+          </p>
+          <p>
+            {/* 44px high for a finger. */}
+            <a href="/topics/" style={{ display: 'inline-block', padding: '10px 0', marginRight: 24 }}>
+              All topics
+            </a>
+            <a href="/about/" style={{ display: 'inline-block', padding: '10px 0' }}>
+              About GitGlobe
+            </a>
           </p>
         </div>
       </div>
