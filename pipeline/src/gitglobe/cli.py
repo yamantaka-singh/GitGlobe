@@ -670,17 +670,55 @@ async def _cmd_snapshot(args: argparse.Namespace) -> int:
         if wanted:
             async with GitHubIngest(settings.github_tokens) as github:
                 fetched = await github.fetch_by_name(wanted)
+        unanswered = [name for name in wanted if name not in fetched]
+        stored = {row["full_name"] for row in rows}
+        no_source = [name for name in unanswered if name not in stored]
+        if no_source:
+            print(f"snapshot: GitHub did not answer for {len(no_source):,} repositories that "
+                  f"Postgres does not have, such as {', '.join(no_source[:3])}. "
+                  "Nothing was written; run it again.", file=sys.stderr)
+            return 1
 
         now = datetime.now(timezone.utc)
         out = Path(args.out).resolve()
         count = write_snapshot(out, assemble(names, rows, fetched, now.strftime("%Y-%m-%d")), now)
         gone = sum(node is None or node["isPrivate"] for node in fetched.values())
         print(f"\nWrote {count:,} repositories, {out.stat().st_size / 1e6:.1f} MB to {out}")
-        print(f"  {len(complete):,} from Postgres, {len(fetched) - gone:,} from GitHub, "
+        print(f"  {count - len(fetched):,} from Postgres, {len(fetched) - gone:,} from GitHub, "
               f"{gone:,} not available on GitHub")
+        if unanswered:
+            print(f"  {len(unanswered):,} went unanswered and kept their incomplete Postgres row")
         return 0
 
     return await _with_db(run)
+
+
+async def _cmd_refresh(args: argparse.Namespace) -> int:
+    """Recheck the oldest part of the snapshot in place. Needs no database."""
+    from pathlib import Path
+
+    import httpx
+
+    from .refresh import refresh
+    from .settings import Settings
+
+    snapshot = Path(args.snapshot).resolve()
+    try:
+        result = await refresh(
+            snapshot,
+            Path(args.tiles).resolve(),
+            Settings.from_env().github_tokens,
+            batch=args.batch,
+            status=Path(args.status).resolve() if args.status else None,
+        )
+    except (ValueError, RuntimeError, OSError, httpx.HTTPError) as exc:
+        print(f"refresh: {exc}", file=sys.stderr)
+        return 1
+    print(f"\nRechecked {result.looked_up:,} of {result.repositories:,} repositories in {snapshot}")
+    print(f"  {result.newly_missing:,} newly missing, {result.missing:,} missing in total, "
+          f"oldest check {result.oldest_check}")
+    print(f"  {result.unanswered:,} went unanswered and kept their old row")
+    return 0
 
 
 async def _cmd_spotcheck(args: argparse.Namespace) -> int:
@@ -957,6 +995,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--tiles", default="../web/public/tiles")
     p.add_argument("--out", default="../web/data/snapshot.jsonl.gz")
     p.set_defaults(func=_cmd_snapshot, is_async=True)
+
+    p = sub.add_parser("refresh", help="Recheck the oldest part of the snapshot against GitHub (no database)")
+    p.add_argument("--tiles", default="../web/public/tiles")
+    p.add_argument("--snapshot", default="../web/data/snapshot.jsonl.gz", help="rewritten in place")
+    p.add_argument("--batch", type=int, help="how many repositories to recheck (default: a seventh)")
+    p.add_argument("--status", help="also write a small JSON summary to this path")
+    p.set_defaults(func=_cmd_refresh, is_async=True)
 
     p = sub.add_parser("spotcheck", help="Does the map mean anything? The Phase 2 exit criterion")
     p.set_defaults(func=_cmd_spotcheck, is_async=True)

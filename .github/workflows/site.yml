@@ -1,29 +1,47 @@
 name: Site
 
-# Builds the static site from the data snapshot and publishes it.
+# Builds the static site from the data snapshot and publishes it. Once a day it
+# first rechecks a seventh of the snapshot against GitHub.
 # Setup, once: see "Deploying" in the README.
+#
+#   push to main              site
+#   schedule, manual on main  refresh > publish > site and record; alert if one fails
+#   manual on another branch  site, stopping before the deploy
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    # Away from the full hour, when GitHub delays or drops scheduled runs.
+    - cron: '43 21 * * *'
 
 permissions:
   contents: read
 
-# One deploy at a time, in order.
+# One run at a time, in order. A refresh holds the queue too: otherwise it could
+# deploy the older commit it started from over a newer push.
 concurrency:
   group: site
 
-defaults:
-  run:
-    working-directory: web
-
 jobs:
-  site:
+  # Runs project code and its dependencies, so it may only read. What it makes
+  # goes to `publish` as an artifact.
+  refresh:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'push'
     runs-on: ubuntu-latest
+    # A refresh takes minutes. The rest is for one wait, an hour at most, until
+    # the token's hourly limit resets.
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: web
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v7
         with:
@@ -33,10 +51,216 @@ jobs:
 
       - run: npm ci
 
-      - name: Download the data snapshot
+      # Replacing a release asset deletes it before uploading, so a crash there
+      # can leave no current snapshot. The previous one covers that.
+      - &download-snapshot
+        name: Download the data snapshot
+        id: download
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download data-snapshot --repo "$GITHUB_REPOSITORY" --pattern snapshot.jsonl.gz --dir data
+        run: |
+          mkdir -p data
+          download() {
+            gh release download data-snapshot --repo "$GITHUB_REPOSITORY" \
+              --pattern "$1" --output data/snapshot.jsonl.gz --clobber &&
+              gzip -t data/snapshot.jsonl.gz
+          }
+          if download snapshot.jsonl.gz; then
+            source=snapshot
+          elif download snapshot.prev.jsonl.gz; then
+            source=prev
+            echo "::warning::The current snapshot is missing or damaged. Using the previous one."
+          else
+            echo "::error::No usable snapshot in the data-snapshot release. See Deploying in the README."
+            exit 1
+          fi
+          echo "source=$source" >> "$GITHUB_OUTPUT"
+
+      - run: pipx install uv==0.11.29
+
+      - name: Refresh the snapshot
+        working-directory: pipeline
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          # Newer versions fail to build a dependency.
+          UV_PYTHON: '3.12'
+        run: uv run --locked gitglobe refresh --status "$RUNNER_TEMP/handoff/data-status.json"
+
+      # The same checks as a deploy, before anything is published.
+      - run: npm run build:data
+      - run: npm test
+      - run: npm run eval:search
+
+      - name: Collect the new snapshot
+        run: cp data/snapshot.jsonl.gz "$RUNNER_TEMP/handoff/snapshot.jsonl.gz"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: data-refresh
+          path: ${{ runner.temp }}/handoff
+          if-no-files-found: error
+          retention-days: 7
+
+  # `publish` and `record` may write to the repository. They install nothing, run
+  # no project code, and do not trust the artifact.
+  publish:
+    needs: refresh
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - &download-handoff
+        uses: actions/download-artifact@v8
+        with:
+          name: data-refresh
+          path: ${{ runner.temp }}/handoff
+
+      - &check-handoff
+        name: Check the handed-over files
+        run: |
+          cd "$RUNNER_TEMP/handoff"
+          for file in snapshot.jsonl.gz data-status.json; do
+            # A link could publish some other file of this machine.
+            if [ ! -f "$file" ] || [ -L "$file" ]; then
+              echo "::error::$file is missing or not a regular file."
+              exit 1
+            fi
+          done
+          gzip -t snapshot.jsonl.gz
+          if ! jq -es '
+            def day: type == "string" and test("\\A[0-9]{4}-[0-9]{2}-[0-9]{2}\\z")
+              and (strptime("%Y-%m-%d") | mktime | strftime("%Y-%m-%d")) == .;
+            def count: type == "number" and . == floor and . >= 0 and . < 1e9;
+            length == 1 and (.[0] | type == "object"
+              and keys == ["date", "missing", "oldestCheck", "repositories"]
+              and (.date | day)
+              and (now - (.date | strptime("%Y-%m-%d") | mktime) | . >= 0 and . < 3 * 86400)
+              and (.repositories | count)
+              and (.missing | count)
+              and (.oldestCheck | . == null or day))
+          ' data-status.json > /dev/null; then
+            echo "::error::data-status.json does not have the expected keys and values."
+            exit 1
+          fi
+
+      # Straight from the release, by the same rule the refresh used. Runs go one
+      # at a time, so this is the file the refresh started from.
+      - *download-snapshot
+
+      # A refresh never changes which repositories there are, or their order. One
+      # JSON value per line, so a name cannot pass for two.
+      - name: Check that the new snapshot holds the same repositories
+        run: |
+          names() {
+            gzip -dc "$1" |
+              jq -cRn 'input | fromjson | [.format, .count], (inputs | fromjson | .name)'
+          }
+          names data/snapshot.jsonl.gz > "$RUNNER_TEMP/old-names"
+          names "$RUNNER_TEMP/handoff/snapshot.jsonl.gz" > "$RUNNER_TEMP/new-names"
+          if ! cmp "$RUNNER_TEMP/old-names" "$RUNNER_TEMP/new-names"; then
+            echo "::error::The new snapshot does not hold the same repositories in the same order."
+            exit 1
+          fi
+
+      # Skipped when the current snapshot is missing or damaged: the previous one
+      # is then the only good asset, and replacing it deletes it first.
+      - name: Keep the old snapshot as the previous one
+        if: steps.download.outputs.source == 'snapshot'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/previous"
+          cp data/snapshot.jsonl.gz "$RUNNER_TEMP/previous/snapshot.prev.jsonl.gz"
+          gh release upload data-snapshot "$RUNNER_TEMP/previous/snapshot.prev.jsonl.gz" \
+            --repo "$GITHUB_REPOSITORY" --clobber
+
+      - name: Publish the new snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release upload data-snapshot "$RUNNER_TEMP/handoff/snapshot.jsonl.gz"
+          --repo "$GITHUB_REPOSITORY" --clobber
+
+  # GitHub turns a schedule off after 60 days without a commit. A push made with
+  # this token starts no workflow run. `site` does not wait for this job, so a
+  # refused push cannot hold back a deploy.
+  record:
+    needs: [refresh, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      # The branch, not the commit the run started from: main may have moved
+      # during the refresh.
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - *download-handoff
+      - *check-handoff
+
+      - name: Record the refresh, once a week
+        run: |
+          recorded=.github/data-status.json
+          status="$RUNNER_TEMP/handoff/data-status.json"
+          # A missing or unreadable record counts as due.
+          if [ -f "$recorded" ] && jq -es 'map(.date | strptime("%Y-%m-%d") | mktime) | .[1] - .[0] < 7 * 86400' \
+            "$recorded" "$status" > /dev/null; then
+            echo "Recorded less than a week ago."
+            exit 0
+          fi
+
+          base=$(git rev-parse HEAD)
+          jq '{date, repositories, missing, oldestCheck}' "$status" > "$recorded"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add "$recorded"
+          git commit -m 'chore: record the weekly data refresh' -- "$recorded"
+          if git push origin HEAD:main; then
+            exit 0
+          fi
+
+          # Losing a race to another push is harmless: the record is still due
+          # tomorrow. Any other refusal is a real failure.
+          git fetch --depth=1 origin main
+          if [ "$(git rev-parse FETCH_HEAD)" = "$base" ]; then
+            echo "::error::GitHub refused the status commit, and main has not moved."
+            exit 1
+          fi
+          echo "::warning::main moved during the push. The next refresh records its status instead."
+
+  site:
+    needs: [refresh, publish]
+    # Both skipped is a push, or a manual run on another branch.
+    if: >-
+      !cancelled() && (
+        (needs.refresh.result == 'success' && needs.publish.result == 'success') ||
+        (needs.refresh.result == 'skipped' && needs.publish.result == 'skipped')
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          # No cache here: `refresh` runs other people's code and could write one,
+          # and this job holds the Cloudflare token.
+          package-manager-cache: false
+
+      - run: npm ci
+
+      - *download-snapshot
 
       - run: npm run build:data
       - run: npm test
@@ -52,3 +276,69 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         # From the lockfile: this step holds the token, so nothing here floats.
         run: npx --no-install wrangler deploy
+
+  # A failed refresh or publish repairs itself on the next run, so it waits until
+  # the data is old. A failed or cancelled deploy or record is reported at once: the data is
+  # then fresh, and its age would hide the failure.
+  alert:
+    needs: [refresh, publish, record, site]
+    if: >-
+      always() && github.ref == 'refs/heads/main' && github.event_name != 'push' &&
+      (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Open an issue if the failure needs a person
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RECORD: ${{ needs.record.result }}
+          SITE: ${{ needs.site.result }}
+          TITLE: The daily refresh needs attention
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # A job that times out may end as "cancelled".
+          if [[ ! "$RECORD $SITE" =~ failure|cancelled ]]; then
+            # Only a release that is not there counts as a missing snapshot. Any
+            # other error says nothing about the data.
+            if ! release=$(gh release view data-snapshot --repo "$GITHUB_REPOSITORY" \
+              --json assets 2> "$RUNNER_TEMP/gh-error"); then
+              cat "$RUNNER_TEMP/gh-error" >&2
+              if ! grep -qx 'release not found' "$RUNNER_TEMP/gh-error"; then
+                echo "::error::Could not read the data-snapshot release."
+                exit 1
+              fi
+              release='{"assets":[]}'
+            fi
+            fresh=$(jq '[.assets[]
+              | select(.name == "snapshot.jsonl.gz" and .state == "uploaded")
+              | .createdAt | fromdateiso8601] | any(. > now - 3 * 86400)' <<< "$release")
+            if [ "$fresh" = true ]; then
+              echo "The snapshot is less than 3 days old. The next run tries again."
+              exit 0
+            fi
+          fi
+
+          # Anyone can open an issue with this title. Only our own counts. Filtered
+          # here because `gh issue list --app github-actions` finds nothing.
+          issues=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+            --limit 1000 --json title,author)
+          known=$(jq --arg title "$TITLE" \
+            'any(.[]; .title == $title and .author.is_bot and .author.login == "app/github-actions")' \
+            <<< "$issues")
+          if [ "$known" = true ]; then
+            echo "An issue is already open."
+            exit 0
+          fi
+
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "A scheduled or manual run on main failed: $RUN_URL
+
+          At least one of these is true. The run shows which job failed.
+
+          - **refresh** or **publish**: the data snapshot is missing or more than 3 days old.
+          - **site**: the site was not built or deployed. The live site is unchanged.
+          - **record**: the weekly status commit was not made. After 60 days without a commit, GitHub turns off the daily schedule.
+
+          Close this issue once a run succeeds. While it is open, no other one is opened."
