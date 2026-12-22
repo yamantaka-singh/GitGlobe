@@ -1,4 +1,5 @@
 import { SPACE } from '../globe/palette';
+import { pack } from './atlas';
 import {
   BLOWS,
   CHIP_SECONDS,
@@ -40,6 +41,12 @@ const JOLT = [0, 5, -3, 1.5, 0];
 const JOLT_STEP = 0.033;
 /** Pieces smaller than this are drawn in one stroke as they fall, in pixels. */
 const SMALL = 9;
+/** Room around a piece on the sheet for the lines on its border, in pixels. */
+const MARGIN = 3;
+/** Width of the sheet, in canvas pixels. */
+const SHEET_WIDTH = 2048;
+/** A pane with more canvas pixels than this gets no sheet. It would take too much memory, and such a screen has a computer behind it. */
+const MOST_PIXELS = 3_500_000;
 
 export type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
@@ -87,6 +94,20 @@ interface Look {
   /** The pane as the blows before the present one left it, so a blow draws only its own cracks. */
   settled: Ctx;
   blows: number;
+  /** Every piece as it lies in the pane, painted once, and `backs` pixels further down its back. */
+  sheet: { canvas: Ctx['canvas']; prints: ReadonlyMap<Piece, Print>; backs: number } | null;
+}
+
+/** Where a piece is on the sheet, in canvas pixels, and where that belongs in the pane, in CSS pixels. */
+interface Print {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
 }
 
 /** Worked out once for each pane. */
@@ -113,12 +134,7 @@ function lookOf(ctx: Ctx, glass: Glass): Look {
     return pieceOf(ctx, shard, sides);
   });
   const { width, height } = ctx.canvas;
-  const layer =
-    typeof OffscreenCanvas === 'undefined'
-      ? Object.assign(document.createElement('canvas'), { width, height })
-      : new OffscreenCanvas(width, height);
-  const settled = layer.getContext('2d') as Ctx | null;
-  if (!settled) throw new Error('No second canvas for the glass');
+  const settled = canvasOf(width, height);
   settled.scale(width / glass.width, height / glass.height);
   const look: Look = {
     glass,
@@ -128,12 +144,23 @@ function lookOf(ctx: Ctx, glass: Glass): Look {
     lines: Array.from({ length: BLOWS }, (_, blow) => all.filter((l) => l.edge.blow === blow)),
     settled,
     blows: 0,
+    sheet: null,
   };
   start(settled, glass);
   settled.fillStyle = look.film;
   settled.fillRect(0, 0, glass.width, glass.height);
   looks.set(glass, look);
   return look;
+}
+
+function canvasOf(width: number, height: number): Ctx {
+  const canvas =
+    typeof OffscreenCanvas === 'undefined'
+      ? Object.assign(document.createElement('canvas'), { width, height })
+      : new OffscreenCanvas(width, height);
+  const ctx = canvas.getContext('2d') as Ctx | null;
+  if (!ctx) throw new Error('No second canvas for the glass');
+  return ctx;
 }
 
 /** Dark glass with a wide, faint reflection across it. */
@@ -416,6 +443,80 @@ export function paintFall(ctx: Ctx, glass: Glass, seconds: number): boolean {
   return isLeft;
 }
 
+/**
+ * Paints every piece once, on a sheet, so that the fall only has to move pictures.
+ *
+ * A piece takes about nine strokes and fills, and there are over 300. A computer does that
+ * for every frame; a phone manages some fourteen frames a second. This takes as long as one
+ * such frame, so call it while nothing moves. Without it the fall looks the same.
+ */
+export function prepareFall(ctx: Ctx, glass: Glass): void {
+  const look = lookOf(ctx, glass);
+  if (look.sheet || ctx.canvas.width * ctx.canvas.height > MOST_PIXELS) return;
+  const ratio = ctx.canvas.width / glass.width;
+  const boxes = look.pieces.map(({ shard: { corners } }) => {
+    // On whole canvas pixels, or a piece that has not moved yet would be blurred.
+    const left = Math.floor((Math.min(...corners.map((p) => p.x)) - MARGIN) * ratio);
+    const top = Math.floor((Math.min(...corners.map((p) => p.y)) - MARGIN) * ratio);
+    const right = Math.ceil((Math.max(...corners.map((p) => p.x)) + MARGIN) * ratio);
+    const bottom = Math.ceil((Math.max(...corners.map((p) => p.y)) + MARGIN) * ratio);
+    return { left, top, width: right - left, height: bottom - top };
+  });
+  const { width, height, places } = pack(boxes, SHEET_WIDTH);
+  const sheet = canvasOf(width, 2 * height);
+  sheet.lineCap = 'round';
+  sheet.lineJoin = 'round';
+  const prints = new Map<Piece, Print>();
+  look.pieces.forEach((piece, i) => {
+    const box = boxes[i]!;
+    const { x, y } = places[i]!;
+    sheet.save();
+    sheet.beginPath();
+    sheet.rect(x, y, box.width, box.height);
+    sheet.clip();
+    sheet.setTransform(ratio, 0, 0, ratio, x - box.left, y - box.top);
+    sheet.beginPath();
+    trace(sheet, piece.shard.corners);
+    paintFront(sheet, look, piece, 1);
+    paintSides(sheet, look, piece, 1);
+    sheet.restore();
+    sheet.save();
+    sheet.setTransform(ratio, 0, 0, ratio, x - box.left, height + y - box.top);
+    sheet.beginPath();
+    trace(sheet, piece.shard.corners);
+    sheet.fillStyle = CUT_SIDE;
+    sheet.fill();
+    sheet.restore();
+    prints.set(piece, {
+      x,
+      y,
+      width: box.width,
+      height: box.height,
+      left: box.left / ratio,
+      top: box.top / ratio,
+      right: (box.left + box.width) / ratio,
+      bottom: (box.top + box.height) / ratio,
+    });
+  });
+  look.sheet = { canvas: sheet.canvas, prints, backs: height };
+}
+
+/** Fills the outline that has just been traced with the glass and the light on it. */
+function paintFront(ctx: Ctx, look: Look, piece: Piece, alpha: number) {
+  ctx.fillStyle = look.film;
+  ctx.globalAlpha = alpha;
+  ctx.fill();
+  ctx.fillStyle = piece.facet;
+  ctx.globalAlpha = piece.facetAlpha * alpha;
+  ctx.fill();
+}
+
+/** The lines round a piece. */
+function paintSides(ctx: Ctx, look: Look, { sides, radius }: Piece, alpha: number) {
+  if (radius >= SMALL) paintShade(ctx, sides.filter((s) => !s.isLit).map((s) => s.line), Infinity, look.scale, alpha);
+  paintLit(ctx, sides.filter((s) => s.isLit).map((s) => s.line), Infinity, look.scale, alpha);
+}
+
 /** Draws one piece at `pose`. */
 function paintPiece(ctx: Ctx, look: Look, piece: Piece) {
   const { centre } = piece.shard;
@@ -424,41 +525,62 @@ function paintPiece(ctx: Ctx, look: Look, piece: Piece) {
   ctx.translate(centre.x + pose.x, centre.y + pose.y);
   ctx.rotate(pose.turn);
   ctx.scale(scale, scale);
-  const isSmall = piece.radius < SMALL;
-  if (tipped > 0 && !isSmall) {
+  const { sheet } = look;
+  const print = sheet?.prints.get(piece);
+  if (tipped > 0 && piece.radius >= SMALL) {
     // The back of the piece shows past its front as it tips.
     ctx.save();
     ctx.translate(Math.cos(piece.axis) * SLAB * tipped, Math.sin(piece.axis) * SLAB * tipped);
-    narrow(ctx, piece, squash);
-    ctx.fillStyle = CUT_SIDE;
     ctx.globalAlpha = 0.34 * tipped * alpha;
-    ctx.fill();
+    if (sheet && print) {
+      turnTo(ctx, piece, squash);
+      stamp(ctx, sheet.canvas, print, sheet.backs);
+    } else {
+      narrow(ctx, piece, squash);
+      ctx.fillStyle = CUT_SIDE;
+      ctx.fill();
+    }
     ctx.restore();
   }
-  narrow(ctx, piece, squash);
-  ctx.fillStyle = look.film;
-  ctx.globalAlpha = alpha;
-  ctx.fill();
-  ctx.fillStyle = piece.facet;
-  ctx.globalAlpha = piece.facetAlpha * alpha;
-  ctx.fill();
   const flash = clamp(1 - Math.abs(squash - piece.flash) / 0.12) * clamp(tipped * 4);
-  if (flash > 0) {
-    ctx.fillStyle = LIGHT;
-    ctx.globalAlpha = 0.45 * flash * alpha;
-    ctx.fill();
+  if (sheet && print) {
+    turnTo(ctx, piece, squash);
+    ctx.globalAlpha = alpha;
+    stamp(ctx, sheet.canvas, print, 0);
+    if (flash === 0) return;
+    ctx.beginPath();
+    trace(ctx, piece.shard.corners);
+    paintFlash(ctx, flash * alpha);
+    return;
   }
-  const lit = piece.sides.filter((s) => s.isLit).map((s) => s.line);
-  if (!isSmall) paintShade(ctx, piece.sides.filter((s) => !s.isLit).map((s) => s.line), Infinity, look.scale, alpha);
-  paintLit(ctx, lit, Infinity, look.scale, alpha);
+  narrow(ctx, piece, squash);
+  paintFront(ctx, look, piece, alpha);
+  if (flash > 0) paintFlash(ctx, flash * alpha);
+  paintSides(ctx, look, piece, alpha);
 }
 
-/** Turns the context to a piece that has tipped, and traces its outline. */
-function narrow(ctx: Ctx, { shard, axis }: Piece, squash: number) {
+/** Puts a piece where it was in the pane, from `down` pixels further down the sheet. */
+function stamp(ctx: Ctx, canvas: Ctx['canvas'], { x, y, width, height, left, top, right, bottom }: Print, down: number) {
+  ctx.drawImage(canvas, x, y + down, width, height, left, top, right - left, bottom - top);
+}
+
+function paintFlash(ctx: Ctx, light: number) {
+  ctx.fillStyle = LIGHT;
+  ctx.globalAlpha = 0.45 * light;
+  ctx.fill();
+}
+
+/** Turns the context to a piece that has tipped. */
+function turnTo(ctx: Ctx, { shard, axis }: Piece, squash: number) {
   ctx.rotate(axis);
   ctx.scale(squash, 1);
   ctx.rotate(-axis);
   ctx.translate(-shard.centre.x, -shard.centre.y);
+}
+
+/** Turns the context to a piece that has tipped, and traces its outline. */
+function narrow(ctx: Ctx, piece: Piece, squash: number) {
+  turnTo(ctx, piece, squash);
   ctx.beginPath();
-  trace(ctx, shard.corners);
+  trace(ctx, piece.shard.corners);
 }

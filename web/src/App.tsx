@@ -43,7 +43,8 @@ export function App() {
   const entered = useGlobeStore((s) => s.entered);
   // Behind the glass nothing moves. Drawing the same picture over and over would only
   // keep the graphics chip from the glass, and a phone has one chip for both.
-  const isWaiting = useGlobeStore((s) => !s.shattered && s.loadError === null);
+  // A slow one does not even manage both while the pieces fall: `Scene` then sets the pace.
+  const isWaiting = useGlobeStore((s) => !(s.isSlow ? s.glassGone : s.shattered) && s.loadError === null);
   const dprCap = useGlobeStore((s) => TIER_BUDGET(s.tier).dprCap);
   const dprScale = useGlobeStore((s) => s.dprScale);
   const [contextLost, setContextLost] = useState(false);

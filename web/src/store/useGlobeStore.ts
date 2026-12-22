@@ -60,6 +60,8 @@ interface GlobeState {
   planetDrawn: boolean;
   /** The last piece of the glass has fallen. */
   glassGone: boolean;
+  /** A phone that took long to make the planet. */
+  isSlow: boolean;
 
   // --- interaction ---
   hoveredId: number;
@@ -109,6 +111,7 @@ interface GlobeState {
   setShattered: (on: boolean) => void;
   setPlanetDrawn: () => void;
   setGlassGone: () => void;
+  setSlow: () => void;
   setHovered: (id: number) => void;
   setSelected: (id: number) => void;
   setTopic: (cluster: number) => void;
@@ -147,6 +150,7 @@ export const useGlobeStore = create<GlobeState>((set) => ({
   shattered: false,
   planetDrawn: false,
   glassGone: false,
+  isSlow: false,
 
   hoveredId: -1,
   selectedId: -1,
@@ -202,6 +206,8 @@ export const useGlobeStore = create<GlobeState>((set) => ({
   setShattered: (shattered) => set({ shattered }),
   setPlanetDrawn: () => set({ planetDrawn: true }),
   setGlassGone: () => set({ glassGone: true }),
+  // The frame rate would bring it down to this anyway, after some seconds of stutter.
+  setSlow: () => set((s) => ({ isSlow: true, dprScale: Math.min(s.dprScale, 0.75) })),
   // Guarded so a 30Hz pick loop doesn't publish an identical value and wake
   // every subscriber for nothing.
   setHovered: (id) => set((s) => (s.hoveredId === id ? s : { hoveredId: id })),

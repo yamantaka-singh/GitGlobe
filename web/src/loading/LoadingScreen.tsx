@@ -14,6 +14,8 @@ const CALM_FRAMES = 3;
 const PATIENCE = 12;
 /** The graphics chip has this long to finish the planet. The glass stands still meanwhile, so that it breaks without a stutter. */
 const MAKE_MS = 8000;
+/** A phone that needs longer than this for the planet gets a lighter one while the pieces fall. */
+const SLOW_PHONE_MS = 700;
 /** The planet waits this long for the glass to stand still. */
 const STILL_MS = 1000;
 /** The glass has this long to break once the map is here. Then the first screen comes in without it. */
@@ -63,8 +65,10 @@ function Pane({ isFirst }: { isFirst: boolean }) {
   );
 }
 
+const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
+
 function sizeOf(box: HTMLElement): Size {
-  const maxRatio = window.matchMedia('(pointer: coarse)').matches ? MAX_RATIO_TOUCH : MAX_RATIO;
+  const maxRatio = isTouch() ? MAX_RATIO_TOUCH : MAX_RATIO;
   return { width: box.clientWidth, height: box.clientHeight, ratio: Math.min(window.devicePixelRatio, maxRatio) };
 }
 
@@ -175,10 +179,13 @@ function watchLoad(onChange: (signals: Signals) => void) {
   const waitForCalm = () => {
     const from = performance.now();
     let last = from;
+    let isMade = false;
     let calm = 0;
     let waited = 0;
     const tick = (at: number) => {
-      const isMade = useGlobeStore.getState().planetDrawn || at - from > MAKE_MS;
+      const wasMade = isMade;
+      isMade = useGlobeStore.getState().planetDrawn || at - from > MAKE_MS;
+      if (isMade && !wasMade && at - from > SLOW_PHONE_MS && isTouch()) useGlobeStore.getState().setSlow();
       calm = isMade && (at - last) / 1000 < BUSY_FRAME ? calm + 1 : 0;
       last = at;
       if (isMade) waited++;

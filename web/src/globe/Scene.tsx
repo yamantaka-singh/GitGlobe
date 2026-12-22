@@ -35,6 +35,8 @@ const HOVER_MS = 140;
 const NO_BANDS: readonly LoadedBand[] = [];
 /** Behind the glass, each change is drawn this many times: what arrives with it is ready a frame later. */
 const DRAWS_PER_CHANGE = 4;
+/** Milliseconds between two pictures of the planet on a slow phone, while the glass falls in front of it. */
+const FALL_PACE_MS = 50;
 
 export interface PointRef {
   id: number;
@@ -296,6 +298,14 @@ export function Scene() {
     if (!shattered) invalidate(DRAWS_PER_CHANGE);
   }, [shattered, bands, clouds, graphVersion, invalidate]);
 
+  const glassGone = useGlobeStore((s) => s.glassGone);
+  const isSlow = useGlobeStore((s) => s.isSlow);
+  useEffect(() => {
+    if (!isSlow || !shattered || glassGone) return;
+    const timer = window.setInterval(() => invalidate(), FALL_PACE_MS);
+    return () => window.clearInterval(timer);
+  }, [isSlow, shattered, glassGone, invalidate]);
+
   const isPlaced = complete && clouds.length === bands.length;
   const draws = useRef(0);
   useFrame(() => {
@@ -390,7 +400,7 @@ export function Scene() {
           ponytail: no recovery path — quality never climbs back within a
           session. Add one only if a device is seen stuck at 0.55 after the
           load that caused it has passed. */}
-      {shattered && <PerformanceMonitor
+      {glassGone && <PerformanceMonitor
         bounds={(refreshRate) => (refreshRate > 90 ? [55, 85] : [45, 58])}
         onDecline={() => {
           const s = useGlobeStore.getState();

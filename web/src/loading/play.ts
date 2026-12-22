@@ -1,6 +1,6 @@
 import { BLOWS, breakGlass, type Glass, LOOSE_SECONDS } from './glass';
 import { mayStrike, RAISED } from './hammer';
-import { type Ctx, paintCracks, paintFall, paintWhole } from './paint';
+import { type Ctx, paintCracks, paintFall, paintWhole, prepareFall } from './paint';
 
 /** What the glass has to know about the page. */
 export interface Signals {
@@ -85,6 +85,8 @@ export function play(canvas: HTMLCanvasElement | OffscreenCanvas, first: Size, i
     if (signals.isBusy && !isMoving && !hasSaidStill) {
       hasSaidStill = true;
       onNews('still');
+      // The one moment in which it can take its time.
+      if (glass) prepareFall(ctx, glass);
     }
     if (!signals.hasFailed && !signals.isBusy && mayStrike(hammer, signals.progress, signals.isHere, isStill)) {
       // Without motion a crack is just there.

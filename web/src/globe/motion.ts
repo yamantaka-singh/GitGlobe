@@ -59,11 +59,13 @@ export function useGlobeMotion(ready: boolean) {
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.1); // a tab coming back must not skip the motion
-    const { reducedMotion, activeDomain, selectedId, shattered } = useGlobeStore.getState();
+    const { reducedMotion, activeDomain, selectedId, shattered, glassGone, isSlow } = useGlobeStore.getState();
     // The lands wait behind the glass, also after "Try again".
     const opens = ready && shattered;
     if (!shattered) live.uReveal.value = 0;
-    drift.value = shattered ? Math.min(1, drift.value + dt / DRIFT_SECONDS) : 0;
+    // Drifting asks for every frame, which a slow phone cannot spare while the pieces fall.
+    const drifts = isSlow ? glassGone : shattered;
+    drift.value = drifts ? Math.min(1, drift.value + dt / DRIFT_SECONDS) : 0;
     if (reducedMotion) {
       live.uReveal.value = opens ? 1 : 0;
       live.uRegion.value = activeDomain >= 0 ? 1 : 0;
