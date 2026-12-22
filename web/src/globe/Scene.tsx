@@ -8,8 +8,8 @@ import { Planet } from './Backdrop';
 import { Marker } from './Marker';
 import { Rubble } from './Rubble';
 import { Sky } from './Sky';
-import { useFraming, useGlobeMotion } from './motion';
-import { useRegionLabels } from './useRegionLabels';
+import { live, useFraming, useGlobeMotion } from './motion';
+import { useMapNames } from './useMapNames';
 import { PointCloud, type PointCloudHandle } from './PointCloud';
 import { ArcLayer, ArcPool, AMBIENT_STYLE, FOCUS_STYLE, type ArcEndpoints } from './ArcLayer';
 import { usePicking } from './usePicking';
@@ -30,6 +30,9 @@ export const GLOBE_RADIUS = 1;
 export const MAX_LINES = 64;
 /** What a project uses gets a fair share, however many projects use it. */
 const MAX_OUTGOING = 32;
+/** How long the cursor rests on a project before its lines are drawn. Without a
+    pause, crossing the map flashes every web under the cursor. */
+const HOVER_MS = 140;
 const NO_BANDS: readonly LoadedBand[] = [];
 
 export interface PointRef {
@@ -37,6 +40,8 @@ export interface PointRef {
   repoId: number;
   band: number;
   domain: number;
+  /** Index into the manifest's clusters. */
+  cluster: number;
   direction: THREE.Vector3;
 }
 
@@ -64,6 +69,7 @@ export const sceneIndex = {
         repoId: b.tile.repoId[local],
         band: b.band,
         domain: b.tile.domain[local],
+        cluster: b.cluster[local],
         direction: new THREE.Vector3(st * Math.cos(phi), Math.cos(theta), st * Math.sin(phi)),
       };
     }
@@ -103,7 +109,7 @@ export function Scene() {
   useFraming();
   useGlobeMotion(complete);
   useAnchor(GLOBE_RADIUS);
-  useRegionLabels();
+  useMapNames();
 
   const ambientPool = useMemo(
     () => new ArcPool(TIER_BUDGET(tier).ambientArcs, GLOBE_RADIUS, AMBIENT_STYLE),
@@ -212,17 +218,17 @@ export function Scene() {
     useGlobeStore.getState().setGraphReady(true, arcs.length);
   }, [graphVersion, bands, showAmbientArcs, ambientPool]);
 
-  // ---- lines of the open project --------------------------------------------
+  // ---- lines of the open project, or the one under the cursor ---------------
   useEffect(() => {
     const a = new THREE.Vector3();
     const b = new THREE.Vector3();
 
-    const unsubscribe = useGlobeStore.subscribe((state, prev) => {
-      if (state.selectedId === prev.selectedId) return;
-
-      // Only an open project draws lines. Drawing them on hover too made the
-      // whole map flash as the cursor crossed it.
-      const focus = state.selectedId;
+    let drawn = -1;
+    let timer = 0;
+    const draw = (focus: number) => {
+      if (focus === drawn) return;
+      drawn = focus;
+      live.uGrow.value = 0;
       ambientPool.setFocus(focus);
 
       const graph = sceneIndex.graph;
@@ -253,9 +259,21 @@ export function Scene() {
       }
       focusPool.setArcs(arcs);
       useGlobeStore.getState().setFocusArcCount(arcs.length);
+    };
+
+    const unsubscribe = useGlobeStore.subscribe((state, prev) => {
+      if (state.hoveredId === prev.hoveredId && state.selectedId === prev.selectedId) return;
+      window.clearTimeout(timer);
+      // An open project keeps its lines while the cursor moves over others.
+      if (state.selectedId >= 0) draw(state.selectedId);
+      else if (state.hoveredId < 0) draw(-1);
+      else timer = window.setTimeout(draw, HOVER_MS, state.hoveredId);
     });
 
-    return unsubscribe;
+    return () => {
+      window.clearTimeout(timer);
+      unsubscribe();
+    };
   }, [ambientPool, focusPool]);
 
   // ---- point clouds ---------------------------------------------------------

@@ -27,7 +27,7 @@ export function Intro() {
   const loadError = useGlobeStore((s) => s.loadError);
 
   // Hold the globe far out until the user commits, so opening the map has
-  // somewhere to travel from. It turns slowly here and nowhere else.
+  // somewhere to travel from.
   useEffect(() => {
     if (entered) return;
     useGlobeStore.getState().setAutoRotate(true);
@@ -36,7 +36,6 @@ export function Intro() {
 
   const start = () => {
     const store = useGlobeStore.getState();
-    store.setAutoRotate(false);
     store.setEntered(true);
     void globeCamera.reset(store.reducedMotion);
   };

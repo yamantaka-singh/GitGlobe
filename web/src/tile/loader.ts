@@ -1,6 +1,7 @@
 import { registerNames } from '../repo/names';
 import { registerScores } from '../repo/scores';
 import { decodeTile, type Tile } from './format';
+import { gather, prepareCentres, type Centres } from './gather';
 import { readCounted, readCountedJson } from './progress';
 
 export interface GraphManifest {
@@ -39,6 +40,8 @@ export interface LoadedBand {
   idOffset: number;
   bytes: number;
   loadMs: number;
+  /** Index into the manifest's clusters, for each project. */
+  cluster: Uint16Array;
 }
 
 const TILE_ROOT = `${import.meta.env.BASE_URL}tiles/`;
@@ -51,6 +54,13 @@ export async function fetchManifest(signal?: AbortSignal): Promise<TileManifest>
     );
   }
   return res.json();
+}
+
+/** Prepared once: all three bands use it. */
+let prepared: { manifest: TileManifest; centres: Centres } | null = null;
+function centresOf(manifest: TileManifest): Centres {
+  if (prepared?.manifest !== manifest) prepared = { manifest, centres: prepareCentres(manifest.clusters) };
+  return prepared.centres;
 }
 
 /**
@@ -134,6 +144,7 @@ export async function fetchBand(
     );
   }
 
+  const cluster = gather(tile, centresOf(manifest));
   await names;
 
   // Same contract as names: a failure degrades to "not scored" rather than to an empty globe.
@@ -159,5 +170,5 @@ export async function fetchBand(
     }
   }
 
-  return { band, tile, idOffset, bytes: buf.byteLength, loadMs: performance.now() - t0 };
+  return { band, tile, idOffset, bytes: buf.byteLength, loadMs: performance.now() - t0, cluster };
 }

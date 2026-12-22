@@ -732,28 +732,51 @@ button {
 
 /* ---------------------------------------------------------- names on globe */
 
-.region-names button {
+/* Three ranks of place. Rank shows in size and weight; the tag behind each keeps
+   it readable over ice as well as over lava. */
+.map-name {
   position: absolute;
   top: 0;
   left: 0;
-  font: 500 13px/16px var(--head);
+  padding: 3px 9px;
+  font: 400 12px/18px var(--head);
   white-space: nowrap;
-  /* A soft tag, dark enough to read over ice as well as over lava. */
-  padding: 4px 10px;
-  background: rgb(8 10 9 / 0.68);
-  border-radius: 12px;
-  box-shadow: 0 0 8px 2px rgb(8 10 9 / 0.4);
-  visibility: hidden;
+  background: rgb(8 10 9 / 0.82);
+  border-radius: 10px;
   opacity: 0;
+  touch-action: none;
   transition:
     opacity 250ms var(--ease),
-    visibility 250ms;
+    color 150ms var(--ease);
 }
 
-.region-names button.is-shown {
-  visibility: visible;
+.map-name.is-shown {
   opacity: 1;
   pointer-events: auto;
+}
+
+.map-name--region {
+  padding: 4px 11px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.map-name--cluster {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.map-name--project {
+  padding: 1px 6px;
+  color: var(--text-2);
+  border-radius: 6px;
+}
+
+@media (hover: hover) {
+  .map-name:hover {
+    z-index: 1;
+    color: var(--accent);
+  }
 }
 
 /* ------------------------------------------------------------ project panel */
@@ -791,6 +814,23 @@ button {
 
 .detail-panel header .region {
   margin-top: 4px;
+}
+
+.cluster-link {
+  justify-self: start;
+  padding: 2px 0;
+  margin-left: 20px;
+  font: 400 14px/20px var(--head);
+  color: var(--text-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (pointer: coarse) {
+  .cluster-link {
+    padding: 12px 0;
+    margin-block: -10px;
+  }
 }
 
 .detail-panel__desc .note {
@@ -912,9 +952,12 @@ button {
   left: 0;
   font-size: 15px;
   line-height: 20px;
-  text-align: center;
+  width: fit-content;
+  padding: 4px 12px;
+  margin: 0 auto;
   color: var(--text-2);
-  text-shadow: 0 0 8px var(--space);
+  background: rgb(8 10 9 / 0.68);
+  border-radius: 10px;
   animation: rise 700ms 900ms var(--ease) backwards;
 }
 
@@ -1148,10 +1191,6 @@ button {
   }
   .regions button {
     min-height: 36px;
-  }
-  .region-names button {
-    font-size: 14px;
-    line-height: 18px;
   }
   @starting-style {
     .menu:popover-open {

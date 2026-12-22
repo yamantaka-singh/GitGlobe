@@ -16,6 +16,7 @@
     "setup": "npm run gen:world && npm run verify && npm run preview:planet",
     "preview:planet": "tsx scripts/preview-planet.ts",
     "build:data": "tsx scripts/build-data.ts",
+    "name:clusters": "tsx scripts/name-clusters.ts",
     "eval:search": "tsx scripts/eval-search.ts"
   },
   "dependencies": {

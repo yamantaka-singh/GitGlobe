@@ -115,6 +115,7 @@ scripts/
 src/
   tile/format.ts    12 bytes per node — docs/ARCHITECTURE.md §2.6
   tile/progress.ts  counts bytes for the loading screen
+  tile/gather.ts    draws each cluster together, so it stands apart
   graph/
     pagerank.ts     pure CSR power iteration, tested to known answers
     format.ts       graph.bin encode/decode, CSR neighbour queries
@@ -123,14 +124,14 @@ src/
     arcShaders.ts   slerped ribbon arcs with moving arrowheads
     ArcLayer.tsx    fixed-capacity GPU-resident arc pool
     PointCloud.tsx  one THREE.Points per LOD band
-    plates.ts       which region owns each patch of ground, from the projects
-    terrain.ts      draws the twelve lands once into cube maps
+    plates.ts       which region owns each patch of ground
+    terrain.ts      draws the lands and the town lights once into cube maps
     Backdrop.tsx    the planet: ground, rifts, light and air
     Sky.tsx         the galaxy and the stars
     Rubble.tsx      rocks drifting round the planet
     Marker.tsx      the ring that lies on the ground under the cursor
     motion.ts       everything that eases, and where the globe sits on screen
-    useRegionLabels.ts  keeps each region's name on its region
+    useMapNames.ts  names on the ground: regions, then clusters, then projects
     palette.ts      every colour in the scene, and what each land is made of
     usePicking.ts   1×1 scissored GPU pick pass, layer-isolated, 30Hz
     useAnchor.ts    projects the hovered node to screen space for the reticle
@@ -148,10 +149,25 @@ ground, with fire in the rifts between them. The controls over it are forged fro
 one dark material and separated only by light and shade. The rules are in
 [the design record](../design-system/gitglobe/MASTER.md).
 
-The lands follow the data. `plates.ts` gives every patch of ground to the region
-with the most projects around it, and `terrain.ts` draws the ground once into two
+The lands follow the data. `plates.ts` gives every patch of ground to the region of
+its nearest cluster, and `terrain.ts` draws the ground once into two
 cube maps, because its noise is far too slow to run every frame. To change what a
 land looks like, edit its entry in `LANDS` in `palette.ts`.
+
+### Clusters
+
+The pipeline divides the sphere into 400 neighbourhoods that touch on every side,
+with projects spread almost evenly over all of them. `tile/gather.ts` pulls each one
+in toward its centre as the tiles load, so they stand apart as towns. It rewrites
+the tile's own angles, so dots, picking, lines and flights all agree.
+
+From far off the towns are a picture, `bakeLights` in `terrain.ts`: two hundred
+thousand separate dots at that size are noise, and they flicker. Closer in, the
+picture fades out and the dots take over.
+
+`npm run name:clusters` names each cluster after the topics its projects share, and
+leaves the few with no clear theme unnamed. **Run it after every pipeline build**,
+which resets the names. It reads `data/snapshot.jsonl.gz`.
 
 ### Keeping it from flickering
 
@@ -173,8 +189,10 @@ An older version baked a planet surface into a texture. `usePlanetTexture.ts`,
 
 ## Idle rotation
 
-The globe turns on the first screen and stands still once the map is open. "Turn the globe slowly" in Stats switches it back on. Hovering or selecting
-a project pauses it, and reduced motion turns it off.
+The globe turns slowly while all of it is in view. Zoomed in, or with one region
+chosen, it holds still, so nothing slides away from the cursor. Hovering or
+selecting a project pauses it, "Turn the globe slowly" in Stats switches it off, and
+reduced motion turns it off.
 
 ## Design decisions worth knowing before you edit
 

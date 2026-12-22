@@ -6,7 +6,6 @@ import type { LoadedBand } from '../tile/loader';
 import { DOMAIN_PALETTE, MARK, rgbOf } from './palette';
 import { PICK_FRAG, PICK_VERT, POINTS_FRAG, POINTS_VERT } from './shaders';
 import { PICK_LAYER } from './layers';
-import { LIGHT } from './Backdrop';
 import { live } from './motion';
 import { useGlobeStore } from '../store/useGlobeStore';
 
@@ -58,6 +57,7 @@ export function PointCloud({ band, radius, onReady, onDispose }: Props) {
     geo.setAttribute('position', new THREE.Uint16BufferAttribute(packed, 3));
     geo.setAttribute('aDomain', new THREE.Uint8BufferAttribute(tile.domain, 1));
     geo.setAttribute('aFlags', new THREE.Uint8BufferAttribute(tile.flags, 1));
+    geo.setAttribute('aCluster', new THREE.Float32BufferAttribute(Float32Array.from(band.cluster), 1));
     geo.setAttribute('aIndex', new THREE.Float32BufferAttribute(index, 1));
 
     // `position` holds quantised angles, not coordinates, so a computed bounding
@@ -85,7 +85,6 @@ export function PointCloud({ band, radius, onReady, onDispose }: Props) {
         uRegion: live.uRegion,
         uQuiet: live.uQuiet,
         uNear: live.uNear,
-        uLight: { value: LIGHT },
         uDomainFilter: { value: -1 },
         uMark: { value: new THREE.Vector3(...rgbOf(MARK)) },
       },

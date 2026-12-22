@@ -1,19 +1,16 @@
-import type { Tile } from '../tile/format';
-
 /**
- * Which land is where, measured once from the projects themselves.
+ * Which land is where.
  *
- * Every cell of a small longitude/latitude grid goes to the region with the most
- * projects around it, so the lands always match the dots standing on them.
- * `terrain.ts` turns this rough map into ground.
+ * A region is a set of clusters, and every spot belongs to the region of its
+ * nearest cluster centre. That is how the pipeline divided the sphere, so the
+ * lands match the projects standing on them. `terrain.ts` turns this rough map
+ * into ground.
  */
-export const PLATE_W = 512;
-export const PLATE_H = 256;
+export const PLATE_W = 384;
+export const PLATE_H = 192;
 
-const CELLS = PLATE_W * PLATE_H;
-/** Blur radius in rows. Sets how far a border reaches in: about 2 degrees. */
-const SOFT = 2;
-const BLUR_PASSES = 3;
+/** Distance from a border, in radians, at which the ground counts as inland. */
+const INLAND = 0.036;
 
 export interface Plates {
   /** Region that owns each cell. */
@@ -22,75 +19,51 @@ export interface Plates {
   inside: Uint8Array;
 }
 
-const smoothstep = (a: number, b: number, x: number) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
+export function bakePlates(clusters: ReadonlyArray<{ domain: number; theta: number; phi: number }>): Plates {
+  const owner = new Uint8Array(PLATE_W * PLATE_H);
+  const inside = new Uint8Array(PLATE_W * PLATE_H).fill(255);
+  const n = clusters.length;
+  const at = new Float32Array(n * 3);
+  clusters.forEach(({ theta, phi }, i) => {
+    const s = Math.sin(theta);
+    at.set([s * Math.cos(phi), Math.cos(theta), s * Math.sin(phi)], i * 3);
+  });
+  const region = Uint8Array.from(clusters, (c) => c.domain);
+  const regions = Math.max(0, ...region) + 1;
+  const best = new Float32Array(regions);
 
-/** One box-blur pass along longitude. Rows near a pole are short, so they blur
-    over more cells to cover the same ground. */
-function blurRows(src: Float32Array, dst: Float32Array) {
   for (let y = 0; y < PLATE_H; y++) {
-    const ground = Math.sin(((y + 0.5) / PLATE_H) * Math.PI);
-    const r = Math.min(PLATE_W / 2 - 1, Math.round(SOFT / ground));
-    const row = y * PLATE_W;
-    let sum = 0;
-    for (let x = -r; x <= r; x++) sum += src[row + ((x + PLATE_W) % PLATE_W)];
+    const theta = ((y + 0.5) / PLATE_H) * Math.PI;
+    const s = Math.sin(theta);
+    const py = Math.cos(theta);
     for (let x = 0; x < PLATE_W; x++) {
-      dst[row + x] = sum / (2 * r + 1);
-      sum += src[row + ((x + r + 1) % PLATE_W)] - src[row + ((x - r + PLATE_W) % PLATE_W)];
-    }
-  }
-}
+      const phi = ((x + 0.5) / PLATE_W) * 2 * Math.PI;
+      const px = s * Math.cos(phi);
+      const pz = s * Math.sin(phi);
 
-function blurColumns(src: Float32Array, dst: Float32Array) {
-  const at = (x: number, y: number) => src[Math.min(PLATE_H - 1, Math.max(0, y)) * PLATE_W + x];
-  for (let x = 0; x < PLATE_W; x++) {
-    let sum = 0;
-    for (let y = -SOFT; y <= SOFT; y++) sum += at(x, y);
-    for (let y = 0; y < PLATE_H; y++) {
-      dst[y * PLATE_W + x] = sum / (2 * SOFT + 1);
-      sum += at(x, y + SOFT + 1) - at(x, y - SOFT);
-    }
-  }
-}
-
-export function bakePlates(tiles: readonly Tile[], regions: number): Plates {
-  const best = new Float32Array(CELLS);
-  const second = new Float32Array(CELLS);
-  const owner = new Uint8Array(CELLS);
-
-  for (let region = 0; region < regions; region++) {
-    const grid = new Float32Array(CELLS);
-    const spare = new Float32Array(CELLS);
-    for (const t of tiles) {
-      for (let i = 0; i < t.count; i++) {
-        if (t.domain[i] !== region) continue;
-        const x = Math.min(PLATE_W - 1, Math.floor((t.phiQ[i] / 65536) * PLATE_W));
-        const y = Math.min(PLATE_H - 1, Math.floor((t.thetaQ[i] / 32768) * PLATE_H));
-        // Cells shrink toward the poles, so a project there counts for more.
-        grid[y * PLATE_W + x] += 1 / Math.sin(((y + 0.5) / PLATE_H) * Math.PI);
+      // The nearest centre of every region, as a cosine: larger is nearer.
+      best.fill(-1);
+      for (let c = 0; c < n; c++) {
+        const d = px * at[c * 3] + py * at[c * 3 + 1] + pz * at[c * 3 + 2];
+        if (d > best[region[c]]) best[region[c]] = d;
       }
-    }
-    for (let p = 0; p < BLUR_PASSES; p++) {
-      blurRows(grid, spare);
-      blurColumns(spare, grid);
-    }
-    for (let c = 0; c < CELLS; c++) {
-      if (grid[c] > best[c]) {
-        second[c] = best[c];
-        best[c] = grid[c];
-        owner[c] = region;
-      } else if (grid[c] > second[c]) {
-        second[c] = grid[c];
+      let first = 0;
+      let second = -1;
+      for (let r = 1; r < regions; r++) {
+        if (best[r] > best[first]) {
+          second = first;
+          first = r;
+        } else if (second < 0 || best[r] > best[second]) {
+          second = r;
+        }
       }
+      const cell = y * PLATE_W + x;
+      owner[cell] = first;
+      if (second < 0) continue;
+      const border = (Math.acos(best[second]) - Math.acos(Math.min(1, best[first]))) / 2;
+      const t = Math.min(1, border / INLAND);
+      inside[cell] = Math.round(t * t * (3 - 2 * t) * 255);
     }
-  }
-
-  const inside = new Uint8Array(CELLS);
-  for (let c = 0; c < CELLS; c++) {
-    const total = best[c] + second[c];
-    inside[c] = total > 0 ? Math.round(smoothstep(0.02, 0.8, (best[c] - second[c]) / total) * 255) : 0;
   }
   return { owner, inside };
 }

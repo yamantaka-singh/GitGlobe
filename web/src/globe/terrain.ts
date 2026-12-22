@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 
-import { LANDS, rgbOf } from './palette';
+import type { LoadedBand } from '../tile/loader';
+import { DOMAIN_PALETTE, LANDS, rgbOf } from './palette';
 import { PLATE_H, PLATE_W, type Plates } from './plates';
+import { TINT } from './shaders';
 
 /**
  * The ground of the twelve lands, drawn once into two cube maps.
@@ -220,4 +222,107 @@ export function bakeTerrain(gl: THREE.WebGLRenderer, plates: Plates, size: numbe
       for (const it of [ground, shape, mask, owner, inside, box]) it.dispose();
     },
   };
+}
+
+const LIGHTS_VERT = /* glsl */ `
+  attribute float aLand;
+  attribute float aCluster;
+  attribute float aSize;
+  uniform vec3 uPalette[12];
+  uniform float uTexel;     // size of a mark, in texels of a 1024 face
+  uniform float uGain;
+  varying vec3 vLight;
+  ${TINT}
+  void main() {
+    // Everything counts a little, and the big names a lot.
+    vec3 lamp = mix(vec3(1.0, 0.66, 0.3), clusterTint(uPalette[int(aLand)], aCluster), 0.4);
+    vLight = lamp * uGain * (0.2 + 3.2 * aSize * aSize);
+    gl_PointSize = uTexel * (0.7 + 1.3 * aSize);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const LIGHTS_FRAG = /* glsl */ `
+  precision highp float;
+  varying vec3 vLight;
+  void main() {
+    float r = length(gl_PointCoord * 2.0 - 1.0);
+    if (r > 1.0) discard;
+    float a = 1.0 - r;
+    gl_FragColor = vec4(vLight * a * a, 1.0);
+  }
+`;
+
+/**
+ * Every project as a lamp, added up into a cube map: the towns seen from afar.
+ *
+ * From far off two hundred thousand separate dots are noise, and they flicker as
+ * they slide over the pixel grid. Their sum is a picture, and its mipmaps keep it
+ * steady at any size.
+ */
+export function bakeLights(gl: THREE.WebGLRenderer, bands: readonly LoadedBand[], size: number) {
+  const count = bands.reduce((n, b) => n + b.tile.count, 0);
+  const position = new Float32Array(count * 3);
+  const land = new Float32Array(count);
+  const cluster = new Float32Array(count);
+  const weight = new Float32Array(count);
+  let at = 0;
+  for (const { tile, cluster: of } of bands) {
+    for (let i = 0; i < tile.count; i++, at++) {
+      const theta = (tile.thetaQ[i] / 32767) * Math.PI;
+      const phi = (tile.phiQ[i] / 65535) * 2 * Math.PI;
+      const s = Math.sin(theta);
+      position[at * 3] = s * Math.cos(phi);
+      position[at * 3 + 1] = Math.cos(theta);
+      position[at * 3 + 2] = s * Math.sin(phi);
+      land[at] = tile.domain[i];
+      cluster[at] = of[i];
+      weight[at] = tile.sizeQ[i] / 65535;
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  geometry.setAttribute('aLand', new THREE.BufferAttribute(land, 1));
+  geometry.setAttribute('aCluster', new THREE.BufferAttribute(cluster, 1));
+  geometry.setAttribute('aSize', new THREE.BufferAttribute(weight, 1));
+
+  // Lamps, and the haze that hangs over a town.
+  const layers = [
+    { texel: 3.0, gain: 1.15 },
+    { texel: 34, gain: 0.007 },
+  ].map(
+    ({ texel, gain }) =>
+      new THREE.ShaderMaterial({
+        uniforms: {
+          uPalette: { value: DOMAIN_PALETTE.map(vec) },
+          uTexel: { value: (texel * size) / 1024 },
+          uGain: { value: gain },
+        },
+        vertexShader: LIGHTS_VERT,
+        fragmentShader: LIGHTS_FRAG,
+        depthTest: false,
+        blending: THREE.AdditiveBlending,
+      }),
+  );
+  const scene = new THREE.Scene();
+  for (const material of layers) {
+    const points = new THREE.Points(geometry, material);
+    points.frustumCulled = false;
+    scene.add(points);
+  }
+
+  const target = new THREE.WebGLCubeRenderTarget(size, {
+    type: THREE.HalfFloatType, // a town is brighter than a byte can say
+    generateMipmaps: true,
+    minFilter: THREE.LinearMipmapLinearFilter,
+  });
+  const clear = gl.getClearColor(new THREE.Color());
+  const alpha = gl.getClearAlpha();
+  gl.setClearColor(0x000000, 1);
+  new THREE.CubeCamera(0.1, 10, target).update(gl, scene);
+  gl.setClearColor(clear, alpha);
+
+  geometry.dispose();
+  for (const material of layers) material.dispose();
+  return target;
 }

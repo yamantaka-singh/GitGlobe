@@ -96,7 +96,7 @@ const _dir = new THREE.Vector3();
 const _target = new THREE.Vector3();
 
 /** Where the cursor's ray meets the globe, or false when it misses. */
-function groundUnderPointer(camera: THREE.Camera, w: number, h: number, out: THREE.Vector3) {
+export function groundUnderPointer(camera: THREE.Camera, w: number, h: number, out: THREE.Vector3) {
   if (pointer.x < 0) return false;
   _dir
     .set((pointer.x / w) * 2 - 1, 1 - (pointer.y / h) * 2, 0.5)

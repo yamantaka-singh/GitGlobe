@@ -16,16 +16,17 @@ The values live in code. This file records the rules behind them.
 ## The planet
 
 - Each region is one land with its own ground: ice, rust canyon, jungle, iron, lava field, obsidian. A region is told apart by its ground, its rift and its name, and never by hue alone.
-- Borders come from the projects themselves. Do not draw them by hand.
+- Borders come from the clusters themselves. Do not draw them by hand.
 - The light sits above the top left corner and stays put while the planet turns. Fire and the lights of the projects show best on the dark side.
-- From far off only the larger projects show. Close up all of them do, as solid beads.
-- Only an open project draws lines, and at most 64.
+- A cluster is a town: a crowded middle, thinner edges, and open ground around it. From far off it is a patch of light. Close up it is its projects.
+- A project is a light on the ground, with a hot core and a soft glow. The largest two in a hundred have a thin ring, the way a map marks a city.
+- The project under the cursor, or the open one, draws its lines, at most 64. Blue lines come from what depends on it, orange lines go to what it uses.
 - The ring under the cursor lies on the ground, so it bends with it.
 
 ## Few things on screen
 
 - The map shows a search field and a menu button. Regions, help and stats are in the menu. "Beginner friendly only" is in the search box.
-- Region names are on the planet. There is no separate legend.
+- Names are on the planet, by zoom: regions, then clusters, then projects. A bigger place always names itself first, and a name that would touch another gives way. There is no separate legend.
 - The hint on how to move goes away for good at the first touch.
 
 ## Surfaces
@@ -56,7 +57,7 @@ The values live in code. This file records the rules behind them.
 
 - One entrance: the rifts open across the bare planet, the lands come up between them, and the words arrive.
 - After that, motion explains something. The camera travels to a project, the ring closes onto it, its lines grow out of it, and panels come from the edge they live on.
-- The slow glow of the rifts and the drifting rubble are the only things that move on their own.
+- Three things move on their own: the slow turn of the whole globe, the glow of the rifts, and the drifting rubble. Zoomed in, the globe holds still.
 - With reduced motion nothing eases, turns, glows or drifts.
 
 ## Not allowed

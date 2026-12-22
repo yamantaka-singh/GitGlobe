@@ -4,9 +4,11 @@ import { activityLabel, formatDay } from '../data/activity';
 import { loadRepo } from '../data/repos';
 import { linksOf, type RepoLinks } from '../graph/links';
 import { identityOf, repoIdentity } from '../repo/names';
+import { clusterName } from '../repo/clusters';
+import { describe } from '../repo/describe';
 import { describeRank, scoresFor } from '../repo/scores';
 import { ARC_KIND_COLOR, DOMAIN_PALETTE } from '../globe/palette';
-import { globeCamera } from '../camera/Rig';
+import { goToCluster, goToProject } from '../camera/goTo';
 import { useQuery } from '@tanstack/react-query';
 import { useState, useEffect, useMemo } from 'react';
 import { CloseButton } from './CloseButton';
@@ -88,7 +90,8 @@ export function RepoDetailPanel() {
 
   const url = `https://github.com/${identity.fullName}`;
 
-  const description = isLoading ? 'Loading…' : (repo?.description ?? '—');
+  const cluster = ref ? clusterName(sceneIndex.manifest, ref.cluster) : '';
+  const described = repo ? describe(repo, cluster) : null;
 
   // The teacher's sentence when there is one, GitHub's description otherwise.
   //
@@ -120,10 +123,8 @@ export function RepoDetailPanel() {
   const activeList = showList ? links[showList].slice(0, MAX_LISTED) : [];
 
   const onSelectNode = (id: number) => {
-    setSelected(id);
     setShowList(null); // Reset when navigating
-    const target = sceneIndex.resolve(id);
-    if (target) void globeCamera.flyToDirections([target.direction], { padding: 0.05 });
+    goToProject(id);
   };
 
   return (
@@ -143,6 +144,11 @@ export function RepoDetailPanel() {
             {domains[domain] ?? '—'}
           </span>
         )}
+        {ref && cluster && (
+          <button className="cluster-link" onClick={() => goToCluster(ref.cluster)}>
+            Neighbourhood: {cluster}
+          </button>
+        )}
       </header>
 
       {isError && (
@@ -160,7 +166,9 @@ export function RepoDetailPanel() {
       {/* One block, so the phone peek hides the notice together with the summary it is about. */}
       {(summary || isLoading || repo) && (
         <div className="detail-panel__desc">
-          <p>{summary ?? description}</p>
+          <p className={summary || described?.own ? undefined : 'muted'}>
+            {isLoading ? 'Loading…' : (summary ?? described?.text ?? '—')}
+          </p>
           {summary && (
             <p className="note">
               AI summary, may be wrong.{' '}

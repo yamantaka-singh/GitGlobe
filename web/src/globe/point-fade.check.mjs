@@ -5,7 +5,7 @@
 // been drawn at its true size. Pinning it there at full alpha emits too much,
 // and that excess is what flickers as the centre crosses the pixel grid.
 const MIN_PX = 3;
-const MAX_PX = 64;
+const MAX_PX = 44;
 const drawnSize = (ideal) => Math.min(Math.max(ideal, MIN_PX), MAX_PX);
 const fade = (ideal) => { const s = Math.min(Math.max(ideal / MIN_PX, 0), 1); return s * s; };
 

@@ -40,7 +40,6 @@ export function useGlobeMotion(ready: boolean) {
     () =>
       useGlobeStore.subscribe((s, prev) => {
         if (s.selectedId !== prev.selectedId) {
-          live.uGrow.value = 0;
           live.uPop.value = 0;
         } else if (s.hoveredId !== prev.hoveredId && s.selectedId < 0) {
           live.uPop.value = 0;
@@ -76,7 +75,13 @@ export function useGlobeMotion(ready: boolean) {
  * phone sits above its sheet. Both slide and scale the image, not the camera, so
  * every flight and drag still works around the globe's centre.
  */
-export const frame = { x: 0, y: 0, scale: 1 };
+export const frame = {
+  x: 0,
+  y: 0,
+  scale: 1,
+  /** The globe's radius on the map, as a share of the screen's short side. */
+  seen: 0,
+};
 
 /** Where the globe's centre is now, as a share of the screen, on its way to the target. */
 const cur = { cx: 0.5, cy: 0.5, scale: 1 };
@@ -148,7 +153,8 @@ export function useFraming() {
     const d = camera.position.length();
     // The globe's radius on screen, as a share of the short side.
     const seen = (h / 2 / Math.tan((camera.fov * Math.PI) / 360) / Math.sqrt(Math.max(d * d - 1, 1e-6))) / Math.min(w, h);
-    live.uNear.value = THREE.MathUtils.smoothstep(seen, 0.62, 1.5);
+    frame.seen = seen;
+    live.uNear.value = THREE.MathUtils.smoothstep(seen, 0.6, 1.4);
     camera.near = Math.max(0.0001, (d - 1) * 0.1);
     camera.far = d + 2;
     applyFrame(camera, w, h); // also rebuilds the projection

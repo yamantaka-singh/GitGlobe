@@ -30,6 +30,20 @@ export const REVEAL = /* glsl */ `
   }
 `;
 
+/**
+ * A project's colour: its land's light, shifted a little for its cluster so that
+ * two clusters side by side do not read as one.
+ */
+export const TINT = /* glsl */ `
+  vec3 clusterTint(vec3 light, float cluster) {
+    float a = fract(sin(cluster * 12.9898) * 43758.5453);
+    float b = fract(sin(cluster * 78.233) * 12543.123);
+    vec3 warm = vec3(1.0, 0.80, 0.55);
+    vec3 cool = vec3(0.72, 0.88, 1.0);
+    return mix(light, light * 0.35 + 0.65 * mix(warm, cool, b), 0.55 * a);
+  }
+`;
+
 /** Reconstructs world position and the facing term from quantised angles. */
 const VERTEX_COMMON = /* glsl */ `
   // position = (thetaQ, phiQ, sizeQ), Uint16, declared by three.js
@@ -90,8 +104,9 @@ const VERTEX_COMMON = /* glsl */ `
     vec4 mv = viewMatrix * vec4(worldPos, 1.0);
 
     // Perspective-correct: -mv.z is view-space depth.
-    float ideal = p.size * uSizeScale * uPixelRatio * uView / max(-mv.z, 0.001);
-    p.pointSize = clamp(ideal, MIN_PX, 64.0);
+    // Squared in part, so the big projects stand out from the many.
+    float ideal = p.size * (0.45 + 1.1 * p.size) * uSizeScale * uPixelRatio * uView / max(-mv.z, 0.001);
+    p.pointSize = clamp(ideal, MIN_PX, 44.0);
 
     // Pinning a dot at MIN_PX with full brightness makes the field twinkle when
     // the globe turns or zooms. Carrying the shortfall into alpha instead keeps
@@ -108,7 +123,9 @@ const VERTEX_COMMON = /* glsl */ `
 export const POINTS_VERT = /* glsl */ `
 ${VERTEX_COMMON}
 ${REVEAL}
+${TINT}
 
+  attribute float aCluster;
   uniform vec3  uPalette[12];
   uniform float uHoverIndex;
   uniform float uDimLowSignal;
@@ -118,18 +135,20 @@ ${REVEAL}
   uniform float uRegion;
   uniform float uQuiet;
   uniform float uNear;
-  uniform vec3  uLight;
 
   varying vec3  vColor;
   varying float vAlpha;
   varying float vHover;
   varying float vPx;
+  varying float vMajor;
 
   void main() {
     Placed p = placePoint();
     gl_Position  = p.clip;
-    gl_PointSize = p.pointSize;
-    vPx = p.pointSize;
+    // Room around the light for its glow.
+    vPx = p.pointSize * mix(1.0, 2.3, smoothstep(4.0, 12.0, p.pointSize));
+    gl_PointSize = vPx;
+    vMajor = smoothstep(0.6, 0.7, p.size);
 
     if (p.pointSize == 0.0) {
       vColor = vec3(0.0);
@@ -141,8 +160,7 @@ ${REVEAL}
     // Dynamic indexing into a uniform array is legal in ES 1.00 vertex shaders
     // (it is the *fragment* stage that restricts it).
     int di = int(clamp(aDomain, 0.0, 11.0));
-    // Lighter than the plate it stands on.
-    vColor = mix(uPalette[di], vec3(1.0), 0.22);
+    vColor = clusterTint(uPalette[di], aCluster);
 
     // Fade points in as they rotate over the limb instead of popping.
     float limb = smoothstep(uCullBias, uCullBias + 0.3, p.facing);
@@ -156,12 +174,8 @@ ${REVEAL}
     dim *= mix(1.0, mix(0.06, 1.0, matches), uRegion);
     dim *= mix(1.0, 0.45, uQuiet);
 
-    // From far off only the larger projects show, as lights that carry best on the
-    // dark side. Close up every project counts the same.
-    float day = smoothstep(-0.3, 0.55, dot(p.normal, uLight));
-    float far = smoothstep(0.05, 0.5, p.size) * mix(0.95, 0.35, day);
-    dim *= mix(far, 1.0, uNear);
-    vColor = mix(vColor, vec3(1.0, 0.74, 0.42), 0.6 * (1.0 - day) * (1.0 - uNear));
+    // From far off the planet's own town lights stand in for these.
+    dim *= smoothstep(0.02, 0.5, uNear);
 
     vAlpha = limb * dim * p.fade * reveal(p.normal, uReveal * 1.3 - 0.35);
     vHover = step(abs(aIndex - uHoverIndex), 0.5);
@@ -182,30 +196,30 @@ export const POINTS_FRAG = /* glsl */ `
   varying float vAlpha;
   varying float vHover;
   varying float vPx;
+  varying float vMajor;
 
   /**
-   * Far away, a soft speck. Close up, a bead lit from the top left like
-   * everything else. The ring round the marked one is in Marker.tsx.
+   * A light on the ground: a small hot core, a soft glow, and a thin ring around
+   * the biggest projects, the way a map marks a city.
    */
   void main() {
-    vec2 uv = gl_PointCoord * 2.0 - 1.0;
-    float r = length(uv);
+    float r = length(gl_PointCoord * 2.0 - 1.0);
     if (r > 1.0) discard;
 
-    float edge = min(3.0 / vPx, 1.0);
-    float a = (1.0 - smoothstep(1.0 - edge, 1.0, r)) * vAlpha;
-    vec3 rgb = vColor;
+    float close = smoothstep(8.0, 22.0, vPx);
+    float edge = min(2.5 / vPx, 1.0);
+    float size = mix(1.0, 0.26, close);
+    float core = 1.0 - smoothstep(max(size - max(edge, 1.0 - close), 0.0), size, r);
+    float glow = close * 0.5 * (1.0 - r) * (1.0 - r) * (1.0 - r);
+    float ring = close * vMajor * 0.6 * smoothstep(0.5 - edge, 0.5, r) * (1.0 - smoothstep(0.5 + 0.5 * edge, 0.5 + 1.5 * edge, r));
 
-    if (vHover < 0.5) {
-      vec3 n = vec3(uv.x, -uv.y, sqrt(max(1.0 - r * r, 0.0)));
-      float lit = dot(n, vec3(-0.52, 0.58, 0.63));
-      float bead = smoothstep(7.0, 18.0, vPx);
-      // Solid up close: a faint dot becomes a darker bead, not a see-through one.
-      vec3 solid = vColor * (0.3 + 0.7 * vAlpha) * (0.42 + 0.7 * smoothstep(-0.5, 1.0, lit));
-      rgb = mix(rgb, solid, bead);
-      a = mix(a, (1.0 - smoothstep(1.0 - edge, 1.0, r)) * min(vAlpha * 6.0, 1.0), bead);
+    // Hot in the middle, its own colour at the rim.
+    vec3 rgb = mix(vColor, vec3(1.0, 0.97, 0.92), core * close * (1.0 - r / size) * 0.6);
+    float a = max(max(core, glow), ring) * vAlpha;
+    if (vHover > 0.5) {
+      rgb = vColor;
+      a = core;
     }
-
     if (a < 0.004) discard;
     gl_FragColor = vec4(rgb, a);
   }

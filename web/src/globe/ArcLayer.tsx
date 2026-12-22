@@ -218,9 +218,9 @@ export const AMBIENT_STYLE: ArcStyle = {
 
 export const FOCUS_STYLE: ArcStyle = {
   color: mark,
-  baseAlpha: 0.7,
+  baseAlpha: 0.95,
   pulseSpeed: 0.2,
-  widthPx: 6,
+  widthPx: 7,
   liftBase: 0.02,
   liftScale: 0.34,
   focusBoost: 0,

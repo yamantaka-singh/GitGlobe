@@ -1,46 +1,36 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Tile } from '../tile/format';
 import { bakePlates, PLATE_H, PLATE_W } from './plates';
 
-/** Region 0 fills the half of the globe before longitude 180, region 1 the rest. */
-function twoHalves(): Tile {
-  const theta: number[] = [];
-  const phi: number[] = [];
-  const domain: number[] = [];
-  for (let y = 0; y < 120; y++) {
-    for (let x = 0; x < 240; x++) {
-      theta.push(Math.floor(((y + 0.5) / 120) * 32767));
-      phi.push(Math.floor(((x + 0.5) / 240) * 65535));
-      domain.push(x < 120 ? 0 : 1);
-    }
-  }
-  return {
-    count: theta.length,
-    thetaQ: Uint16Array.from(theta),
-    phiQ: Uint16Array.from(phi),
-    domain: Uint8Array.from(domain),
-  } as unknown as Tile;
-}
-
+const EQUATOR = Math.PI / 2;
+const TURN = 2 * Math.PI;
 const cell = (lon: number) => (PLATE_H / 2) * PLATE_W + Math.floor(lon * PLATE_W);
 
 describe('bakePlates', () => {
-  const plates = bakePlates([twoHalves()], 2);
-  const inside = (lon: number) => plates.inside[cell(lon)];
+  // Region 0 has two clusters side by side, region 1 has one opposite them.
+  const plates = bakePlates([
+    { domain: 0, theta: EQUATOR, phi: 0.2 * TURN },
+    { domain: 0, theta: EQUATOR, phi: 0.3 * TURN },
+    { domain: 1, theta: EQUATOR, phi: 0.75 * TURN },
+  ]);
 
-  it('gives each cell to the region whose projects are there', () => {
-    expect(plates.owner[cell(0.25)]).toBe(0);
-    expect(plates.owner[cell(0.75)]).toBe(1);
+  it('gives each spot to the region of the nearest cluster', () => {
+    expect([0.05, 0.25, 0.5].map((lon) => plates.owner[cell(lon)])).toEqual([0, 0, 0]);
+    expect([0.55, 0.75, 0.95].map((lon) => plates.owner[cell(lon)])).toEqual([1, 1, 1]);
   });
 
-  it('falls to nothing on the border between two regions', () => {
-    expect(inside(0.25)).toBe(255);
-    expect(inside(0.5)).toBeLessThan(60);
+  it('is inland between two clusters of one region, and not on a border', () => {
+    expect(plates.inside[cell(0.25)]).toBe(255);
+    expect(plates.inside[cell(0.525)]).toBeLessThan(40);
   });
 
-  it('joins up where longitude wraps round', () => {
-    expect(inside(0)).toBeLessThan(60);
-    expect(Math.abs(inside(0) - inside(0.999))).toBeLessThan(40);
+  it('puts a border where longitude wraps round', () => {
+    expect(plates.owner[cell(0)]).not.toBe(plates.owner[cell(0.96)]);
+    expect(plates.inside[cell(0.975)]).toBeLessThan(40);
+  });
+
+  it('has no borders when there is one region', () => {
+    const { inside } = bakePlates([{ domain: 0, theta: 1, phi: 1 }]);
+    expect(inside.every((v) => v === 255)).toBe(true);
   });
 });

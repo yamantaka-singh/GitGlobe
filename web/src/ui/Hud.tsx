@@ -1,14 +1,13 @@
 import { useEffect, useState } from 'react';
-import * as THREE from 'three';
 import { useShallow } from 'zustand/react/shallow';
 
 import { Menu as MenuIcon } from 'lucide-react';
 
 import { useGlobeStore } from '../store/useGlobeStore';
-import { globeCamera } from '../camera/Rig';
+import { goToRegion } from '../camera/goTo';
 import { sceneIndex } from '../globe/Scene';
 import { DOMAIN_PALETTE } from '../globe/palette';
-import { regionLabels } from '../globe/useRegionLabels';
+import { nameLayer } from '../globe/useMapNames';
 import { CloseButton } from './CloseButton';
 import { Reticle } from './Reticle';
 import { Intro } from './Intro';
@@ -42,25 +41,9 @@ function useFps() {
 const MENU_ID = 'menu';
 const closeMenu = () => document.getElementById(MENU_ID)?.hidePopover();
 
-const resetView = () => void globeCamera.reset(useGlobeStore.getState().reducedMotion);
-
 function showRegion(index: number) {
-  const store = useGlobeStore.getState();
   closeMenu();
-  store.setSelected(-1);
-  if (index < 0 || index === store.activeDomain) {
-    store.setActiveDomain(-1);
-    resetView();
-    return;
-  }
-  store.setActiveDomain(index);
-  const dirs = (sceneIndex.manifest?.clusters ?? [])
-    .filter((c) => c.domain === index)
-    .map((c) => {
-      const st = Math.sin(c.theta);
-      return new THREE.Vector3(st * Math.cos(c.phi), Math.cos(c.theta), st * Math.sin(c.phi));
-    });
-  if (dirs.length > 0) void globeCamera.flyToDirections(dirs, { padding: 0.35 });
+  goToRegion(index);
 }
 
 /**
@@ -79,7 +62,7 @@ export function Hud() {
       <Intro />
       {entered && (
         <>
-          <RegionNames />
+          <MapNames />
           <Reticle />
           <header className="topbar">
             <button className="wordmark" onClick={() => showRegion(-1)}>
@@ -101,25 +84,16 @@ export function Hud() {
   );
 }
 
-/** Region names on the globe. The menu has the same list for the keyboard and
-    screen readers, so these stay out of their way. */
-function RegionNames() {
-  const domains = sceneIndex.manifest?.domains ?? [];
+/** Holds the names on the ground. `globe/useMapNames.ts` writes them. */
+function MapNames() {
   return (
-    <div className="region-names" aria-hidden="true">
-      {domains.map((d, i) => (
-        <button
-          key={d}
-          tabIndex={-1}
-          ref={(el) => {
-            regionLabels[i] = el;
-          }}
-          onClick={() => showRegion(i)}
-        >
-          {d.replace(' (mixed)', '')}
-        </button>
-      ))}
-    </div>
+    <div
+      className="map-names"
+      aria-hidden="true"
+      ref={(el) => {
+        nameLayer.el = el;
+      }}
+    />
   );
 }
 

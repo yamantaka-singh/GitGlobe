@@ -4,7 +4,10 @@ import { CameraControls } from '@react-three/drei';
 import CameraControlsImpl from 'camera-controls';
 import * as THREE from 'three';
 
+import { groundUnderPointer } from '../globe/Marker';
+import { live } from '../globe/motion';
 import { useGlobeStore } from '../store/useGlobeStore';
+import { FARTHEST, NEAREST, PINCH_SPEED, WHEEL_SPEED, zoomScale } from './zoom';
 
 /**
  * The one place that touches the camera, per web3d-scene-architect's Rule 5.
@@ -18,6 +21,18 @@ const _centroid = new THREE.Vector3();
 const _eye = new THREE.Vector3();
 const _target = new THREE.Vector3();
 const _p = new THREE.Vector3();
+
+/** How long after a turn of the wheel the spot under the cursor is held. */
+const HOLD_MS = 500;
+/** The cursor has moved to somewhere else once it is this far from that spot, in
+    radians. */
+const HOLD_SLIP = 0.05;
+/** Longitude means little near a pole, so nothing is held there. */
+const NEAR_POLE = 0.97;
+const _ground = new THREE.Vector3();
+
+/** Zoomed in further than this, on the scale of `live.uNear`, the globe holds still. */
+const STILL_ABOVE = 0.15;
 
 /** Rotate speed at the default framing; scaled down as the camera closes in. */
 const BASE_ROTATE_SPEED = 0.55;
@@ -208,6 +223,9 @@ export const globeCamera = new GlobeCamera();
 export function Rig({ radius }: { radius: number }) {
   const ref = useRef<CameraControlsImpl>(null);
   const invalidate = useThree((s) => s.invalidate);
+  const gl = useThree((s) => s.gl);
+  const camera = useThree((s) => s.camera);
+  const size = useThree((s) => s.size);
 
   // Throw state. Refs, not store state: this updates every frame and no React
   // subtree needs to re-render because the globe is coasting.
@@ -223,13 +241,38 @@ export function Rig({ radius }: { radius: number }) {
     globeCamera.radius = radius;
   }, [radius]);
 
+  // Zoom goes where the cursor is. The ground under it is remembered at each turn
+  // of the wheel, and the globe is turned to keep that spot there while the zoom
+  // settles. The centre never moves, so nothing else about the camera changes.
+  const baseDolly = useRef(WHEEL_SPEED);
+  const hold = useRef({ at: new THREE.Vector3(), until: 0 });
+  useEffect(() => {
+    const el = gl.domElement;
+    const onWheel = () => {
+      const h = hold.current;
+      const now = performance.now();
+      const under = groundUnderPointer(camera, size.width, size.height, _ground);
+      // A run of notches keeps its first spot, or each would drift from the last.
+      if (now > h.until || !under || h.at.angleTo(_ground) > HOLD_SLIP) {
+        if (!under) {
+          h.until = 0;
+          return;
+        }
+        h.at.copy(_ground);
+      }
+      h.until = now + HOLD_MS;
+    };
+    el.addEventListener('wheel', onWheel, { passive: true });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [gl, camera, size]);
+
   useEffect(() => {
     if (!ref.current) return;
     const c = ref.current;
     globeCamera.controls = c;
 
-    c.minDistance = radius * 1.005; // allow zooming right down to the node clusters
-    c.maxDistance = radius * 14; // allow zooming way out into deep space
+    c.minDistance = radius * NEAREST;
+    c.maxDistance = radius * FARTHEST;
     // A wheel notch delivers far more dolly per event than a pinch does, so one
     // speed cannot serve both: 0.9 that feels right on a trackpad makes pinch
     // feel like it barely responds. Coarse pointers only, so the desktop feel
@@ -240,7 +283,7 @@ export function Rig({ radius }: { radius: number }) {
     // value — but at 2.4 a normal pinch crossed most of the zoom range at once,
     // which reads as the zoom animation being too fast rather than as the
     // gesture being responsive.
-    c.dollySpeed = coarse ? 1.5 : 0.9;
+    baseDolly.current = coarse ? PINCH_SPEED : WHEEL_SPEED;
     c.truckSpeed = 0;
     // Governs programmatic transitions (fly-to on select, reset, domain focus)
     // and the settle after a gesture. 0.32 arrives almost immediately, so a
@@ -267,6 +310,7 @@ export function Rig({ radius }: { radius: number }) {
     const onStart = () => {
       const st = spin.current;
       st.dragging = true;
+      hold.current.until = 0;
       st.vAzimuth = 0;
       st.vPolar = 0;
       st.lastAzimuth = c.azimuthAngle;
@@ -348,8 +392,23 @@ export function Rig({ radius }: { radius: number }) {
     const scale = THREE.MathUtils.clamp(ratio, 0.02, 1);
     c.azimuthRotateSpeed = BASE_ROTATE_SPEED * scale;
     c.polarRotateSpeed = BASE_ROTATE_SPEED * scale;
+    c.dollySpeed = baseDolly.current * zoomScale(c.distance / radius);
 
-    const { autoRotate, cameraBusy, reducedMotion, hoveredId, selectedId, entered } = useGlobeStore.getState();
+    const h = hold.current;
+    if (
+      performance.now() < h.until &&
+      !useGlobeStore.getState().cameraBusy &&
+      Math.abs(h.at.y) < NEAR_POLE &&
+      groundUnderPointer(camera, size.width, size.height, _ground)
+    ) {
+      const turn = Math.atan2(h.at.x, h.at.z) - Math.atan2(_ground.x, _ground.z);
+      const tilt = Math.acos(h.at.y) - Math.acos(THREE.MathUtils.clamp(_ground.y, -1, 1));
+      c.rotate(Math.atan2(Math.sin(turn), Math.cos(turn)), tilt, false);
+      return; // the wheel has the camera
+    }
+
+    const { autoRotate, cameraBusy, reducedMotion, hoveredId, selectedId, activeDomain, entered } =
+      useGlobeStore.getState();
     const st = spin.current;
 
     if (st.dragging) {
@@ -396,9 +455,10 @@ export function Rig({ radius }: { radius: number }) {
 
     if (!autoRotate || cameraBusy || reducedMotion || hoveredId >= 0 || selectedId >= 0) return;
 
-    // Slow on the map, where it must not get in the way of pointing at things.
-    // On the first screen the turn is there to be seen.
-    c.rotate(delta * (entered ? 0.0035 : 0.035), 0, false);
+    // Only while the whole globe is in view. Close up, or with one region chosen,
+    // turning would carry off what the visitor came to look at.
+    if (entered && (activeDomain >= 0 || live.uNear.value > STILL_ABOVE)) return;
+    c.rotate(delta * (entered ? 0.014 : 0.035), 0, false);
   });
 
   return <CameraControls ref={ref} makeDefault />;
