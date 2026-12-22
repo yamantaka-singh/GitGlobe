@@ -226,7 +226,7 @@ uv run gitglobe snapshot   # writes web/data/snapshot.jsonl.gz for the site
 - Every day at 21:43 UTC, `gitglobe refresh` asks GitHub about the seventh of the repositories that was checked longest ago, so each one is rechecked about once a week. It updates stars, last push, description, language, topics, license and archived state, and marks repositories that are gone. If the tests pass, the new snapshot is published to the `data-snapshot` release and the site is deployed. You can also start this by hand: run the **Site** workflow on `main`.
 - The snapshot from before the last refresh stays in the release as `snapshot.prev.jsonl.gz`. The build uses it when the current one is missing or damaged.
 - Once a week the job commits `.github/data-status.json`. GitHub turns off a schedule after 60 days without a commit, and this prevents that.
-- When a daily or manual run on `main` fails, it opens a GitHub issue if the site was not deployed or the weekly commit was refused. A failed refresh is tried again the next day, and opens an issue only once the snapshot is missing or more than 3 days old. There is never more than one of these issues open.
+- When a daily or manual run on `main` fails, it opens a GitHub issue if the site was not deployed or the weekly commit was refused. A failed refresh or publish is tried again the next day, and opens an issue only once the snapshot is missing or more than 3 days old. There is never more than one of these issues open.
 
 The deploy is the last step, so a failure leaves the live site as it was. A manual run on another branch builds and tests the site without refreshing or deploying.
 

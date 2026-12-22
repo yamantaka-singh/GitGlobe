@@ -265,7 +265,7 @@ jobs:
         run: npx --no-install wrangler deploy
 
   # A failed refresh or publish repairs itself on the next run, so it waits until
-  # the data is old. A failed deploy or record is reported at once: the data is
+  # the data is old. A failed or cancelled deploy or record is reported at once: the data is
   # then fresh, and its age would hide the failure.
   alert:
     needs: [refresh, publish, record, site]
@@ -286,7 +286,8 @@ jobs:
           TITLE: The daily refresh needs attention
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          if [ "$RECORD" != failure ] && [ "$SITE" != failure ]; then
+          # A job that times out may end as "cancelled".
+          if [[ ! "$RECORD $SITE" =~ failure|cancelled ]]; then
             # Only a release that is not there counts as a missing snapshot. Any
             # other error says nothing about the data.
             if ! release=$(gh release view data-snapshot --repo "$GITHUB_REPOSITORY" \
