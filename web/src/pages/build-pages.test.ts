@@ -1,5 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
+import {
+  existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, truncateSync, writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -106,6 +108,7 @@ describe('readWorld', () => {
     const world = readWorld(dist);
     expect(world.repositories).toBe(65);
     expect(world.gone).toBe(1);
+    expect(world.checked).toEqual({ from: '2026-08-17', to: '2026-10-01' });
     expect(world.regions).toEqual(['Compilers', 'Cloud, HTML']);
     expect(world.topics.map((t) => [t.cluster, t.slug, t.projects.length])).toEqual([
       [0, 'go-and-c-sharp', 1], [2, 'kubernetes', 56], [3, 'c-plus-plus-and-compilers', 1], [4, 'resumes', 1],
@@ -154,11 +157,94 @@ describe('readWorld', () => {
   });
 });
 
+const SITE = 'https://gitglobe.yamantakasingh.workers.dev';
+/** In cluster order. The unnamed cluster has no page. */
+const SLUGS = [
+  'go-and-c-sharp', 'kubernetes', 'c-plus-plus-and-compilers', 'resumes', 'node-js', 'rust', 'dot-net', 'java',
+];
+
+/** What a reader sees of a page, as one line of text. */
+const visible = (out: string) =>
+  out.replace(/<head>.*?<\/head>/s, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
+    .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+const structured = (out: string) =>
+  [...out.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)].map((m) => JSON.parse(m[1]));
+const links = (out: string) => [...out.matchAll(/<a [^>]*>/g)].map((m) => m[0]);
+
 describe('buildPages', () => {
-  it('writes one topic page and the 404 page', () => {
-    expect(buildPages(dist)).toBe(2);
-    expect(existsSync(join(dist, 'topics/kubernetes/index.html'))).toBe(true);
-    expect(existsSync(join(dist, '404.html'))).toBe(true);
+  it('writes a page for every named topic, the three other pages and the files for crawlers', () => {
+    expect(buildPages(dist)).toBe(14);
+    expect(readdirSync(join(dist, 'topics')).sort()).toEqual([...SLUGS, 'index.html'].sort());
+    for (const file of ['about/index.html', '404.html', 'sitemap.xml', 'robots.txt', 'llms.txt']) {
+      expect(existsSync(join(dist, file)), file).toBe(true);
+    }
+  });
+
+  it('leaves no page of a topic that has gone', () => {
+    buildPages(dist);
+    writeDist(PROJECTS, CLUSTERS.map((c) => (c.label === 'Rust' ? { ...c, label: 'Zig' } : c)));
+    buildPages(dist);
+    expect(existsSync(join(dist, 'topics/rust'))).toBe(false);
+    expect(existsSync(join(dist, 'topics/zig/index.html'))).toBe(true);
+  });
+
+  it('says what a topic page lists, without claiming every project is about it', () => {
+    buildPages(dist);
+    const out = page('topics/kubernetes/index.html');
+    expect(out).toContain('<h1>Kubernetes: open-source projects on GitHub</h1>');
+    expect(visible(out)).toContain('so some may be about something other than the name suggests');
+    expect(visible(page('topics/rust/index.html'))).toContain('1 GitHub project in this neighbourhood');
+  });
+
+  it('leads from a topic to the map, to its region and to the nearest topics', () => {
+    buildPages(dist);
+    const out = page('topics/kubernetes/index.html');
+    expect(out).toContain('<a class="btn btn--primary" href="/?topic=kubernetes" rel="nofollow">');
+    expect(out).toContain('href="/topics/#region-cloud-html"');
+    const near = out.slice(out.indexOf('Nearby topics'));
+    expect([...near.matchAll(/href="\/topics\/([a-z0-9-]+)\/"/g)].map((m) => m[1])).toEqual([
+      'c-plus-plus-and-compilers', 'go-and-c-sharp', 'resumes', 'node-js', 'java', 'dot-net',
+    ]);
+  });
+
+  it('links each project to its place on the map, unless its name is not a safe one', () => {
+    buildPages(dist);
+    const out = page('topics/kubernetes/index.html');
+    expect(out).toContain('href="/?project=org/alpha" rel="nofollow"');
+    const mapLinks = links(out).filter((a) => a.includes('href="/?'));
+    // The topic itself, and 48 of the 50 listed: two names could not be a GitHub address.
+    expect(mapLinks).toHaveLength(1 + 48);
+    expect(mapLinks.every((a) => a.includes('rel="nofollow"'))).toBe(true);
+  });
+
+  it('keeps a hostile topic name inert in the title, description, heading, breadcrumb and data', () => {
+    const label = 'K" \'8s </title><script>';
+    writeDist(PROJECTS, CLUSTERS.map((c) => (c.label === 'Kubernetes' ? { ...c, label } : c)));
+    buildPages(dist);
+    const out = page('topics/k-8s-title-script/index.html');
+    const inert = 'K&quot; &#39;8s &lt;/title&gt;&lt;script&gt;';
+    const description = `56 GitHub projects in the ${inert} neighbourhood of GitGlobe: `
+      + 'their most used languages, how many are active, and the 50 with the most stars.';
+
+    expect(out).toContain(`<title>${inert} neighbourhood: 56 GitHub projects | GitGlobe</title>`);
+    expect(out).toContain(`<meta property="og:title" content="${inert} neighbourhood: 56 GitHub projects | GitGlobe">`);
+    expect(out).toContain(`<meta name="description" content="${description}">`);
+    expect(out).toContain(`<meta property="og:description" content="${description}">`);
+    expect(out).toContain(`<h1>${inert}: open-source projects on GitHub</h1>`);
+    expect(out).toContain(`<li aria-current="page">${inert}</li>`);
+
+    const json = '"name":"K\\" \'8s \\u003c/title\\u003e\\u003cscript\\u003e"';
+    expect(out).toContain(`"position":3,${json}`);
+    const [crumbs, list] = structured(out);
+    expect(crumbs.itemListElement[2].name).toBe(label);
+    expect(list.name).toBe(`Projects with the most stars in the ${label} neighbourhood`);
+    expect(out.match(/<script[^>]*>/g)).toEqual([
+      '<script type="application/ld+json">', '<script type="application/ld+json">',
+    ]);
+
+    expect(page('topics/index.html')).toContain(inert);
+    expect(page('topics/c-plus-plus-and-compilers/index.html')).toContain(inert);
+    expect(page('topics/index.html')).not.toContain('<script>');
   });
 
   it('shows figures that come from the projects', () => {
@@ -209,7 +295,7 @@ describe('buildPages', () => {
     expect(out).not.toMatch(/[\u202e\u{E0000}-\u{E007F}]/u);
     expect(out).toContain('<h3>evil/na&quot;me</h3>');
     const hrefs = [...out.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
-    expect(hrefs.filter((href) => href.includes('evil'))).toEqual(['https://github.com/evil/hidden']);
+    expect(hrefs.filter((href) => href.includes('evil'))).toEqual(['https://github.com/evil/hidden', '/?project=evil/hidden']);
   });
 
   it('describes the same projects to machines', () => {
@@ -259,6 +345,154 @@ describe('buildPages', () => {
     // Served at any depth, so nothing may be relative to the address.
     const targets = [...out.matchAll(/(?:href|src)="([^"]*)"/g)].map((m) => m[1]);
     expect(targets.filter((target) => !/^(\/|https:\/\/|#)/.test(target))).toEqual([]);
+  });
+});
+
+describe('the topic index', () => {
+  it('lists every topic by region, with its number of projects', () => {
+    buildPages(dist);
+    const out = page('topics/index.html');
+    const sections = [...out.matchAll(/<section id="(region-[a-z0-9-]+)".*?<\/section>/gs)];
+    expect(sections.map((m) => m[1])).toEqual(['region-compilers', 'region-cloud-html']);
+    expect(visible(sections[0][0]).trim()).toBe(
+      'Compilers .NET 1 project C++ and Compilers 1 project Go and C# 1 project '
+        + 'Java 1 project Node.js 1 project Rust 1 project',
+    );
+    expect(visible(sections[1][0]).trim()).toBe('Cloud, HTML Kubernetes 56 projects Résumés 1 project');
+    expect(out).toContain('href="/topics/kubernetes/"');
+    expect(out).not.toContain('(mixed)');
+    expect(structured(out).map((block) => block['@type'])).toEqual(['BreadcrumbList']);
+    expect(out).toContain(`<link rel="canonical" href="${SITE}/topics/">`);
+  });
+});
+
+const QUESTIONS = [
+  'What is GitGlobe?',
+  'How are projects placed?',
+  'Where does the data come from?',
+  'How fresh is the data?',
+  'What do the lines mean?',
+  'Why is my project missing?',
+  'Is it free?',
+];
+
+describe('the about page', () => {
+  it('counts what is on the map and says when it was checked', () => {
+    buildPages(dist);
+    const text = visible(page('about/index.html'));
+    expect(text).toContain('65 repositories');
+    expect(text).toContain('8 named neighbourhoods in 2 regions');
+    expect(text).toContain('GitHub no longer has 1 of them');
+    expect(text).toContain('between 17 Aug 2026 and 1 Oct 2026');
+  });
+
+  it('states the limits, what is stored and who made it', () => {
+    buildPages(dist);
+    const out = page('about/index.html');
+    const text = visible(out);
+    for (const sentence of [
+      'Search matches words, not meaning',
+      'position is a hint',
+      'New repositories are not added automatically',
+      'Summaries and beginner ratings come from AI and may be wrong',
+      'No accounts',
+      'No analytics',
+      'one note, that you have seen the introduction',
+      'Fonts come from Google',
+      'files come from Cloudflare',
+      'Yashasvi Dabas',
+      'Mrityunjay Singh',
+    ]) {
+      expect(text).toContain(sentence);
+    }
+    expect(out).toContain('href="https://github.com/ydabas-hue"');
+    expect(out).toContain('href="https://www.linkedin.com/in/yamantakasingh"');
+    expect(out).not.toMatch(/wants help|searchaction/i);
+  });
+
+  it('asks the same questions, with the same answers, for people and for machines', () => {
+    buildPages(dist);
+    const out = page('about/index.html');
+    const [crumbs, faq] = structured(out);
+    expect(crumbs['@type']).toBe('BreadcrumbList');
+    expect(faq['@type']).toBe('FAQPage');
+    expect(faq.mainEntity.map((q: { name: string }) => q.name)).toEqual(QUESTIONS);
+    const text = visible(out);
+    for (const { name, acceptedAnswer } of faq.mainEntity) {
+      expect(text).toContain(`${name} ${acceptedAnswer.text}`);
+    }
+    expect(faq.mainEntity[6].acceptedAnswer.text).toMatch(/^Yes, GitGlobe is free to use/);
+  });
+});
+
+describe('files for crawlers', () => {
+  it('lists every page once in the sitemap, with a date for the topics only', () => {
+    buildPages(dist);
+    const xml = page('sitemap.xml');
+    const entries = [...xml.matchAll(/<url><loc>([^<]*)<\/loc>(?:<lastmod>([^<]*)<\/lastmod>)?<\/url>/g)]
+      .map((m) => [m[1], m[2]]);
+    expect(entries).toEqual([
+      [`${SITE}/`, undefined],
+      [`${SITE}/topics/`, undefined],
+      [`${SITE}/about/`, undefined],
+      ...SLUGS.map((slug) => [`${SITE}/topics/${slug}/`, slug === 'kubernetes' ? '2026-10-01' : '2026-08-31']),
+    ]);
+    expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
+  });
+
+  it('lets every crawler in and names the sitemap', () => {
+    buildPages(dist);
+    expect(page('robots.txt')).toBe(`User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
+  });
+
+  it('describes the site to language models with no words of owners', () => {
+    buildPages(dist);
+    const text = page('llms.txt');
+    expect(text.startsWith('# GitGlobe\n\n> ')).toBe(true);
+    expect(text).toContain(`- [Kubernetes](${SITE}/topics/kubernetes/): 56 projects\n`);
+    expect(text).toContain(`(${SITE}/about/)`);
+    expect(text).not.toMatch(/About org|onerror|onmouseover|txt\.exe|org\/|evil/);
+    expect(text).not.toMatch(/wants help|searchaction/i);
+  });
+
+  it('cannot have a link added to llms.txt by the name of a topic', () => {
+    writeDist(PROJECTS, CLUSTERS.map((c) => (c.label === 'Rust' ? { ...c, label: 'x](https://bad.test) [y' } : c)));
+    buildPages(dist);
+    expect(page('llms.txt')).toContain('- [x\\](https://bad.test) \\[y](');
+  });
+});
+
+describe('links between the pages', () => {
+  const pages = () =>
+    (readdirSync(dist, { recursive: true }) as string[]).filter((file) => file.endsWith('.html'));
+
+  it('leads only to the map, to a file of the build or of public/, and to anchors that exist', () => {
+    buildPages(dist);
+    const found = pages();
+    expect(found).toHaveLength(11);
+    for (const file of found) {
+      const targets = [...page(file).matchAll(/(?:href|src)="(\/[^"]*|#[^"]*)"/g)].map((m) => m[1]);
+      expect(targets.length, file).toBeGreaterThan(0);
+      for (const target of targets) {
+        const [address, anchor] = target.split('#');
+        const path = address.split('?')[0] || `/${file}`;
+        if (path === '/') continue;
+        const name = path.endsWith('/') ? `${path}index.html` : path;
+        const built = existsSync(join(dist, name));
+        expect(built || existsSync(join(resolve('public'), name)), `${file} links to ${target}`).toBe(true);
+        if (anchor) expect(page(name), `${file} links to ${target}`).toContain(`id="${anchor}"`);
+      }
+    }
+  });
+
+  it('has every page but the 404 page in the sitemap, once', () => {
+    buildPages(dist);
+    const listed = [...page('sitemap.xml').matchAll(/<loc>([^<]*)<\/loc>/g)].map((m) => m[1].slice(SITE.length));
+    const built = pages()
+      .filter((file) => file !== '404.html')
+      .map((file) => `/${file.slice(0, -'index.html'.length)}`);
+    expect(listed.filter((path) => path !== '/').sort()).toEqual(built.sort());
+    expect(new Set(listed).size).toBe(listed.length);
   });
 });
 

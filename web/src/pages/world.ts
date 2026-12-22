@@ -25,4 +25,6 @@ export interface World {
   repositories: number;
   /** How many GitHub no longer has. */
   gone: number;
+  /** The oldest and the newest `checkedAt` of those it still has. */
+  checked: { from: string; to: string };
 }

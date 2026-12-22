@@ -1,21 +1,25 @@
 /**
- * Writes the pages that need no JavaScript into `dist/`, after `vite build`: a
- * topic page and `404.html`.
+ * Writes what needs no JavaScript into `dist/`, after `vite build`: a page for
+ * each named topic, the topic index, the about page, `404.html`, and the sitemap,
+ * `robots.txt` and `llms.txt`.
  *
  *     npx tsx scripts/build-pages.ts [--dist dir]
  *
  * Everything comes from the files the map itself loads, so page and map agree.
  */
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { ROWS_PER_FILE, type RepoDetails, type RepoRow } from '../src/data/repos';
 import { isRepoDetails } from '../src/data/row';
+import { aboutPage } from '../src/pages/about';
+import { llms, robots, sitemap } from '../src/pages/crawlers';
 import { plain } from '../src/pages/escape';
 import { notFoundPage } from '../src/pages/notFound';
+import { topicIndex } from '../src/pages/topicIndex';
 import { topicPage } from '../src/pages/topicPage';
 import type { Topic, World } from '../src/pages/world';
 import { topicSlugs } from '../src/repo/slug';
@@ -27,8 +31,6 @@ import { LIMITS, readNames } from './build-data';
 const HERE = dirname(fileURLToPath(import.meta.url));
 
 const NEAREST = 6;
-/** Task 3 of the production-site plan writes every topic and removes this. */
-const FIRST_TOPIC = 'kubernetes';
 
 const readJson = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'));
 
@@ -78,6 +80,11 @@ const closeness = (a: Centre, b: Centre): number =>
 
 const byStars = (a: RepoRow, b: RepoRow): number => b.stars - a.stars || (a.name < b.name ? -1 : 1);
 
+function checkedRange(projects: readonly RepoRow[]): World['checked'] {
+  const days = projects.map((project) => project.checkedAt).sort();
+  return { from: days[0], to: days[days.length - 1] };
+}
+
 export function readWorld(dist: string): World {
   const tiles = join(dist, 'tiles');
   const manifest = readJson(join(tiles, 'manifest.json')) as TileManifest;
@@ -100,7 +107,6 @@ export function readWorld(dist: string): World {
     const here = manifest.clusters[cluster];
     const own = projects[cluster].sort(byStars);
     if (own.length === 0) throw new Error(`The topic "${here.label}" has no projects.`);
-    const days = own.map((project) => project.checkedAt).sort();
     const nearness = (other: number) => closeness(here, manifest.clusters[other]);
     return {
       cluster,
@@ -112,10 +118,17 @@ export function readWorld(dist: string): World {
         .filter((other) => other !== cluster)
         .sort((a, b) => nearness(b) - nearness(a))
         .slice(0, NEAREST),
-      checked: { from: days[0], to: days[days.length - 1] },
+      checked: checkedRange(own),
     };
   });
-  return { topics, regions, repositories: rows.length, gone: rows.filter((row) => row.missing).length };
+  const present = projects.flat();
+  return {
+    topics,
+    regions,
+    repositories: rows.length,
+    gone: rows.length - present.length,
+    checked: checkedRange(present),
+  };
 }
 
 /** Stops before the host would, and says which limit it was. */
@@ -135,18 +148,27 @@ export function checkLimits(dist: string, { maxFiles, maxBytes }: typeof LIMITS 
 /** Returns the number of files written. */
 export function buildPages(dist: string): number {
   const world = readWorld(dist);
-  const pages = [
-    ...world.topics
-      .filter((topic) => topic.slug === FIRST_TOPIC)
-      .map((topic) => ({ path: `topics/${topic.slug}/index.html`, body: topicPage(topic) })),
-    { path: '404.html', body: notFoundPage() },
+  const byCluster = new Map(world.topics.map((topic) => [topic.cluster, topic]));
+  const files: [path: string, body: string][] = [
+    ...world.topics.map((topic): [string, string] => [
+      `topics/${topic.slug}/index.html`,
+      topicPage(topic, topic.near.map((cluster) => byCluster.get(cluster)!)),
+    ]),
+    ['topics/index.html', topicIndex(world)],
+    ['about/index.html', aboutPage(world)],
+    ['404.html', notFoundPage()],
+    ['sitemap.xml', sitemap(world.topics)],
+    ['robots.txt', robots()],
+    ['llms.txt', llms(world)],
   ];
-  for (const { path, body } of pages) {
+  // Topics come and go with the names of the clusters, so none from an earlier run stays.
+  rmSync(join(dist, 'topics'), { recursive: true, force: true });
+  for (const [path, body] of files) {
     mkdirSync(dirname(join(dist, path)), { recursive: true });
     writeFileSync(join(dist, path), body);
   }
   checkLimits(dist);
-  return pages.length;
+  return files.length;
 }
 
 function main(): void {
@@ -154,7 +176,7 @@ function main(): void {
     const { values } = parseArgs({
       options: { dist: { type: 'string', default: resolve(HERE, '../dist') } },
     });
-    console.log(`Wrote ${buildPages(values.dist)} pages to ${values.dist}`);
+    console.log(`Wrote ${buildPages(values.dist)} files to ${values.dist}`);
   } catch (error) {
     console.error(`build-pages: ${error instanceof Error ? error.message : String(error)}`);
     process.exitCode = 1;
