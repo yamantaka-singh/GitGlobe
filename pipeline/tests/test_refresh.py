@@ -27,6 +27,8 @@ from gitglobe.snapshot import write_snapshot
 WHEN = datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc)
 TODAY = "2026-12-22"
 SECRET = "ghp_neverprintthis"
+#: GitHub gave no answer, so `fetch_by_name` leaves the name out.
+UNANSWERED = object()
 
 
 def full(name: str, checked: str = "2026-09-01", **changes) -> dict:
@@ -192,7 +194,8 @@ class TestCommand(TempDir):
             self.asked.extend(wanted)
             if isinstance(answers, Exception):
                 raise answers
-            return {name: answers.get(name, node()) for name in wanted}
+            replies = {name: answers.get(name, node()) for name in wanted}
+            return {name: reply for name, reply in replies.items() if reply is not UNANSWERED}
 
         output = io.StringIO()
         with (
@@ -254,6 +257,32 @@ class TestCommand(TempDir):
     def test_the_limit_is_a_share_of_the_batch_not_of_the_globe(self):
         rows = [full(f"a/{i}") for i in range(100)]
         self._assert_refused(self._run(rows, {"a/0": None}, "--batch", "10"), "1 of 10")
+
+    def test_an_unanswered_repository_keeps_its_row_and_is_first_in_the_next_run(self):
+        rows = [full("a/a", "2026-08-01"), gone("b/b"), *(full(f"c/{i}") for i in range(98))]
+        answers = {"a/a": UNANSWERED, "b/b": UNANSWERED}
+        code, output = self._run(rows, answers, "--batch", "100")
+        self.assertEqual(code, 0)
+        self.assertIn("2 went unanswered", output)
+        after = read_snapshot(self.snapshot)
+        self.assertEqual(after[:2], rows[:2])
+        self.assertEqual({row["stars"] for row in after[2:]}, {99})
+        self.assertEqual(pick_batch(after, 2), ["b/b", "a/a"])
+
+    def test_gone_and_unanswered_count_together_and_are_told_apart(self):
+        rows = [full(f"a/{i}") for i in range(100)]
+        lost = {"a/1": None, "a/2": UNANSWERED, "a/3": node(isPrivate=True)}
+        result = self._run(rows, lost, "--batch", "100")
+        self._assert_refused(result, "2 newly missing, 1 unanswered")
+        self._assert_refused(self._run(rows, dict.fromkeys(["a/1", "a/2", "a/3"], UNANSWERED),
+                                       "--batch", "100"), "0 newly missing, 3 unanswered")
+
+        code, output = self._run(rows, {"a/2": UNANSWERED, "a/3": node(isPrivate=True)}, "--batch", "100")
+        self.assertEqual(code, 0)
+        self.assertIn("1 newly missing", output)
+        self.assertIn("1 went unanswered", output)
+        after = read_snapshot(self.snapshot)
+        self.assertEqual(after[2:4], [rows[2], gone("a/3")])
 
     def test_repositories_already_missing_do_not_count_as_newly_missing(self):
         code, _ = self._run([gone("a/a"), gone("b/b")], {"a/a": None, "b/b": None}, "--batch", "2")

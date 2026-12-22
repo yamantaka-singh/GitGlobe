@@ -670,14 +670,24 @@ async def _cmd_snapshot(args: argparse.Namespace) -> int:
         if wanted:
             async with GitHubIngest(settings.github_tokens) as github:
                 fetched = await github.fetch_by_name(wanted)
+        unanswered = [name for name in wanted if name not in fetched]
+        stored = {row["full_name"] for row in rows}
+        no_source = [name for name in unanswered if name not in stored]
+        if no_source:
+            print(f"snapshot: GitHub did not answer for {len(no_source):,} repositories that "
+                  f"Postgres does not have, such as {', '.join(no_source[:3])}. "
+                  "Nothing was written; run it again.", file=sys.stderr)
+            return 1
 
         now = datetime.now(timezone.utc)
         out = Path(args.out).resolve()
         count = write_snapshot(out, assemble(names, rows, fetched, now.strftime("%Y-%m-%d")), now)
         gone = sum(node is None or node["isPrivate"] for node in fetched.values())
         print(f"\nWrote {count:,} repositories, {out.stat().st_size / 1e6:.1f} MB to {out}")
-        print(f"  {len(complete):,} from Postgres, {len(fetched) - gone:,} from GitHub, "
+        print(f"  {count - len(fetched):,} from Postgres, {len(fetched) - gone:,} from GitHub, "
               f"{gone:,} not available on GitHub")
+        if unanswered:
+            print(f"  {len(unanswered):,} went unanswered and kept their incomplete Postgres row")
         return 0
 
     return await _with_db(run)
@@ -707,6 +717,7 @@ async def _cmd_refresh(args: argparse.Namespace) -> int:
     print(f"\nRechecked {result.looked_up:,} of {result.repositories:,} repositories in {snapshot}")
     print(f"  {result.newly_missing:,} newly missing, {result.missing:,} missing in total, "
           f"oldest check {result.oldest_check}")
+    print(f"  {result.unanswered:,} went unanswered and kept their old row")
     return 0
 
 

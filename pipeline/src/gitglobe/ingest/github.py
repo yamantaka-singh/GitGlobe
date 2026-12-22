@@ -134,6 +134,19 @@ def build_lookup_query(names: list[str]) -> str:
     )
 
 
+def _not_found_aliases(errors: Iterable[Any]) -> set[str]:
+    """The aliases of a lookup query that GitHub says do not exist.
+
+    A longer path is about a field inside a repository, not the repository.
+    """
+    paths = [e.get("path") for e in errors if isinstance(e, dict) and e.get("type") == "NOT_FOUND"]
+    return {
+        path[0]
+        for path in paths
+        if isinstance(path, list) and len(path) == 1 and isinstance(path[0], str)
+    }
+
+
 @dataclass
 class RepoRecord:
     full_name: str
@@ -251,7 +264,15 @@ class GitHubIngest:
     async def __aexit__(self, *exc: object) -> None:
         await self.aclose()
 
-    async def _post(self, query: str, variables: dict[str, Any], *, attempt: int = 0) -> dict[str, Any]:
+    async def _post(
+        self,
+        query: str,
+        variables: dict[str, Any],
+        *,
+        attempt: int = 0,
+        errors: list[Any] | None = None,
+    ) -> dict[str, Any]:
+        """The `data` of one query. Errors GitHub sent beside it are added to `errors`."""
         token = await self.pool.acquire()
         try:
             response = await self._client.post(
@@ -263,7 +284,7 @@ class GitHubIngest:
             if attempt >= 6:
                 raise
             await self._backoff(attempt, reason=str(exc))
-            return await self._post(query, variables, attempt=attempt + 1)
+            return await self._post(query, variables, attempt=attempt + 1, errors=errors)
 
         # Secondary rate limit. The server tells us how long to wait; ignoring
         # Retry-After is how an integration gets blocked outright.
@@ -274,7 +295,7 @@ class GitHubIngest:
             if attempt >= 6:
                 response.raise_for_status()
             await asyncio.sleep(max(retry_after, 1.0))
-            return await self._post(query, variables, attempt=attempt + 1)
+            return await self._post(query, variables, attempt=attempt + 1, errors=errors)
 
         if response.status_code >= 500:
             # Shrink the page before retrying. The query is the problem, so
@@ -286,7 +307,7 @@ class GitHubIngest:
             if attempt >= 6:
                 response.raise_for_status()
             await self._backoff(attempt, reason=f"HTTP {response.status_code}")
-            return await self._post(query, variables, attempt=attempt + 1)
+            return await self._post(query, variables, attempt=attempt + 1, errors=errors)
 
         response.raise_for_status()
 
@@ -296,7 +317,7 @@ class GitHubIngest:
             if attempt >= 6:
                 raise
             await self._backoff(attempt, reason=f"JSON Decode Error: {exc}")
-            return await self._post(query, variables, attempt=attempt + 1)
+            return await self._post(query, variables, attempt=attempt + 1, errors=errors)
 
         # Recover the page size gradually. Jumping straight back to the full
         # size after one success just re-triggers the failure.
@@ -320,6 +341,8 @@ class GitHubIngest:
             if payload.get("data") is None:
                 raise RuntimeError(f"GraphQL error: {messages}")
             log.debug("Partial GraphQL errors: %s", messages[:3])
+            if errors is not None:
+                errors.extend(payload["errors"])
 
         return payload["data"]
 
@@ -382,22 +405,33 @@ class GitHubIngest:
     async def fetch_by_name(
         self, names: list[str], *, batch: int = 50, concurrency: int = 5
     ) -> dict[str, dict[str, Any] | None]:
-        """Current metadata for known repositories. None means GitHub has no such repo.
+        """Current metadata for known repositories, in one of three outcomes.
 
-        GitHub also answers null for a node that merely timed out, so a null is
-        asked once more before it is believed. A batch that fails outright
-        raises: reporting its repositories as deleted would be a lie.
+        * A node: GitHub answered.
+        * None: GitHub reported NOT_FOUND, so our token can see no such repository.
+        * No key at all: no answer. GitHub also sends null for a node that timed
+          out or is blocked, so such a null is asked once more and then left out.
+
+        A batch that fails outright raises: reporting its repositories as
+        deleted would be a lie.
         """
         found: dict[str, dict[str, Any] | None] = {}
         gate = asyncio.Semaphore(concurrency)
 
         async def look_up(chunk: list[str]) -> dict[str, dict[str, Any] | None]:
+            errors: list[Any] = []
             async with gate:
-                data = await self._post(build_lookup_query(chunk), {})
-            return {name: data.get(f"r{i}") for i, name in enumerate(chunk)}
+                data = await self._post(build_lookup_query(chunk), {}, errors=errors)
+            gone = _not_found_aliases(errors)
+            aliases = {name: f"r{i}" for i, name in enumerate(chunk)}
+            return {
+                name: data.get(alias)
+                for name, alias in aliases.items()
+                if data.get(alias) is not None or alias in gone
+            }
 
         for _pass in range(2):
-            pending = [name for name in names if found.get(name) is None]
+            pending = [name for name in names if name not in found]
             chunks = [pending[i : i + batch] for i in range(0, len(pending), batch)]
             for answers in await asyncio.gather(*(look_up(chunk) for chunk in chunks)):
                 found.update(answers)
