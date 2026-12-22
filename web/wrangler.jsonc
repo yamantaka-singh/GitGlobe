@@ -1,0 +1,14 @@
+{
+  // Static files only. There is no `main`, so no Worker code runs and every
+  // request is a free static-asset request. Keep it that way: see INV-2 in
+  // docs/design/specs/2026-12-22-contributor-map-prd.md.
+  "name": "gitglobe",
+  "compatibility_date": "2026-12-22",
+  "workers_dev": true,
+  "assets": {
+    // A missing file must be a 404. An index.html fallback would hand the
+    // search code a web page where it expects data.
+    "directory": "./dist",
+    "not_found_handling": "none"
+  }
+}

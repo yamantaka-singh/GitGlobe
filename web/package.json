@@ -14,13 +14,14 @@
     "gen:world:stress": "tsx scripts/gen-world.ts --total 1000000",
     "verify": "tsx scripts/verify-world.ts",
     "setup": "npm run gen:world && npm run verify && npm run preview:planet",
-    "preview:planet": "tsx scripts/preview-planet.ts"
+    "preview:planet": "tsx scripts/preview-planet.ts",
+    "build:data": "tsx scripts/build-data.ts",
+    "eval:search": "tsx scripts/eval-search.ts"
   },
   "dependencies": {
     "@react-three/drei": "^10.0.0",
     "@react-three/fiber": "^9.0.0",
     "@tanstack/react-query": "^5.101.4",
-    "@vercel/analytics": "^2.0.1",
     "camera-controls": "^3.0.0",
     "framer-motion": "^13.1.0",
     "lucide-react": "^1.31.0",
@@ -39,6 +40,7 @@
     "tsx": "^4.19.0",
     "typescript": "^5.7.0",
     "vite": "^7.0.0",
-    "vitest": "^3.0.0"
+    "vitest": "^3.0.0",
+    "wrangler": "4.176.2"
   }
 }

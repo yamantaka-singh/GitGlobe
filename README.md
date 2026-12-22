@@ -81,7 +81,7 @@ Five ideas do the heavy lifting:
 
 **6. Rank is measured, not modelled.** GitHub's search API reports exact counts, so walking a star ladder yields the empirical survival function over hundreds of millions of repositories. A repository's rank is its position among *all* public repositories, not among the ones this corpus happens to hold — which would flatter every result by orders of magnitude.
 
-**7. Approachability is a first-class signal, not just a ranking input.** The same teacher rubric that scores quality also scores `onboarding_ease` and `learning_value` — how easy a project is to get into, not how good it is. The detail panel surfaces that directly (a "Beginner friendly" badge, license, last-push recency), and `/search?approachable=true` filters to repos that are alive, licensed, unarchived, and score above the onboarding-ease bar. A repo the teacher never reached gets a one-sentence summary generated on first view and cached forever after, so coverage isn't capped by what the batch teacher run could afford to rate.
+**7. Approachability is a first-class signal, not just a ranking input.** The same teacher rubric that scores quality also scores `onboarding_ease` and `learning_value` — how easy a project is to get into, not how good it is. The detail panel surfaces that directly (a "Beginner friendly" badge, license, last-push recency), and the "Beginner friendly" search filter keeps repos that are alive, licensed, unarchived, and score above the onboarding-ease bar.
 
 ---
 
@@ -92,18 +92,19 @@ Five ideas do the heavy lifting:
 | **Renderer** | three.js + React Three Fiber | Full shader control; a single draw call per LOD band for a 198k-point globe with custom glow. |
 | **Camera** | `camera-controls` (yomotsu) | Promise-based `.setLookAt(..., enableTransition)` — purpose-built for scripted fly-to. |
 | **Frontend** | React 19 + TypeScript + Vite + Zustand + TanStack Query | Fast HMR against a heavy WebGL scene; Zustand keeps camera state out of React's render path; Query owns the repo-detail and search fetches. |
-| **API** | FastAPI (Python) + Pydantic | Same language as the ML pipeline; no model-serving bridge. |
-| **Vector search** | Qdrant | Two collections: `gitglobe_repos` (768-d, layout) and `gitglobe_nv` (2048-d, retrieval) — see the note below on why they're separate. |
-| **Metadata** | Postgres (asyncpg) | Repo rows, adjacency lists, cluster labels, full-text search for the lexical search arm. |
+| **Hosting** | Static files on Cloudflare, no server | Nothing has to stay running. GitHub Actions builds the files and publishes them. |
+| **Search** | Keyword index, ranked in the browser | 1,024 small JSON files split by word. A query fetches only the files for the words typed. |
+| **Repository details** | JSON files of 100 repositories | Built from one data snapshot, which GitHub Actions downloads from a release. |
+| **Corpus build** | Postgres, Qdrant (local only) | Used by the offline pipeline. Production does not touch them. |
 | **Layout embeddings** | Vertex AI `gemini-embedding-001` | Matryoshka-trained — truncating to 768-d costs ~0.26% quality for a quarter of the storage a 3072-d vector would need. Fixed once at ingest; the globe's coordinates are derived from these and must not move. |
-| **Retrieval embeddings** | NVIDIA NIM `llama-nemotron-embed-1b-v2` | 2048-d, free tier, asymmetric `query`/`passage` encoding. Vertex billing is off (see below), so `/search` embeds queries here instead. |
+| **Retrieval embeddings** | NVIDIA NIM `llama-nemotron-embed-1b-v2` | 2048-d, free tier, asymmetric `query`/`passage` encoding. Not used by the site today; kept for bringing back search by meaning. |
 | **Reduction** | `umap-learn` (CPU) | `output_metric="haversine"` isn't exposed by every accelerated UMAP implementation, so this stays a portable CPU stage rather than something the ingest step has to import. |
 | **Pipeline orchestration** | Prefect | A single `gitglobe <subcommand>` CLI (ingest, clean, embed, project, cluster, edges, rank, build) rather than one monolithic run. |
 | **Tiles** | Static binary blobs | S2-binned, quantized, served alongside the web app — no separate tile server. |
 
 Full library-by-library breakdown with versions and rationale: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md#library-reference).
 
-> **Why retrieval doesn't reuse the globe's own vectors:** the globe's layout comes from `gemini-embedding-001` vectors in `gitglobe_repos`, and those must never move — re-embedding them would shift every point on the sphere. `/search` needed a working embedder and the GCP billing account backing Vertex is closed, so retrieval writes to its own collection (`gitglobe_nv`, NVIDIA) instead. This used to be the opposite problem: the corpus was 768-d and the query path briefly embedded with a 1024-d model, a silent width mismatch that degraded every search to a Postgres substring match with nothing in the logs saying so. `api/tests/test_search_contract.py` pins the width and the query/passage sub-space so that class of bug fails a test instead of failing silently again.
+> **Why there is no backend:** the first version ran FastAPI, Postgres, Qdrant and Redis on paid hosting. When that was switched off, search and repository details died with it. The site is now files only. The cost is search quality: keyword search scores recall@10 = 0.365 where the old hybrid search scored 0.472. The retired service is still in `api/` for reference.
 
 ---
 
@@ -127,7 +128,6 @@ These are the numbers the architecture is designed around. If a design choice br
 | Points rendered | 1,000,000 (currently 198,731) | LOD bands, positions quantized to 2×`int16` lat/lon, xyz reconstructed in the vertex shader |
 | Frame time | < 16.7 ms | One draw call per band, back-hemisphere culled in the vertex shader |
 | Hover / tap pick | < 1 frame | GPU picking into a small render target, nearest-hit search within it |
-| Semantic query p99 | < 200 ms | Qdrant HNSW + scalar quantization |
 | Ambient arcs on screen | ≤ 2,000 (≤ 800 on touch) | A low-density backbone at rest; a node's full neighborhood only on focus |
 
 Scaling to the full 1,000,000-point target is open work — see Roadmap.
@@ -151,7 +151,7 @@ GitGlobe/
 │       ├── checks/                 # neighbourhood sanity checks
 │       ├── cli.py                  # `gitglobe <subcommand>` entry point
 │       └── flow.py                 # Prefect orchestration
-├── api/                             # FastAPI
+├── api/                             # retired FastAPI backend, not deployed
 │   └── src/gitglobe_api/
 │       ├── main.py                 # /search, /repo/{id}, /graph/{id}
 │       └── seed_qdrant.py          # loads embeddings from Postgres into Qdrant
@@ -161,6 +161,8 @@ GitGlobe/
 │       ├── camera/                 # the one class allowed to touch the camera
 │       ├── graph/                  # client-side pagerank/format helpers
 │       ├── tile/                   # binary tile loader + format
+│       ├── search/                 # keyword index: builder, ranking, loader
+│       ├── data/                   # repository details loader
 │       ├── repo/                   # name/identity resolution, scoring display
 │       ├── perf/                   # device tier detection
 │       ├── bench/                  # in-app frame-budget benchmark
@@ -180,11 +182,23 @@ GitGlobe/
 ```bash
 git clone https://github.com/yamantaka-singh/GitGlobe && cd GitGlobe
 
-# --- services ---
-cd pipeline && docker compose up -d      # postgres + qdrant + redis
+cd web && npm install
 
-# --- pipeline (each stage is its own subcommand) ---
-uv venv && uv pip install -e ".[dev]"
+# The data snapshot is a release asset, not part of the repository.
+gh release download data-snapshot --repo yamantaka-singh/GitGlobe --pattern snapshot.jsonl.gz --dir data
+npm run build:data         # details + search index, into public/data
+npm run dev
+```
+
+`npm run eval:search` scores search against the 30-query eval set, and fails if it drops below 0.35 or misses an exact name.
+
+### Rebuilding the corpus
+
+Only needed to change what is on the globe.
+
+```bash
+cd pipeline && docker compose up -d      # postgres + qdrant + redis
+uv venv --python 3.12 && uv pip install -e ".[dev]"
 # .env in this directory needs GITHUB_TOKEN, GCP credentials for Vertex AI,
 # and DATABASE_URL — see settings.py for the full list, loaded via a small
 # hand-rolled .env reader rather than python-dotenv.
@@ -195,18 +209,58 @@ uv run gitglobe cluster
 uv run gitglobe edges
 uv run gitglobe rank
 uv run gitglobe build      # writes tiles + manifest for the web app
-uv run gitglobe embed-nv   # retrieval vectors — free, NVIDIA NIM (NVIDIA_API_KEY)
-
-# --- api ---
-# .env needs NVIDIA_API_KEY for dense search; without it /search still works
-# on the lexical + name arms alone.
-cd ../api && uv run fastapi dev
-
-# --- web ---
-cd ../web && npm install && npm run dev
+uv run gitglobe snapshot   # writes web/data/snapshot.jsonl.gz for the site
 ```
 
 `gitglobe doctor` runs a full diagnostic (env, shard state, distribution, verdict) if a stage looks stuck; `gitglobe status` reports what's embedded, projected, and clustered so far.
+
+---
+
+## Deploying
+
+`.github/workflows/site.yml` does everything, and nothing in it costs money: standard GitHub Actions runners are free for public repositories, and Cloudflare serves static files for free. Keep the repository public, because a private one has a monthly limit on Actions minutes.
+
+**What is automatic**
+
+- Every push to `main` builds, tests and deploys the site.
+- Every day at 21:43 UTC, `gitglobe refresh` asks GitHub about the seventh of the repositories that was checked longest ago, so each one is rechecked about once a week. It updates stars, last push, description, language, topics, license and archived state, and marks repositories that are gone. If the tests pass, the new snapshot is published to the `data-snapshot` release and the site is deployed. You can also start this by hand: run the **Site** workflow on `main`.
+- The snapshot from before the last refresh stays in the release as `snapshot.prev.jsonl.gz`. The build uses it when the current one is missing or damaged.
+- Once a week the job commits `.github/data-status.json`. GitHub turns off a schedule after 60 days without a commit, and this prevents that.
+- When a daily or manual run on `main` fails, it opens a GitHub issue if the deploy job or the weekly commit job failed or was cancelled. Not every run that leaves the site undeployed opens one: a failed refresh or publish is tried again the next day, and opens an issue only once the snapshot is missing or more than 3 days old. There is never more than one of these issues open.
+
+The deploy is the last step, so a failure leaves the live site as it was. A manual run on another branch builds and tests the site without refreshing or deploying.
+
+Runs go one at a time, so a push during a refresh deploys after the refresh ends. Only one run can wait: a newer one, scheduled or manual, replaces a waiting push run, which then shows as cancelled. A scheduled run deploys that push too, but only if its refresh succeeds. To deploy without a refresh, open the newest push run in the **Actions** tab and choose **Re-run all jobs**.
+
+**Set up once**
+
+1. Upload the first snapshot: `gh release create data-snapshot web/data/snapshot.jsonl.gz --repo yamantaka-singh/GitGlobe --title "Data snapshot" --notes "Read by the site build." --latest=false`
+2. In Cloudflare, open **Workers & Pages** once and register the account's `workers.dev` subdomain. Without it the first deploy fails.
+3. Under **Account API tokens**, create a token from the **Edit Cloudflare Workers** template, limited to this one account.
+4. In the GitHub repository settings, under **Secrets and variables > Actions**, add the token as the secret `CLOUDFLARE_API_TOKEN` and your account ID as the variable `CLOUDFLARE_ACCOUNT_ID`.
+5. In the repository settings, under **General > Features**, turn on **Issues**. They are off on a fork, and without them the job cannot report a problem.
+6. In the **Actions** tab, enable workflows, which GitHub turns off for forks. Then select **Site** and, if it says the schedule is disabled, enable the workflow.
+7. Run the **Site** workflow by hand on `main`. That run does the first refresh and deploy.
+
+The refresh uses the token GitHub gives each run, so there is no key to create or renew for it. If you protect `main`, let GitHub Actions push to it. Otherwise the weekly commit is refused: the site still deploys, but the run fails, an issue opens, and the schedule stops after 60 days without a commit.
+
+**If the refresh is refused day after day**
+
+The refresh stops, and changes nothing, when more than 2% of the repositories it asked about are newly missing or got no answer. One refusal usually means GitHub had a bad day, and the next run tries again. If it keeps happening:
+
+1. Open the failed run in the **Actions** tab and read the log of **Refresh the snapshot**. It says how many are newly missing, how many got no answer, and names up to 10 of the missing ones.
+2. If most got no answer, the fault is on GitHub's side. Wait, and do not raise the limit.
+3. Open the named repositories on GitHub. Go on only if they are really gone, because accepting them drops their summaries and ratings for good.
+4. Raise `MAX_LOST_PERCENT` in `pipeline/src/gitglobe/refresh.py` just above the share in the log, push to `main`, and run the **Site** workflow by hand.
+5. When that run has succeeded, set `MAX_LOST_PERCENT` back to 2 and push.
+
+**What never updates by itself**
+
+- Which repositories are on the globe, and their names. New repositories are not added, and a renamed one keeps its old name, which GitHub redirects.
+- Positions, point sizes, regions, connections, quality scores and global rank. They are part of the tiles.
+- Summaries and beginner-friendly ratings, which are kept as they are.
+
+To change those, follow [Rebuilding the corpus](#rebuilding-the-corpus) and commit the new tiles without pushing yet. Check in the **Actions** tab that no run is active or waiting, because a refresh would overwrite your upload. Then run `gh release upload data-snapshot web/data/snapshot.jsonl.gz --repo yamantaka-singh/GitGlobe --clobber` and push: the build refuses a snapshot that does not match the tiles.
 
 ---
 
@@ -231,10 +285,10 @@ Star count is a popularity proxy that heavily favours old repos. Node radius ble
 - [x] **Phase 1** — Ingest real repos, cleaned and enriched
 - [x] **Phase 2** — Embed + spherical UMAP + S2 tiling
 - [x] **Phase 3** — Real data on the globe, hover/tap, GPU picking, mobile input tuning
-- [x] **Phase 4** — Hybrid search: dense (NVIDIA) + lexical (Postgres FTS) + exact-name arms, fused by weighted RRF with a star-count re-rank on the dense candidates. Measured recall@10 = 0.472 on a 30-query eval set (`api/tests/eval_search.py`), against a corpus ceiling of 0.709 — the gap is repos missing from the corpus, not retrieval quality.
+- [x] **Phase 4** — Hybrid search: dense (NVIDIA) + lexical (Postgres FTS) + exact-name arms, fused by weighted RRF with a star-count re-rank on the dense candidates. Measured recall@10 = 0.472 on a 30-query eval set (`api/tests/eval_search.py`), against a corpus ceiling of 0.709 — the gap is repos missing from the corpus, not retrieval quality. **Retired with the backend**; the static keyword search that replaced it scores 0.365.
 - [ ] **Phase 5** — Wire an agent to the existing ID-based camera-control API; nothing calls it yet
 - [x] **Phase 6** — Dependency and semantic arcs (directional, demand-loaded backbone web)
-- [x] **Phase 6.5** — Approachability signals surfaced end-to-end: `onboarding_ease`/`learning_value` exposed via the API, a "Beginner friendly" search filter, badges in the detail panel, and on-demand README summaries (single-flight, cached) for repos the batch teacher never rated
+- [x] **Phase 6.5** — Approachability signals surfaced end-to-end: a "Beginner friendly" search filter, plus badges and README summaries in the detail panel. On-demand summaries for unrated repos were retired with the backend
 - [ ] **Phase 7** — Scale to 1,000,000 points, nebula labels, share-a-view URLs
 
 Detailed tasks and exit criteria per phase: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
@@ -249,7 +303,7 @@ Worth stating up front, because they shape the product.
 - **UMAP is not incremental.** A newly indexed repo can't be placed without either refitting or a parametric encoder against a frozen reference layout, so daily additions can land in stable positions between refits. Coordinates therefore drift between refits, and any shared view URL would need to pin a layout version.
 - **README quality is uneven.** Many repos have a title and a badge. Those embed poorly and cluster in a low-signal blob. Filtering on a minimum cleaned-README length is a quality lever, not a bug.
 - **Popularity bias is real.** Any star-derived size or ranking amplifies the already-visible. The criticality-score blend mitigates it; it does not remove it.
-- **Search recall is 0.472@10, not the 0.7 target.** The corpus ceiling is 0.709 — 34 of 117 eval-set repos aren't in the corpus at all — so 0.7 isn't reachable without ingesting more of them; retrieval itself is already at 70% of what's reachable.
+- **Search recall is 0.365@10, not the 0.7 target.** Search matches words, not meaning. The corpus ceiling is 0.709 — 34 of 117 eval-set repos aren't in the corpus at all — so 0.7 isn't reachable without ingesting more of them.
 
 ---
 

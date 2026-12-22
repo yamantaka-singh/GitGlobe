@@ -52,6 +52,59 @@ export async function fetchManifest(signal?: AbortSignal): Promise<TileManifest>
   return res.json();
 }
 
+/**
+ * Picking ids must be globally unique across bands, so each band is offset by
+ * the total count of every lower band.
+ */
+function idOffsetOf(manifest: TileManifest, band: number): number {
+  return manifest.bands
+    .filter((b) => b.band < band)
+    .reduce((sum, b) => sum + b.count, 0);
+}
+
+/**
+ * Names are fetched after the tile and never block it. A band whose names fail
+ * to load still renders — it falls back to procedural labels, which is strictly
+ * better than an empty globe.
+ */
+async function loadNames(
+  entry: TileManifest['bands'][number],
+  idOffset: number,
+  signal?: AbortSignal,
+): Promise<void> {
+  if (!entry.names) return;
+  try {
+    const nameRes = await fetch(`${TILE_ROOT}${entry.names}`, { signal });
+    if (!nameRes.ok) return;
+    const names: string[] = await nameRes.json();
+    if (names.length !== entry.count) {
+      console.warn(
+        `${entry.names} has ${names.length} names for ${entry.count} points — ` +
+          `names and tiles are out of sync. Rebuild.`,
+      );
+    }
+    registerNames(idOffset, names);
+  } catch (err) {
+    if ((err as Error)?.name !== 'AbortError') {
+      console.warn(`Could not load ${entry.names}; falling back to generated names.`, err);
+    }
+  }
+}
+
+/**
+ * Names of the bands a weaker device does not draw. Search and the dependency
+ * lists reach the whole corpus, and an unnamed repository there would be shown
+ * under a made-up name.
+ */
+export async function fetchUndrawnNames(
+  manifest: TileManifest,
+  maxBand: number,
+  signal?: AbortSignal,
+): Promise<void> {
+  const undrawn = manifest.bands.filter((b) => b.band > maxBand);
+  await Promise.all(undrawn.map((b) => loadNames(b, idOffsetOf(manifest, b.band), signal)));
+}
+
 export async function fetchBand(
   manifest: TileManifest,
   band: number,
@@ -73,34 +126,9 @@ export async function fetchBand(
     );
   }
 
-  // Picking ids must be globally unique across bands, so each band is offset by
-  // the total count of every lower band.
-  const idOffset = manifest.bands
-    .filter((b) => b.band < band)
-    .reduce((sum, b) => sum + b.count, 0);
+  const idOffset = idOffsetOf(manifest, band);
 
-  // Names are fetched after the tile and never block it. A band whose names
-  // fail to load still renders — it falls back to procedural labels, which is
-  // strictly better than an empty globe.
-  if (entry.names) {
-    try {
-      const nameRes = await fetch(`${TILE_ROOT}${entry.names}`, { signal });
-      if (nameRes.ok) {
-        const names: string[] = await nameRes.json();
-        if (names.length !== tile.count) {
-          console.warn(
-            `${entry.names} has ${names.length} names for ${tile.count} points — ` +
-              `names and tiles are out of sync. Rebuild.`,
-          );
-        }
-        registerNames(idOffset, names);
-      }
-    } catch (err) {
-      if ((err as Error)?.name !== 'AbortError') {
-        console.warn(`Could not load ${entry.names}; falling back to generated names.`, err);
-      }
-    }
-  }
+  await loadNames(entry, idOffset, signal);
 
   // Same contract as names: fetched after the tile, never blocking it, and a
   // failure degrades to "not scored" rather than to an empty globe.
