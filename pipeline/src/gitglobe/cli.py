@@ -646,6 +646,42 @@ async def _cmd_build(args: argparse.Namespace) -> int:
     return await _with_db(run)
 
 
+async def _cmd_snapshot(args: argparse.Namespace) -> int:
+    """Export every repository on the globe to one file the site is built from."""
+    from datetime import datetime, timezone
+    from pathlib import Path
+
+    from .ingest.github import GitHubIngest
+    from .snapshot import SNAPSHOT_SQL, assemble, globe_names, write_snapshot
+
+    async def run(db, settings):
+        names = globe_names(Path(args.tiles).resolve())
+        async with db.pool.acquire() as conn:
+            rows = await conn.fetch(SNAPSHOT_SQL, names)
+        stored = {row["full_name"] for row in rows}
+        absent = [name for name in names if name not in stored]
+        if absent and not settings.github_tokens:
+            print(f"{len(absent):,} globe repositories are not in Postgres. "
+                  "Set GITHUB_TOKEN to fetch them.", file=sys.stderr)
+            return 1
+
+        fetched: dict = {}
+        if absent:
+            async with GitHubIngest(settings.github_tokens) as github:
+                fetched = await github.fetch_by_name(absent)
+
+        now = datetime.now(timezone.utc)
+        out = Path(args.out).resolve()
+        count = write_snapshot(out, assemble(names, rows, fetched, now.strftime("%Y-%m-%d")), now)
+        gone = sum(node is None for node in fetched.values())
+        print(f"\nWrote {count:,} repositories, {out.stat().st_size / 1e6:.1f} MB to {out}")
+        print(f"  {len(stored):,} from Postgres, {len(fetched) - gone:,} from GitHub, "
+              f"{gone:,} no longer on GitHub")
+        return 0
+
+    return await _with_db(run)
+
+
 async def _cmd_spotcheck(args: argparse.Namespace) -> int:
     """The Phase 2 exit criterion.
 
@@ -915,6 +951,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", default="../web/public/tiles")
     p.add_argument("--seed", type=int, default=42)
     p.set_defaults(func=_cmd_build, is_async=True)
+
+    p = sub.add_parser("snapshot", help="Export the globe's repositories to the file the site is built from")
+    p.add_argument("--tiles", default="../web/public/tiles")
+    p.add_argument("--out", default="../web/data/snapshot.jsonl.gz")
+    p.set_defaults(func=_cmd_snapshot, is_async=True)
 
     p = sub.add_parser("spotcheck", help="Does the map mean anything? The Phase 2 exit criterion")
     p.set_defaults(func=_cmd_spotcheck, is_async=True)

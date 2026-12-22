@@ -24,6 +24,7 @@ import json
 import logging
 import os
 import random
+import re
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -109,6 +110,28 @@ def build_backfill_query(items: list[tuple[str, str, str]]) -> str:
             f' object(expression: "HEAD:{escaped}") {{ ... on Blob {{ text }} }} }}'
         )
     return "query {\n  rateLimit { cost remaining resetAt }\n  " + "\n  ".join(fields) + "\n}"
+
+
+#: Anything that is not a plain `owner/repo` is refused rather than escaped.
+_REPO_NAME = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+
+
+def build_lookup_query(names: list[str]) -> str:
+    """Metadata for a batch of repositories by name, one alias each."""
+    fields = []
+    for i, name in enumerate(names):
+        if not _REPO_NAME.fullmatch(name):
+            raise ValueError(f"not a repository name: {name!r}")
+        owner, repo = name.split("/")
+        fields.append(f'r{i}: repository(owner: "{owner}", name: "{repo}") {{ ...Meta }}')
+    return (
+        "query {\n  rateLimit { cost remaining resetAt }\n  " + "\n  ".join(fields) + "\n}\n"
+        "fragment Meta on Repository {\n"
+        "  description stargazerCount pushedAt isArchived\n"
+        "  primaryLanguage { name } licenseInfo { spdxId }\n"
+        "  repositoryTopics(first: 20) { nodes { topic { name } } }\n"
+        "}"
+    )
 
 
 @dataclass
@@ -355,6 +378,30 @@ class GitHubIngest:
             if not search["pageInfo"]["hasNextPage"] or not batch:
                 return
 
+
+    async def fetch_by_name(
+        self, names: list[str], *, batch: int = 50, concurrency: int = 5
+    ) -> dict[str, dict[str, Any] | None]:
+        """Current metadata for known repositories. None means GitHub has no such repo.
+
+        GitHub also answers null for a node that merely timed out, so a null is
+        asked once more before it is believed. A batch that fails outright
+        raises: reporting its repositories as deleted would be a lie.
+        """
+        found: dict[str, dict[str, Any] | None] = {}
+        gate = asyncio.Semaphore(concurrency)
+
+        async def look_up(chunk: list[str]) -> dict[str, dict[str, Any] | None]:
+            async with gate:
+                data = await self._post(build_lookup_query(chunk), {})
+            return {name: data.get(f"r{i}") for i, name in enumerate(chunk)}
+
+        for _pass in range(2):
+            pending = [name for name in names if found.get(name) is None]
+            chunks = [pending[i : i + batch] for i in range(0, len(pending), batch)]
+            for answers in await asyncio.gather(*(look_up(chunk) for chunk in chunks)):
+                found.update(answers)
+        return found
 
     async def fetch_readmes(self, items: list[tuple[str, str]], *, batch: int = 25) -> dict[str, str]:
         """Fetch specific README paths. `items` is [(full_name, path), ...].
