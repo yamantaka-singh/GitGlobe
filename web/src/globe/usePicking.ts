@@ -55,6 +55,8 @@ export function usePicking(clouds: readonly PointCloudHandle[], enabled: boolean
   const setHovered = useGlobeStore((s) => s.setHovered);
 
   const lastPick = useRef(0);
+  /** A finger is down. What it landed on must last until it lifts. */
+  const touching = useRef(false);
 
   const target = useMemo(
     () =>
@@ -109,6 +111,11 @@ export function usePicking(clouds: readonly PointCloudHandle[], enabled: boolean
     pointer.x = e.clientX;
     pointer.y = e.clientY;
     lastPick.current = 0;
+    touching.current = e.pointerType !== 'mouse';
+  }, []);
+
+  const onPointerUp = useCallback(() => {
+    touching.current = false;
   }, []);
 
   const onPointerLeave = useCallback(() => {
@@ -121,12 +128,17 @@ export function usePicking(clouds: readonly PointCloudHandle[], enabled: boolean
     el.addEventListener('pointermove', onPointerMove);
     el.addEventListener('pointerdown', onPointerDown);
     el.addEventListener('pointerleave', onPointerLeave);
+    // On the window: a finger can lift off the canvas, over a panel.
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
     return () => {
       el.removeEventListener('pointermove', onPointerMove);
       el.removeEventListener('pointerdown', onPointerDown);
       el.removeEventListener('pointerleave', onPointerLeave);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
     };
-  }, [gl, onPointerMove, onPointerDown, onPointerLeave]);
+  }, [gl, onPointerMove, onPointerDown, onPointerUp, onPointerLeave]);
 
   useFrame((_, delta) => {
     const height = Math.max(camera.position.length() - 1, 0.001);
@@ -137,7 +149,7 @@ export function usePicking(clouds: readonly PointCloudHandle[], enabled: boolean
     if (pointer.x < 0 || pointer.y < 0) return;
     // A press resets the throttle, and a tap must land even on a turning globe.
     if (moving && lastPick.current !== 0) {
-      setHovered(-1);
+      if (!touching.current) setHovered(-1);
       return;
     }
     // Picking during a fly-to is wasted work and adds a readback stall to the
