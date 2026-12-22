@@ -49,7 +49,7 @@ export function html(parts: TemplateStringsArray, ...values: readonly HtmlValue[
  * model that reads the page would.
  */
 export function plain(text: string): string {
-  return text.replace(/\s/g, ' ').replace(/[\p{Cc}\p{Cf}\p{Co}\u{E0100}-\u{E01EF}]/gu, '');
+  return text.replace(/\s/g, ' ').replace(/[\p{Cc}\p{Cf}\p{Co}\p{Default_Ignorable_Code_Point}]/gu, '');
 }
 
 const JSON_ESCAPES = /[<>&\u2028\u2029]/g;

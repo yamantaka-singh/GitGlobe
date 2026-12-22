@@ -59,6 +59,8 @@ describe('plain', () => {
     expect(plain('a\u0000b\u001b[31m\u009fc')).toBe('ab[31mc');
     expect(plain('\u202aa\u202e\u2066b\u2069\u200e\u200f\u061c')).toBe('ab');
     expect(plain('x\u200b\u{E0001}\u{E0049}\u{E006E}\u{E007F}y\u{E0100}\u{E01EF}z\ue000')).toBe('xyz');
+    // Variation selectors, a joiner, Hangul fillers and unassigned tags.
+    expect(plain('p\ufe00\ufe0f\u034f\u115f\u3164\u{E0000}\u{E0002}\u{E001F}q')).toBe('pq');
   });
 
   it('turns every kind of white space into spaces, so words stay apart', () => {
