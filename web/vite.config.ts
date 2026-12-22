@@ -2,8 +2,19 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
+import { SITE_URL } from './src/pages/site';
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      name: 'site-url',
+      transformIndexHtml: {
+        order: 'pre',
+        handler: (html: string) => html.replaceAll('__SITE_URL__', SITE_URL),
+      },
+    },
+  ],
   build: {
     target: 'es2022',
     rollupOptions: {
