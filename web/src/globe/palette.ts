@@ -1,130 +1,57 @@
 /**
- * Colour — an emission nebula.
+ * Every colour on the globe, as ink on paper.
  *
- * The body was an ice giant: latitudinal banding, methane cirrus, dark storm
- * ovals, lit by a sun. A nebula is the opposite object in every respect that
- * matters to a renderer, and the palette has to change with it:
- *
- *  1. **It emits, it does not reflect.** There is no albedo and no terminator.
- *     Brightness tracks density and ionisation, not the angle to a light.
- *  2. **Hue encodes excitation.** Real emission nebulae are not one colour:
- *     ionised hydrogen glows crimson-magenta, doubly-ionised oxygen glows
- *     teal. That two-hue tension is the thing that reads as "nebula" — a
- *     single-hue cloud reads as smoke.
- *  3. **Dust is foreground, not absence.** The dark rifts are opaque dust
- *     lanes in front of the glow, so they are near-black and hard-edged, not
- *     a fade to the background.
- *
- * The one rule carried over unchanged: everything here stays under roughly
- * 0.55 luminance. A hundred thousand nodes have to remain the brightest things
- * on screen, and a nebula is far easier to accidentally blow out than a planet
- * because it is emissive everywhere rather than only on the lit half.
+ * The page is a printed atlas plate: a flat paper sphere, one ink per region,
+ * and thin lines. Blending is never additive, so a colour here is the colour
+ * that reaches the screen. `index.css` holds the matching tokens
+ * for the interface; PAPER and INK must stay equal to `--paper` and `--ink`.
  */
 
 type RGB = readonly [number, number, number];
 
-export const PLANET_SURFACE = {
-  /** The void between filaments. Almost pure black for an OLED techy look. */
-  deep: [0.008, 0.008, 0.016] as RGB,
-  /** Base gas: Very dark indigo/blue to keep the background clean. */
-  mid: [0.005, 0.005, 0.015] as RGB,
-  /** Mid-density emission — Dimmed techy cyan so dots pop. */
-  light: [0.01, 0.05, 0.06] as RGB,
-  /** Hot cores — Faint vivid cyan. */
-  pale: [0.02, 0.08, 0.08] as RGB,
-  /** Ionisation fronts — Dimmed neon magenta/pink for a subtle sharp contrast. */
-  cirrus: [0.08, 0.01, 0.05] as RGB,
-  /** Dust lanes. Opaque and near black to cut sharply through the neon. */
-  storm: [0.004, 0.004, 0.008] as RGB,
-} as const;
+/** '#rrggbb' to 0-1 channels. Raw sRGB: these shaders do no colour conversion. */
+export const rgbOf = (hex: string): RGB => [
+  parseInt(hex.slice(1, 3), 16) / 255,
+  parseInt(hex.slice(3, 5), 16) / 255,
+  parseInt(hex.slice(5, 7), 16) / 255,
+];
+
+export const PAPER = '#faf9f5';
+export const INK = '#141413';
+
+/** A shade under the page, darkening at the limb so the disc reads as a ball. */
+export const GLOBE = { body: '#f0eee6', edge: '#d6d3c6' } as const;
 
 /**
- * Per-domain tints for the great gas concentrations.
+ * One ink per region, in the fixed order of `domains` in the manifest.
  *
- * These are the SAME TWELVE HUES as `DOMAIN_PALETTE` in `shaders.ts`, pulled
- * down in luminance and mixed toward the nebula's base indigo. That pairing is
- * the point: a domain's nodes and the medium they sit in now share a hue, so
- * the territory reads as those repositories' own region rather than as an
- * unrelated stripe of colour underneath them. Previously the two palettes were
- * chosen independently — nodes warm, terrain uniformly blue-violet — and a
- * territory's colour therefore told you nothing about the nodes on it.
- *
- * The old set stayed inside one hue family so a *planet* would read as one
- * body. A nebula has no body to hold together; it is a medium, and a medium can
- * carry hue variation without falling apart. So the constraint that forced
- * every domain toward blue is gone, and twelve distinguishable hues fit.
- *
- * Luminance lands between 0.28 and 0.41 — well under the 0.55 ceiling, so the
- * nodes still win.
+ * Found by search, not by eye: the smallest OKLab distance between any two inks
+ * was maximised for normal, deuteranopic, protanopic and tritanopic vision, and
+ * every ink keeps 3:1 contrast against the globe. The order then puts the most
+ * different inks on regions that touch. Swapping one by hand undoes both.
  */
-export const DOMAIN_TERRAIN_TINT: readonly RGB[] = [
-  [0.10, 0.05, 0.09] as RGB, // AI / ML
-  [0.11, 0.08, 0.10] as RGB, // Web frontend
-  [0.10, 0.06, 0.05] as RGB, // Data and storage
-  [0.11, 0.09, 0.07] as RGB, // Infrastructure
-  [0.07, 0.07, 0.05] as RGB, // Languages and compilers
-  [0.07, 0.10, 0.10] as RGB, // Systems and embedded
-  [0.01, 0.08, 0.09] as RGB, // Data engineering
-  [0.04, 0.10, 0.13] as RGB, // Security
-  [0.03, 0.07, 0.12] as RGB, // Graphics and games
-  [0.09, 0.09, 0.13] as RGB, // Mobile
-  [0.08, 0.06, 0.12] as RGB, // Automation and tooling
-  [0.11, 0.08, 0.13] as RGB, // Science and numerics
+export const DOMAIN_PALETTE: readonly string[] = [
+  '#326a9a', // Android and Kotlin
+  '#71477a', // Game development
+  '#aa4d7a', // iOS and macOS
+  '#48188f', // Cloud and databases
+  '#3842ac', // Data science, HTML (mixed)
+  '#89651c', // Security and blockchain
+  '#cf6e4e', // PHP and Node.js
+  '#5d8dbd', // Rust, Linux and CLI
+  '#555e3e', // Ruby, R and Julia
+  '#788c5d', // Deep learning
+  '#523a1c', // React, Flutter, AI agents (mixed)
+  '#223d70', // Editors and desktops
 ];
 
 /**
- * Night-side glow. On a gas giant there are no cities — this is aurora and
- * storm luminance, which is both physically reasonable and the thing that keeps
- * the dark limb from becoming a dead black crescent.
+ * Line colour by relationship, indexed by edge kind. The detail panel shows the
+ * same two colours beside "Dependencies" and "Dependents".
  */
-export const CITY_LIGHT: RGB = [0.451, 0.855, 1.0];
-
-/**
- * Atmosphere Outline
- * A solid black border/silhouette.
- */
-export const ATMOSPHERE = {
-  edge: [0.0, 0.0, 0.0] as RGB, // Pure black
-  rim: [0.0, 0.0, 0.0] as RGB, // Pure black
-  scatter: [0.0, 0.0, 0.0] as RGB,
-} as const;
-
-/**
- * Arc colour by relationship type — the semantics of an edge, not decoration.
- *
- * Every arc was previously one colour, which meant the wires carried exactly
- * one bit: connected or not. The database has distinguished three kinds since
- * migration 002 and the renderer simply never saw them.
- *
- * The assignment is not arbitrary:
- *
- *  - **depends_on** is amber. It is the only DIRECTED relationship of the
- *    three — A needs B — and the travelling pulse already reads as flow along
- *    the wire. Warm reads as active, and amber is the one hue with no
- *    counterpart in the nebula behind it, so hard structural facts never
- *    camouflage against the medium.
- *  - **similar_to** is cyan. Semantic kinship is symmetric and passive, and
- *    cool recedes. It is also the most numerous kind by a wide margin, so it
- *    has to be the quietest or the globe turns into a ball of string.
- *  - **used_with** is violet. Co-occurrence sits between the two: evidence of
- *    a real relationship, but observed rather than declared.
- *
- * All three are brighter than the 0.55 surface ceiling because an arc has to
- * be legible crossing a lit region of the medium.
- */
-export const ARC_KIND_COLOR: readonly RGB[] = [
-  [1.0, 0.671, 0.259] as RGB, // 0 depends_on (outdegree) — amber
-  [0.302, 0.788, 0.847] as RGB, // 1 similar_to — cyan
-  [0.706, 0.510, 0.973] as RGB, // 2 used_with — violet
-  [0.9, 0.2, 0.5] as RGB,       // 3 dependent_on (indegree) — magenta
+export const ARC_KIND_COLOR: readonly string[] = [
+  '#b5502f', // 0 depends_on: what the selected project uses
+  '#b0aea5', // 1 similar_to: not drawn
+  '#8a887e', // 2 used_with
+  '#326a9a', // 3 dependent_on: what uses the selected project
 ];
-
-/** Deep space: Pure black void so the starry globe stands out. */
-export const SPACE: RGB = [0.0, 0.0, 0.0];
-
-/** Nebula clouds in the background — removed for Alien X vibe. */
-export const NEBULA = {
-  warm: [0.0, 0.0, 0.0] as RGB, 
-  cool: [0.0, 0.0, 0.0] as RGB, 
-  core: [0.0, 0.0, 0.0] as RGB, 
-} as const;

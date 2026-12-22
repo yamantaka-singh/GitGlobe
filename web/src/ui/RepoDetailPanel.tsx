@@ -5,11 +5,11 @@ import { loadRepo } from '../data/repos';
 import { linksOf, type RepoLinks } from '../graph/links';
 import { identityOf, repoIdentity } from '../repo/names';
 import { describeRank, scoresFor } from '../repo/scores';
-import { DOMAIN_PALETTE } from '../globe/shaders';
+import { ARC_KIND_COLOR, DOMAIN_PALETTE } from '../globe/palette';
 import { globeCamera } from '../camera/Rig';
 import { useQuery } from '@tanstack/react-query';
-import { useState, useEffect, useMemo } from 'react';
-import { motion } from 'framer-motion';
+import { Fragment, useState, useEffect, useMemo } from 'react';
+import { X } from 'lucide-react';
 import { group } from './num';
 
 /** Hubs have thousands of links; the list is for browsing, the count is exact. */
@@ -17,10 +17,11 @@ const MAX_LISTED = 500;
 
 const NO_LINKS: RepoLinks = { dependents: [], dependencies: [], alternatives: [] };
 
-function rgb(i: number) {
-  const c = DOMAIN_PALETTE[i % DOMAIN_PALETTE.length];
-  return `rgb(${Math.round(c[0] * 255)}, ${Math.round(c[1] * 255)}, ${Math.round(c[2] * 255)})`;
-}
+/** The two link lists, with the colour their lines have on the globe. */
+const LISTS = [
+  { key: 'dependents', label: 'Dependents', line: ARC_KIND_COLOR[3] },
+  { key: 'dependencies', label: 'Dependencies', line: ARC_KIND_COLOR[0] },
+] as const;
 
 /**
  * All hooks are called unconditionally at the top of this component,
@@ -48,7 +49,7 @@ export function RepoDetailPanel() {
   // Null while loading, on failure, and for a repository GitHub does not show.
   const repo = data && !data.missing ? data : null;
 
-  const [showList, setShowList] = useState<'dependents' | 'dependencies' | 'alternatives' | null>(null);
+  const [showList, setShowList] = useState<'dependents' | 'dependencies' | null>(null);
 
   /**
    * On a phone the panel is a bottom sheet capped at 50vh — half the screen —
@@ -84,8 +85,6 @@ export function RepoDetailPanel() {
   // that number understated standing by roughly 500x while reading as global.
   const scores = scoresFor(selectedId);
 
-  const colour = domain === null ? '#94A3B8' : rgb(domain);
-  const domainName = domain === null ? '—' : (domains[domain] ?? '—');
   const url = `https://github.com/${identity.fullName}`;
 
   const description = isLoading ? 'Loading…' : (repo?.description ?? '—');
@@ -113,7 +112,9 @@ export function RepoDetailPanel() {
 
   const activity = repo?.pushedAt ? activityLabel(repo.pushedAt, repo.checkedAt) : null;
   const isArchived = repo?.archived ?? false;
-  const license = repo?.license ?? null;
+  const facts = repo
+    ? [`${group(repo.stars)} stars`, repo.language, repo.license, activity].filter(Boolean)
+    : [];
 
   const activeList = showList ? links[showList].slice(0, MAX_LISTED) : [];
 
@@ -125,191 +126,129 @@ export function RepoDetailPanel() {
   };
 
   return (
-    <motion.div 
-      className={`detail-panel${expanded ? "" : " detail-panel--peek"}`} 
-      role="dialog" 
-      aria-label="Repository Details"
-      initial={{ opacity: 0, y: 40, scale: 0.95 }}
-      animate={{ opacity: 1, y: 0, scale: 1, transition: { type: 'spring' as const, damping: 22, stiffness: 150 } }}
-      exit={{ opacity: 0, y: 30, scale: 0.95, transition: { duration: 0.2 } }}
+    <div
+      className={`detail-panel card${expanded ? '' : ' detail-panel--peek'}`}
+      role="dialog"
+      aria-label="Project details"
     >
-      <button
-        className="detail-panel__close"
-        onClick={() => setSelected(-1)}
-        aria-label="Close details"
-      >
-        ×
+      <button className="btn detail-panel__close" onClick={() => setSelected(-1)} aria-label="Close details">
+        <X size={18} strokeWidth={1.5} aria-hidden="true" />
       </button>
 
-      <div className="detail-panel__header">
-        <span className="dot" style={{ background: colour }} />
-        <h2 className="detail-panel__title">{identity.name}</h2>
-      </div>
-      <div className="detail-panel__org">{identity.org}</div>
-
+      <header>
+        <h2>{identity.name}</h2>
+        <span className="muted">{identity.org}</span>
+        {domain !== null && (
+          <span className="region">
+            <span className="swatch" style={{ background: DOMAIN_PALETTE[domain] }} />
+            {domains[domain] ?? '—'}
+          </span>
+        )}
+      </header>
 
       {isError && (
-        <p className="detail-panel__error" role="alert">
-          Couldn't load this repository's details.
-          <span className="muted"> {(error as Error)?.message || 'Request failed'}</span>
+        <p className="alert" role="alert">
+          Couldn't load this project's details. {(error as Error)?.message || 'Request failed'}
         </p>
       )}
 
       {data?.missing && (
-        <p className="detail-panel__error" role="status">
+        <p className="alert" role="status">
           This repository is not available on GitHub.
         </p>
       )}
 
-      {summary ? (
-        <>
-          <p className="detail-panel__desc">{summary}</p>
-          <p className="detail-panel__attribution">
-            AI-generated from the README — may be inaccurate.{' '}
-            <a href={`${url}#readme`} target="_blank" rel="noopener noreferrer">
-              Read the README
-            </a>
-          </p>
-        </>
-      ) : (
-        (isLoading || repo) && <p className="detail-panel__desc">{description}</p>
-      )}
-
-      {(license || activity || isBeginnerFriendly || isArchived) && (
-        <div className="detail-panel__badges">
-          {isArchived && <span className="badge badge--warn">Archived</span>}
-          {isBeginnerFriendly && <span className="badge badge--good">Beginner friendly</span>}
-          {activity && <span className="badge">{activity}</span>}
-          {license && <span className="badge">{license}</span>}
+      {/* One block, so the phone peek hides the notice together with the summary it is about. */}
+      {(summary || isLoading || repo) && (
+        <div className="detail-panel__desc">
+          <p>{summary ?? description}</p>
+          {summary && (
+            <p className="note">
+              AI-generated from the README, so it may be inaccurate.{' '}
+              <a href={`${url}#readme`} target="_blank" rel="noopener noreferrer">
+                Read the README
+              </a>
+            </p>
+          )}
         </div>
       )}
 
       {repo && (
-        <>
-          <div className="detail-panel__meta" style={{ color: '#FFFFFF' }}>
-            <span className="meta-item">
-              <span className="meta-icon" style={{ color: '#FACC15' }}>★</span>{' '}
-              {group(repo.stars)}
-            </span>
-            <span className="meta-item">
-              <span className="meta-icon" style={{ color: colour }}>●</span>{' '}
-              {repo.language ?? 'Unknown'}
-            </span>
-          </div>
-          <p className="detail-panel__attribution">Checked {formatDay(repo.checkedAt)}</p>
-        </>
+        <div>
+          {(isBeginnerFriendly || isArchived) && (
+            <p className="detail-panel__flags">
+              {isArchived && <strong className="is-bad">Archived</strong>}
+              {isBeginnerFriendly && <strong className="is-good">Beginner friendly</strong>}
+            </p>
+          )}
+          <p>{facts.join(' · ')}</p>
+          <p className="note">Checked {formatDay(repo.checkedAt)}</p>
+        </div>
       )}
 
-      <button
-        className="detail-panel__expand"
-        onClick={() => setExpanded((v) => !v)}
-        aria-expanded={expanded}
-      >
-        {expanded ? 'Less ▲' : 'More ▼'}
-      </button>
+      <div className="detail-panel__actions">
+        {!data?.missing && (
+          <a href={url} target="_blank" rel="noopener noreferrer" className="btn btn--primary">
+            View on GitHub
+          </a>
+        )}
+        <button
+          className="btn detail-panel__expand"
+          onClick={() => setExpanded((v) => !v)}
+          aria-expanded={expanded}
+        >
+          {expanded ? 'Less' : 'More'}
+        </button>
+      </div>
 
-      <dl className="detail-panel__stats">
-        <dt>Domain</dt>
-        <dd style={{ color: '#FFFFFF' }}>{domainName}</dd>
-        <dt>Global rank</dt>
+      <dl className="facts">
+        <dt>Rank by stars</dt>
         {/* Ranks load with the band, so an undrawn repository's is unknown, not absent. */}
-        <dd style={{ color: '#FFFFFF' }}>{ref ? describeRank(scores.starRank) : '—'}</dd>
+        <dd>{ref ? describeRank(scores.starRank) : '—'}</dd>
         {scores.score !== undefined && (
           <>
             <dt>Score</dt>
-            <dd style={{ color: '#FFFFFF' }}>
-              {scores.score.toFixed(1)}
-              <span style={{ opacity: 0.55 }}> / 100</span>
-            </dd>
+            <dd>{scores.score.toFixed(1)} of 100</dd>
           </>
         )}
         {scores.brain !== undefined && (
           <>
             <dt>Quality</dt>
-            <dd style={{ color: '#FFFFFF' }}>
-              {scores.brain.toFixed(1)}
-              <span style={{ opacity: 0.55 }}> / 100</span>
-            </dd>
+            <dd>{scores.brain.toFixed(1)} of 100</dd>
           </>
         )}
-        <dt>Dependents</dt>
-        <dd style={{ color: '#FFFFFF' }}>
-          <button 
-            className="hud-link" 
-            onClick={() => setShowList(showList === 'dependents' ? null : 'dependents')}
-            style={{ textDecoration: 'underline', background: 'none', border: 'none', color: '#fff', cursor: 'pointer', padding: 0 }}
-          >
-            {graph ? group(links.dependents.length) : '…'}
-          </button>
-        </dd>
-        <dt>Dependencies</dt>
-        <dd style={{ color: '#FFFFFF' }}>
-          <button 
-            className="hud-link" 
-            onClick={() => setShowList(showList === 'dependencies' ? null : 'dependencies')}
-            style={{ textDecoration: 'underline', background: 'none', border: 'none', color: '#fff', cursor: 'pointer', padding: 0 }}
-          >
-            {graph ? group(links.dependencies.length) : '…'}
-          </button>
-        </dd>
-        <dt>Alternatives</dt>
-        <dd style={{ color: '#FFFFFF' }}>
-          <button 
-            className="hud-link" 
-            onClick={() => setShowList(showList === 'alternatives' ? null : 'alternatives')}
-            style={{ textDecoration: 'underline', background: 'none', border: 'none', color: '#fff', cursor: 'pointer', padding: 0 }}
-          >
-            {graph ? group(links.alternatives.length) : '…'}
-          </button>
-        </dd>
-        <dt>Focus Arcs</dt>
-        <dd style={{ color: '#FFFFFF' }}><FocusArcCounter /></dd>
+        {LISTS.map(({ key, label, line }) => (
+          <Fragment key={key}>
+            <dt>
+              {label} <span className="line-key" style={{ background: line }} />
+            </dt>
+            <dd>
+              <button
+                className="link"
+                aria-expanded={showList === key}
+                aria-label={`${label}: ${graph ? group(links[key].length) : 'loading'}`}
+                onClick={() => setShowList(showList === key ? null : key)}
+              >
+                {graph ? group(links[key].length) : '…'}
+              </button>
+            </dd>
+          </Fragment>
+        ))}
       </dl>
 
-      <a
-        href={url}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="detail-panel__link"
-      >
-        View on GitHub
-      </a>
-
       {showList && (
-        <div className="detail-panel__list-container" style={{ marginTop: '1rem', borderTop: '1px solid rgba(255,255,255,0.2)', paddingTop: '0.5rem' }}>
-          <h3 style={{ margin: '0 0 0.5rem 0', fontSize: '0.875rem', color: '#888' }}>
-            {showList === 'dependents' ? 'Dependents' : showList === 'dependencies' ? 'Dependencies' : 'Alternatives'}
-          </h3>
-          <div style={{ maxHeight: '180px', overflowY: 'auto' }}>
-            {activeList.length === 0 && <div style={{ color: '#888', fontSize: '0.8rem' }}>{graph ? 'No edges found.' : 'Loading…'}</div>}
+        <div className="detail-panel__list">
+          <h3>{LISTS.find((l) => l.key === showList)?.label}</h3>
+          {activeList.length === 0 && <p className="note">{graph ? 'None on this map' : 'Loading…'}</p>}
+          <ul>
             {activeList.map((id) => (
-              <button 
-                key={id} 
-                onClick={() => onSelectNode(id)}
-                style={{
-                  display: 'block',
-                  width: '100%',
-                  textAlign: 'left',
-                  background: 'none',
-                  border: 'none',
-                  color: '#fff',
-                  cursor: 'pointer',
-                  padding: '4px 0',
-                  fontSize: '0.875rem'
-                }}
-              >
-                {identityOf(id).fullName}
-              </button>
+              <li key={id}>
+                <button onClick={() => onSelectNode(id)}>{identityOf(id).fullName}</button>
+              </li>
             ))}
-          </div>
+          </ul>
         </div>
       )}
-    </motion.div>
+    </div>
   );
 }
-
-function FocusArcCounter() {
-  const focusArcCount = useGlobeStore((s) => s.focusArcCount);
-  return <>{focusArcCount}</>;
-}
-

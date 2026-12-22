@@ -3,9 +3,9 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 
 import type { LoadedBand } from '../tile/loader';
-import { DOMAIN_PALETTE, PICK_FRAG, PICK_VERT, POINTS_FRAG, POINTS_VERT } from './shaders';
+import { DOMAIN_PALETTE, INK, rgbOf } from './palette';
+import { PICK_FRAG, PICK_VERT, POINTS_FRAG, POINTS_VERT } from './shaders';
 import { PICK_LAYER } from './layers';
-import { SUN_DIR } from './lighting';
 import { useGlobeStore } from '../store/useGlobeStore';
 
 export interface PointCloudHandle {
@@ -62,7 +62,7 @@ export function PointCloud({ band, radius, onReady, onDispose }: Props) {
     // sphere would be nonsense. Set it by hand: the cloud is a shell of `radius`.
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), radius * 1.05);
 
-    const palette = DOMAIN_PALETTE.map(([r, g, b]) => new THREE.Vector3(r, g, b));
+    const palette = DOMAIN_PALETTE.map((hex) => new THREE.Vector3(...rgbOf(hex)));
 
     const shared = {
       uRadius: { value: radius },
@@ -78,21 +78,17 @@ export function PointCloud({ band, radius, onReady, onDispose }: Props) {
         uPalette: { value: palette },
         uHoverIndex: { value: -1 },
         uDimLowSignal: { value: 0.32 },
-        // How much rank widens a node's bloom. Continuous: there is no
-        // threshold, so no node ever crosses a line and changes appearance.
-        uHubGain: { value: 0.8 },
         uDomainFilter: { value: -1 },
-        uSunDir: { value: SUN_DIR.clone() },
-        uNightDim: { value: 0.90 },
+        uInk: { value: new THREE.Vector3(...rgbOf(INK)) },
       },
       vertexShader: POINTS_VERT,
       fragmentShader: POINTS_FRAG,
       transparent: true,
       depthWrite: false,
       depthTest: true,
-      // Additive is what makes dense regions read as nebulae rather than as a
-      // flat sheet of discs. It also means we never need to sort points.
-      blending: THREE.AdditiveBlending,
+      // Ink covers, it does not add. Overlapping dots share a region's colour
+      // nearly everywhere, so drawing them unsorted is not visible.
+      blending: THREE.NormalBlending,
     });
 
     const pick = new THREE.ShaderMaterial({

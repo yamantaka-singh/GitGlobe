@@ -3,7 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 
 import { ARC_FRAG, ARC_VERT } from './arcShaders';
-import { ARC_KIND_COLOR } from './palette';
+import { ARC_KIND_COLOR, INK, rgbOf } from './palette';
 import { useGlobeStore } from '../store/useGlobeStore';
 
 const SEGMENTS = 20;
@@ -27,12 +27,8 @@ export interface ArcEndpoints {
 
 export interface ArcStyle {
   color: THREE.Color;
-  pulseColor: THREE.Color;
-  focusColor: THREE.Color;
   baseAlpha: number;
-  pulseGain: number;
   pulseSpeed: number;
-  pulseWidth: number;
   widthPx: number;
   liftBase: number;
   liftScale: number;
@@ -121,19 +117,15 @@ export class ArcPool {
         uWorldPerPixel: { value: 0.002 },
         uTime: { value: 0 },
         uPulseSpeed: { value: style.pulseSpeed },
-        uPulseWidth: { value: style.pulseWidth },
         uLiftBase: { value: style.liftBase },
         uLiftScale: { value: style.liftScale },
         uFocusNode: { value: -1 },
         uFocusBoost: { value: style.focusBoost },
         uColor: { value: style.color.clone() },
         uKindColor: {
-          value: ARC_KIND_COLOR.map(([r, g, b]) => new THREE.Vector3(r, g, b)),
+          value: ARC_KIND_COLOR.map((hex) => new THREE.Vector3(...rgbOf(hex))),
         },
-        uPulseColor: { value: style.pulseColor.clone() },
-        uFocusColor: { value: style.focusColor.clone() },
         uBaseAlpha: { value: style.baseAlpha },
-        uPulseGain: { value: style.pulseGain },
       },
       vertexShader: ARC_VERT,
       fragmentShader: ARC_FRAG,
@@ -141,7 +133,7 @@ export class ArcPool {
       depthWrite: false,
       // Depth test against the opaque core is what hides arcs on the far side.
       depthTest: true,
-      blending: THREE.AdditiveBlending,
+      blending: THREE.NormalBlending,
       side: THREE.DoubleSide,
     });
   }
@@ -210,14 +202,12 @@ export class ArcPool {
   }
 }
 
+const ink = new THREE.Color(...rgbOf(INK));
+
 export const AMBIENT_STYLE: ArcStyle = {
-  color: new THREE.Color(0.85, 0.45, 0.15), // warm copper
-  pulseColor: new THREE.Color(1.0, 0.85, 0.3), // gold pulse
-  focusColor: new THREE.Color(1.0, 0.4, 0.4), // fiery red
-  baseAlpha: 0.015,
-  pulseGain: 0.36,
-  pulseSpeed: 0.09,
-  pulseWidth: 0.055,
+  color: ink,
+  baseAlpha: 0.16,
+  pulseSpeed: 0,
   widthPx: 1.5,
   liftBase: 0.012,
   liftScale: 0.30,
@@ -225,14 +215,10 @@ export const AMBIENT_STYLE: ArcStyle = {
 };
 
 export const FOCUS_STYLE: ArcStyle = {
-  color: new THREE.Color(1.0, 0.65, 0.2), // bright orange
-  pulseColor: new THREE.Color(1.0, 1.0, 0.9), // almost white hot
-  focusColor: new THREE.Color(1.0, 0.3, 0.3), // intense red
-  baseAlpha: 0.34,
-  pulseGain: 0.95,
-  pulseSpeed: 0.34,
-  pulseWidth: 0.05,
-  widthPx: 8.0,
+  color: ink,
+  baseAlpha: 0.5,
+  pulseSpeed: 0.2,
+  widthPx: 7,
   liftBase: 0.02,
   liftScale: 0.34,
   focusBoost: 0,

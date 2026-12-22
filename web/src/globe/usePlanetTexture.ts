@@ -3,7 +3,7 @@ import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 
 import { BAKE_FRAG, BAKE_VERT, MAX_CLUSTERS } from './planetShaders';
-import { PLANET_SURFACE, DOMAIN_TERRAIN_TINT } from './palette';
+import { PLANET_SURFACE, DOMAIN_TERRAIN_TINT } from './planetPalette';
 import type { TileManifest } from '../tile/loader';
 
 /** Equirectangular bake size by device tier. 2:1 aspect is mandatory. */

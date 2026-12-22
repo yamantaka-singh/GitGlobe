@@ -1,22 +1,17 @@
 import { useEffect, useState } from 'react';
 import * as THREE from 'three';
+import { useShallow } from 'zustand/react/shallow';
 
 import { useGlobeStore } from '../store/useGlobeStore';
 import { globeCamera } from '../camera/Rig';
 import { sceneIndex } from '../globe/Scene';
-import { DOMAIN_PALETTE } from '../globe/shaders';
+import { DOMAIN_PALETTE } from '../globe/palette';
 import { Reticle } from './Reticle';
 import { Intro } from './Intro';
 import { RepoDetailPanel } from './RepoDetailPanel';
 import { SearchBox } from './SearchBox';
 import { Tutorial } from './Tutorial';
 import { group } from './num';
-import { AnimatePresence } from 'framer-motion';
-
-function rgb(i: number) {
-  const c = DOMAIN_PALETTE[i % DOMAIN_PALETTE.length];
-  return `rgb(${Math.round(c[0] * 255)}, ${Math.round(c[1] * 255)}, ${Math.round(c[2] * 255)})`;
-}
 
 function useFps() {
   const [fps, setFps] = useState(0);
@@ -41,14 +36,12 @@ function useFps() {
 }
 
 /**
- * Chrome is deliberately thin.
- *
- * The previous HUD put two dense panels over the scene, which is why it read as
- * a debug tool. Populous keeps almost nothing on screen: a wordmark, a row of
- * category tabs, and the work itself. Everything diagnostic now lives behind a
- * toggle, because it is for us, not for whoever we show this to.
+ * Chrome is deliberately thin: a bar for finding things, and the map's legend.
+ * Diagnostics live behind a toggle.
  */
 export function Hud() {
+  const resetView = () => void globeCamera.reset(useGlobeStore.getState().reducedMotion);
+
   const entered = useGlobeStore((s) => s.entered);
   const activeDomain = useGlobeStore((s) => s.activeDomain);
   const showTelemetry = useGlobeStore((s) => s.showTelemetry);
@@ -59,7 +52,7 @@ export function Hud() {
     const store = useGlobeStore.getState();
     if (index === store.activeDomain) {
       store.setActiveDomain(-1);
-      void globeCamera.reset();
+      resetView();
       return;
     }
     store.setActiveDomain(index);
@@ -86,62 +79,48 @@ export function Hud() {
           onClick={() => {
             useGlobeStore.getState().setActiveDomain(-1);
             useGlobeStore.getState().setSelected(-1);
-            void globeCamera.reset();
+            resetView();
           }}
         >
           GitGlobe
         </button>
 
-        <nav className="tabs">
+        <SearchBox />
+
+        <button className="btn" onClick={() => useGlobeStore.getState().setTutorialOpen(true)}>
+          Help
+        </button>
+
+        <button
+          className="btn"
+          onClick={() => useGlobeStore.getState().setShowTelemetry(!showTelemetry)}
+          aria-pressed={showTelemetry}
+        >
+          Stats
+        </button>
+
+        {/* The map's legend: each region's ink, and a filter for it. */}
+        <nav className="tabs" aria-label="Regions">
           <button
-            className={activeDomain === -1 ? 'is-active' : undefined}
+            aria-pressed={activeDomain === -1}
             onClick={() => {
               useGlobeStore.getState().setActiveDomain(-1);
-              void globeCamera.reset();
+              resetView();
             }}
           >
-            All
+            All regions
           </button>
           {domains.map((d, i) => (
-            <button
-              key={d}
-              className={activeDomain === i ? 'is-active' : undefined}
-              onClick={() => flyToDomain(i)}
-              style={activeDomain === i ? { color: rgb(i), borderBottomColor: rgb(i) } : undefined}
-            >
+            <button key={d} aria-pressed={activeDomain === i} onClick={() => flyToDomain(i)}>
+              <span className="swatch" style={{ background: DOMAIN_PALETTE[i] }} />
               {d}
             </button>
           ))}
         </nav>
-
-        <SearchBox />
-
-        <button
-          className="topbar__help"
-          onClick={() => useGlobeStore.getState().setTutorialOpen(true)}
-          aria-label="How GitGlobe works"
-          title="How GitGlobe works"
-        >
-          ?
-        </button>
-
-        <button
-          className="topbar__toggle"
-          onClick={() => useGlobeStore.getState().setShowTelemetry(!showTelemetry)}
-          aria-pressed={showTelemetry}
-        >
-          {showTelemetry ? '↳ hide stats' : '↳ stats'}
-        </button>
       </header>
 
-      <AnimatePresence mode="wait">
-        {entered && showTelemetry && <Telemetry key="telemetry" />}
-      </AnimatePresence>
-
-      <AnimatePresence>
-        {entered && <RepoDetailPanel />}
-      </AnimatePresence>
-
+      {entered && showTelemetry && <Telemetry />}
+      {entered && <RepoDetailPanel />}
       {entered && <Tutorial />}
       {entered && <CursorReadout />}
     </main>
@@ -151,30 +130,30 @@ export function Hud() {
 function CursorReadout() {
   const selectedId = useGlobeStore((s) => s.selectedId);
   const hoveredId = useGlobeStore((s) => s.hoveredId);
+  const tutorialOpen = useGlobeStore((s) => s.tutorialOpen);
 
-  if (selectedId !== -1) return null;
+  // The walkthrough says the same thing at more length.
+  if (selectedId !== -1 || tutorialOpen) return null;
 
   // Two hints, one per input model, switched in CSS on `(hover: none)`. A phone
   // has no scroll wheel and no hover, so the desktop copy was instructing touch
   // users to do two things their device cannot do.
   return (
-    <div className="readout">
+    <p className="readout">
       {hoveredId >= 0 ? (
-        <span className="muted">↳ click to pin this node and hold its connections</span>
+        'Click to open this project'
       ) : (
         <>
-          <span className="muted readout__pointer">↳ drag to orbit · scroll to zoom · hover a node</span>
-          <span className="muted readout__touch">↳ drag to orbit · pinch to zoom · tap a node</span>
+          <span className="readout__pointer">Drag to turn, scroll to zoom, click to open</span>
+          <span className="readout__touch">Drag to turn, pinch to zoom, tap to open</span>
         </>
       )}
-    </div>
+    </p>
   );
 }
 
 const SHOW_BENCHMARK = true;
 
-import { useShallow } from 'zustand/react/shallow';
-import { motion } from 'framer-motion';
 
 function Telemetry() {
   const fps = useFps();
@@ -210,46 +189,35 @@ function Telemetry() {
   const latest = benchResults[0];
 
   return (
-    <motion.section 
-      className="telemetry"
-      initial={{ opacity: 0, x: -20, filter: 'blur(4px)' }}
-      animate={{ opacity: 1, x: 0, filter: 'blur(0px)', transition: { type: 'spring' as const, damping: 20, stiffness: 100 } }}
-      exit={{ opacity: 0, x: -10, filter: 'blur(2px)', transition: { duration: 0.2 } }}
-    >
-      <span className="telemetry__bracket telemetry__bracket--tl" />
-      <span className="telemetry__bracket telemetry__bracket--br" />
-
-      <dl className="stats">
-        <dt>nodes</dt>
+    <section className="telemetry card" aria-label="Stats">
+      <dl className="facts">
+        <dt>Repositories</dt>
         <dd>{group(totalPoints)}</dd>
-        <dt>bands</dt>
-        <dd>{loadedBands.join(' ') || '—'}</dd>
-        <dt>edges</dt>
+        <dt>Map layers loaded</dt>
+        <dd>{loadedBands.length || '—'}</dd>
+        <dt>Dependencies</dt>
         <dd>{graphMeta ? group(graphMeta.directedEdges) : '—'}</dd>
-        <dt>backbone</dt>
+        <dt>Main lines</dt>
         <dd>{graphReady ? group(ambientArcCount) : '—'}</dd>
-        <dt>focus arcs</dt>
-        <dd className={focusArcCount > 0 ? 'live' : undefined}>{focusArcCount || '—'}</dd>
-        <dt>tier</dt>
+        <dt>Lines for this project</dt>
+        <dd>{focusArcCount || '—'}</dd>
+        <dt>Device tier</dt>
         <dd>{tier}</dd>
-        <dt>fps</dt>
-        <dd className={fps > 0 && fps < 55 ? 'warn' : 'live'}>{fps.toFixed(0)}</dd>
+        <dt>Frames per second</dt>
+        <dd className={fps > 0 && fps < 55 ? 'is-bad' : undefined}>{fps.toFixed(0)}</dd>
       </dl>
 
       {graphMeta && (
         <p className="note">
-          pagerank d=0.85 · {graphMeta.pagerank.iterations} iter ·{' '}
-          {graphMeta.pagerank.converged ? 'converged' : 'CAPPED'}
-          <br />
-          degree med {graphMeta.degree.p50} · p99 {graphMeta.degree.p99} · max{' '}
-          {group(graphMeta.degree.max)}
+          PageRank {graphMeta.pagerank.converged ? 'converged' : 'stopped'} after{' '}
+          {graphMeta.pagerank.iterations} rounds. Links per project: median {graphMeta.degree.p50},
+          99th percentile {graphMeta.degree.p99}, most {group(graphMeta.degree.max)}.
         </p>
       )}
 
       <label className="control">
-        <span>
-          node size <em>{sizeScale}</em>
-        </span>
+        <span>Dot size</span>
+        <output>{sizeScale}</output>
         <input
           type="range"
           min={8}
@@ -266,7 +234,7 @@ function Telemetry() {
           checked={showAmbientArcs}
           onChange={(e) => useGlobeStore.getState().setShowAmbientArcs(e.target.checked)}
         />
-        <span>backbone web</span>
+        Show main dependency lines
       </label>
 
       <label className="control control--check">
@@ -275,37 +243,33 @@ function Telemetry() {
           checked={autoRotate}
           onChange={(e) => useGlobeStore.getState().setAutoRotate(e.target.checked)}
         />
-        <span>auto-rotate</span>
+        Turn the globe slowly
       </label>
 
       {SHOW_BENCHMARK && (
         <>
           <button
-            className="bench"
+            className="btn"
             disabled={benchRunning || totalPoints === 0}
             onClick={() => useGlobeStore.getState().setBenchRunning(true)}
           >
-            {benchRunning ? '◈ measuring — 12s' : '◈ run benchmark'}
+            {benchRunning ? 'Measuring for 12 seconds' : 'Run speed test'}
           </button>
 
           {latest && (
-            <div className={`bench-result ${latest.passed ? 'pass' : 'fail'}`}>
-              <strong>{latest.passed ? 'PASS' : 'FAIL'}</strong>
-              <span>
-                {latest.dropped}/{latest.sampled} frames dropped ({(latest.dropRatio * 100).toFixed(2)}%)
-              </span>
-              <span>
-                {latest.refreshHz.toFixed(0)}Hz display · worst {latest.worst.toFixed(0)}ms
-              </span>
-              <span className="headroom">
-                {latest.headroom}× headroom · {latest.drawCalls} calls ·{' '}
-                {(latest.triangles / 1000).toFixed(0)}k tris
-              </span>
-              <span className="muted">gate: &lt;1% dropped, no frame ≥ 100ms</span>
-            </div>
+            <p className="note" role="status">
+              <strong className={latest.passed ? 'is-good' : 'is-bad'}>
+                {latest.passed ? 'Passed' : 'Failed'}
+              </strong>
+              : {latest.dropped} of {latest.sampled} frames dropped (
+              {(latest.dropRatio * 100).toFixed(2)}%), slowest {latest.worst.toFixed(0)} ms on a{' '}
+              {latest.refreshHz.toFixed(0)} Hz display. {latest.headroom}× headroom,{' '}
+              {latest.drawCalls} draw calls, {(latest.triangles / 1000).toFixed(0)}k triangles. The
+              limit is 1% dropped and no frame over 100 ms.
+            </p>
           )}
         </>
       )}
-    </motion.section>
+    </section>
   );
 }

@@ -117,7 +117,8 @@ export function SearchBox() {
       <input
         type="search"
         className="search-box__input"
-        placeholder="Search repos..."
+        placeholder="Search projects"
+        aria-label="Search projects"
         value={query}
         role="combobox"
         aria-expanded={open}
@@ -134,33 +135,32 @@ export function SearchBox() {
       />
       <button
         type="button"
-        className={`search-box__filter${approachable ? ' is-active' : ''}`}
+        className="btn"
         aria-pressed={approachable}
-        title="Only show beginner-friendly, licensed, actively maintained repos"
+        title="Only show beginner-friendly, licensed, actively maintained projects"
         onClick={() => setApproachable((v) => !v)}
       >
         Beginner friendly
       </button>
 
       {open && (
-        <div 
-          className="search-box__results"
+        <div
+          className="search-box__results card"
           onPointerDown={(e) => e.stopPropagation()}
         >
-          {isLoading && <div className="search-box__msg" role="status">Searching...</div>}
+          {isLoading && <div className="search-box__msg" role="status">Searching…</div>}
           {/* A failed request is not an empty result. This used to render "No
               results found" whether the API returned zero rows or the fetch was
               blocked by CORS, refused, or 500'd — which makes a broken
               deployment indistinguishable from an unlucky query, for the user
               and for anyone debugging it. */}
           {!isLoading && isError && (
-            <div className="search-box__msg search-box__msg--error" role="alert">
-              Search is unavailable.
-              <span className="muted"> {(error as Error)?.message || 'Request failed'}</span>
+            <div className="search-box__msg is-bad" role="alert">
+              Search is unavailable. {(error as Error)?.message || 'Request failed'}
             </div>
           )}
           {!isLoading && !isError && rows.length === 0 && (
-            <div className="search-box__msg" role="status">No results found</div>
+            <div className="search-box__msg" role="status">No projects match</div>
           )}
           {!isLoading && !isError && rows.length > 0 && (
             <ul className="search-box__list" id="search-results" role="listbox">
@@ -178,7 +178,8 @@ export function SearchBox() {
                     }}
                     onClick={() => onSelect(r)}
                   >
-                    <span className="repo-name">{r.org ? `${r.org}/${r.name}` : r.name}</span>
+                    {r.org && <span className="muted">{r.org}/</span>}
+                    {r.name}
                   </button>
                 </li>
               ))}

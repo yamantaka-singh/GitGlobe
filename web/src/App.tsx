@@ -2,7 +2,8 @@ import { Suspense, useEffect, useRef, useState, type ComponentType } from 'react
 import { Canvas } from '@react-three/fiber';
 import * as THREE from 'three';
 
-import { SPACE } from './globe/palette';
+import { PAPER } from './globe/palette';
+import { useGlobeStore } from './store/useGlobeStore';
 
 import { Scene } from './globe/Scene';
 import { Hud } from './ui/Hud';
@@ -51,6 +52,7 @@ export function App() {
   const wrapper = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(true);
   const [webgl] = useState(hasWebGL);
+  const entered = useGlobeStore((s) => s.entered);
   const [contextLost, setContextLost] = useState(false);
   // Bumping this remounts the canvas, which is what actually rebuilds the GPU
   // resources a context loss destroyed.
@@ -95,9 +97,13 @@ export function App() {
   }
 
   return (
-    <div className="app" ref={wrapper}>
+    <div className={entered ? 'app' : 'app app--intro'} ref={wrapper}>
+      {/* `offsetSize`: the first screen moves and scales the canvas with a CSS
+          transform, and the default measurement would resize the buffer to match. */}
       <Canvas
         key={glKey}
+        className="stage"
+        resize={{ offsetSize: true }}
         frameloop={visible ? 'always' : 'never'}
         dpr={[1, 2]}
         gl={{
@@ -110,10 +116,8 @@ export function App() {
         }}
         camera={{ fov: 40, near: 0.0001, far: 100, position: [0, 0.7, 2.6] }}
         onCreated={({ gl }) => {
-          // Not quite black. Pure #000 makes the atmosphere rim look like a
-          // sticker cut out and pasted on; a few points of blue give it
-          // somewhere to fall off to.
-          gl.setClearColor(new THREE.Color(...SPACE), 1);
+          // The same colour as the page, so the canvas has no visible edge.
+          gl.setClearColor(new THREE.Color(PAPER), 1);
 
           // The browser drops the WebGL context on memory pressure and — most
           // commonly — when iOS Safari backgrounds the tab for a while. The
@@ -168,7 +172,7 @@ export function App() {
       </Canvas>
       {contextLost && (
         <div className="app__fallback" role="status">
-          <p>Rendering paused — restoring the globe…</p>
+          <p>Restoring the globe…</p>
           <p className="muted">
             If this doesn't clear in a few seconds, reload the page.
           </p>

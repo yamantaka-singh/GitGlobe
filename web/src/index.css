@@ -1,38 +1,26 @@
-@import url('https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Lora:wght@400;500&family=Poppins:wght@400;500&display=swap');
 
+/* A printed atlas: paper, ink, and colour only where it means something.
+   Region inks live in `globe/palette.ts`. See design-system/gitglobe/MASTER.md. */
 :root {
-  /* Sampled from the reference: black space, periwinkle atmosphere, violet
-     scatter, amber city lights. No cyan anywhere — that was the tell that the
-     old palette was a sci-fi default rather than a considered one. */
-  --bg: #020204;
-  --panel: rgba(4, 5, 12, 0.82);
-  --line: rgba(110, 139, 232, 0.16);
-  --line-strong: rgba(130, 160, 245, 0.42);
-  --text: #eceff6;
-  --muted: #737e97;
-  --cyan: #6e8be8;   /* periwinkle — the atmosphere rim */
-  --violet: #7a66c9;
-  --mint: #9ce0b8;
-  --amber: #ff9c47;  /* city lights */
-  --fail: #ff6b6b;
+  --paper: #faf9f5; /* equal to PAPER in globe/palette.ts */
+  --wash: #e8e6dc; /* selection, hover */
+  --ink: #141413;
+  --ink-2: #5e5c54; /* secondary text, 6.4:1 on paper */
+  --line: rgba(20, 20, 19, 0.12);
+  --edge: #87857a; /* control outlines, 3.5:1 on paper */
+  --accent: #d97757; /* fills only: too light for text on paper */
+  --accent-press: #cd6847;
+  --good: #51613c;
+  --bad: #a3321f;
 
-  /* Design System Tokens */
-  --color-primary: #0F172A;
-  --color-on-primary: #FFFFFF;
-  --color-secondary: #1E293B;
-  --color-accent: #22C55E;
-  --color-background: #020617;
-  --color-foreground: #F8FAFC;
-  --color-muted: #1A1E2F;
-  --color-border: #334155;
-  --color-destructive: #EF4444;
-  --color-ring: #0F172A;
+  --head: Poppins, Arial, sans-serif; /* names, labels, controls */
+  --body: Lora, Georgia, serif; /* sentences */
 
-  /* Editorial sans for names and headlines, mono strictly for telemetry. */
-  --sans: "Space Grotesk", "Helvetica Neue", Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --inter: "Inter", "Helvetica Neue", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --mono: "Fira Code", ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
-  color-scheme: dark;
+  --bar: 64px; /* height of the top bar */
+  --gap: 24px; /* page edge */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  color-scheme: light;
 }
 
 * {
@@ -44,22 +32,187 @@ body,
 #root {
   margin: 0;
   height: 100%;
-  background: var(--bg);
-  color: var(--text);
-  font: 400 13px/1.6 var(--inter);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 16px/1.5 var(--body);
   overflow: hidden;
 }
+
+h1,
+h2,
+h3,
+p,
+ul,
+dl,
+dd {
+  margin: 0;
+  padding: 0;
+}
+
+ul {
+  list-style: none;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--head);
+  font-weight: 500;
+}
+
+strong {
+  font-weight: 500;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+
+button {
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.muted {
+  color: var(--ink-2);
+}
+
+.is-good {
+  color: var(--good);
+}
+
+.is-bad {
+  color: var(--bad);
+}
+
+/* ------------------------------------------------------------ shared parts */
+
+.btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 12px;
+  font: 400 14px/20px var(--head);
+  white-space: nowrap;
+  text-decoration: none;
+  border-radius: 8px;
+  transition: background-color 150ms var(--ease);
+}
+
+.btn:hover,
+[aria-pressed='true'] {
+  background: var(--wash);
+}
+
+/* The fill alone is too faint to say "on", and a tapped button keeps it. */
+[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+.btn--primary {
+  padding: 0 16px;
+  font-weight: 500;
+  background: var(--accent);
+}
+
+.btn--primary:hover {
+  background: var(--accent-press);
+}
+
+.btn:disabled {
+  color: var(--ink-2);
+  background: var(--wash);
+  cursor: default;
+}
+
+.card {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(20, 20, 19, 0.08);
+  pointer-events: auto;
+}
+
+/* A region's ink, the same wherever the region is named. */
+.swatch {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+.region {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 400 14px/20px var(--head);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 16px;
+  font-size: 15px;
+  line-height: 24px;
+  font-variant-numeric: lining-nums;
+}
+
+.facts dt {
+  color: var(--ink-2);
+}
+
+.facts dd {
+  text-align: right;
+}
+
+.note {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ink-2);
+}
+
+.alert {
+  padding: 12px;
+  font-size: 15px;
+  color: var(--bad);
+  border: 1px solid currentColor;
+  border-radius: 8px;
+}
+
+/* ------------------------------------------------------------------- globe */
 
 .app {
   position: relative;
   height: 100%;
+  overflow: hidden;
 }
 
 .app canvas {
   display: block;
   touch-action: none;
+}
+
+.stage {
+  transition: transform 900ms var(--ease);
+}
+
+/* The first screen sets the globe beside the text. This moves the canvas, not
+   the camera. */
+.app--intro .stage {
+  transform: translateX(23%) scale(1.5);
 }
 
 .hud {
@@ -68,429 +221,397 @@ body,
   pointer-events: none;
 }
 
-.muted {
-  color: var(--muted);
+.app__fallback {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  width: min(480px, 100% - 48px);
+  height: fit-content;
+  margin: auto;
+  padding: 24px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
 }
 
-button {
-  font: inherit;
-  color: inherit;
-  background: none;
-  border: 0;
-  border-radius: 0;
-  cursor: pointer;
+.app__fallback h1 {
+  font-size: 20px;
+  line-height: 28px;
 }
 
-button:focus-visible {
-  outline: 1px solid var(--cyan);
-  outline-offset: 3px;
+.app__fallback p + p,
+.app__fallback h1 + p {
+  margin-top: 12px;
 }
 
-/* ---------------------------------------------------------------- intro */
+/* ------------------------------------------------------------ first screen */
 
 .intro {
   position: absolute;
   inset: 0;
+  z-index: 11;
   display: flex;
-  align-items: center;
-  /* `body` is `overflow: hidden` (the globe must not scroll), so this panel is
-     the only thing that can scroll — and it did not. Centred content taller
-     than the viewport overflowed equally off both ends with no way to reach it,
-     which is why the team row and its GitHub/LinkedIn links were cut off the
-     bottom on phones and short laptop windows.
-
-     `auto` margins on the inner block keep the centred look while letting the
-     box grow past the viewport, which plain `align-items: center` will not do:
-     a centred flex item overflowing its container is unreachable in the start
-     direction. Safe-area padding keeps the last row clear of the iOS home
-     indicator. */
+  /* `body` does not scroll, so a short window needs this box to. `auto` margins
+     on the inner block centre it and still let it grow past the viewport. */
   overflow-y: auto;
   overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
   padding: max(24px, env(safe-area-inset-top)) clamp(24px, 7vw, 120px)
     max(24px, env(safe-area-inset-bottom));
-  background: linear-gradient(100deg, rgba(0, 0, 0, 0.94) 0%, rgba(0, 0, 0, 0.72) 46%, rgba(0, 0, 0, 0) 78%);
-  pointer-events: auto;
-  transition: opacity 600ms ease, transform 600ms ease;
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 300ms var(--ease),
+    visibility 300ms;
 }
 
-.intro--leaving {
-  opacity: 0;
-  transform: translateX(-24px);
-  pointer-events: none;
+.app--intro .intro {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .intro__inner {
-  max-width: 560px;
-  /* Keeps the vertical centring on tall screens, but lets the block start at
-     the top and scroll once it is taller than the viewport. */
+  width: clamp(320px, 40vw, 520px);
   margin: auto 0;
-  /* A flex item defaults to `min-width: auto`, which refuses to shrink below
-     the widest thing inside it. The team row is 467px of unwrappable avatars,
-     so on a 375px phone the whole intro was pinned at 467px and every line of
-     copy was clipped mid-word. `max-width` alone cannot undo that. */
-  min-width: 0;
-}
-
-.intro__eyebrow {
-  margin: 0 0 22px;
-  font-family: var(--mono);
-  font-size: 11px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--cyan);
+  /* Paper under the text, feathered, for windows where the globe reaches it. */
+  background: var(--paper);
+  box-shadow: 0 0 24px 24px var(--paper);
 }
 
 .intro__headline {
-  margin: 0 0 22px;
-  font-family: var(--sans);
-  font-size: clamp(38px, 6.2vw, 74px);
-  font-weight: 500;
-  line-height: 1.03;
-  letter-spacing: -0.04em;
+  font-size: clamp(34px, 4.2vw, 60px);
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
 }
 
 .intro__body {
   max-width: 44ch;
-  margin: 0 0 34px;
-  font-size: 15px;
-  line-height: 1.65;
-  color: var(--muted);
+  margin: 24px 0 32px;
+  font-size: 19px;
+  line-height: 30px;
+  color: var(--ink-2);
 }
 
-/* Same palette, better button. It was a hairline rectangle with no fill, which
-   at full width on a phone reads as an empty box rather than the primary
-   action. Rounded, given a faint fill drawn from the existing periwinkle, and
-   lifted on hover — no new colours introduced. */
 .intro__start {
-  padding: 14px 28px;
-  font-family: var(--mono);
-  font-size: 13px;
-  letter-spacing: 0.08em;
-  border: 1px solid var(--line-strong);
-  border-radius: 10px;
-  background: linear-gradient(180deg, rgba(110, 139, 232, 0.14), rgba(110, 139, 232, 0.06));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  transition: background 180ms cubic-bezier(0.4, 0, 0.2, 1),
-    color 180ms cubic-bezier(0.4, 0, 0.2, 1),
-    border-color 180ms cubic-bezier(0.4, 0, 0.2, 1),
-    box-shadow 180ms cubic-bezier(0.4, 0, 0.2, 1),
-    transform 120ms cubic-bezier(0.4, 0, 0.2, 1);
+  min-height: 48px;
+  padding: 0 24px;
+  font-size: 16px;
 }
 
-.intro__start:active:not(:disabled) {
-  transform: scale(0.98);
-  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.35);
-}
-
-.intro__start:hover:not(:disabled) {
-  color: #000;
-  background: var(--cyan);
-  border-color: var(--cyan);
-  box-shadow: 0 6px 22px rgba(110, 139, 232, 0.32);
-}
-
-.intro__start:disabled {
-  color: var(--muted);
-  border-color: var(--line);
-  cursor: default;
-}
-
-.intro__error {
-  padding: 10px 12px;
-  font-family: var(--mono);
-  font-size: 12px;
-  color: var(--fail);
-  border: 1px solid rgba(255, 107, 107, 0.35);
-}
-
-.intro__meta {
+.intro__team {
   display: flex;
-  gap: 42px;
-  margin: 46px 0 0;
-  font-family: var(--mono);
-  font-size: 11px;
+  flex-wrap: wrap;
+  gap: 16px 40px;
+  margin-top: 64px;
 }
 
-.intro__meta dt {
-  color: var(--muted);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  font-size: 9px;
+.intro__team li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
-.intro__meta dd {
-  margin: 4px 0 0;
-  font-variant-numeric: tabular-nums;
+.intro__team img {
+  display: block;
+  object-fit: cover;
+  border-radius: 50%;
 }
 
-/* ---------------------------------------------------------------- topbar */
+.intro__team a {
+  margin-right: 12px;
+  font-size: 15px;
+  color: var(--ink-2);
+}
+
+.intro__team a:hover {
+  color: var(--ink);
+}
+
+.intro__name {
+  display: block;
+  font: 500 14px/20px var(--head);
+}
+
+/* ----------------------------------------------------------------- top bar */
 
 .topbar {
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
+  inset: 0 0 auto;
+  z-index: 10;
   display: flex;
-  gap: 26px;
   align-items: center;
-  padding: 18px clamp(16px, 3vw, 34px);
+  gap: 8px;
+  min-height: var(--bar);
+  padding: 0 var(--gap);
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
   pointer-events: auto;
-  transition: opacity 500ms ease 200ms;
+  transition:
+    opacity 300ms var(--ease),
+    visibility 300ms;
 }
 
 .topbar--hidden {
+  visibility: hidden;
   opacity: 0;
-  pointer-events: none;
-  transition-delay: 0ms;
 }
 
 .wordmark {
-  flex: none;
-  font-size: 15px;
-  font-weight: 500;
-  letter-spacing: -0.02em;
-  color: var(--color-accent);
+  margin-right: auto;
+  font: 500 18px/36px var(--head);
 }
 
+/* The legend. A column beside the globe on a wide window, a strip under the
+   bar on anything narrower. */
 .tabs {
+  position: absolute;
+  top: calc(100% + 16px);
+  left: var(--gap);
   display: flex;
-  flex: 1;
-  gap: 2px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.tabs::-webkit-scrollbar {
-  display: none;
+  flex-direction: column;
+  max-height: calc(100vh - var(--bar) - 32px);
+  padding: 8px;
+  overflow: auto;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
 }
 
 .tabs button {
+  display: flex;
   flex: none;
-  padding: 5px 11px 7px;
-  font-size: 12px;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 12px 0 8px;
+  font: 400 13px/20px var(--head);
   white-space: nowrap;
-  color: rgba(110, 139, 232, 0.7);
-  border-bottom: 1px solid transparent;
-  transition: color 150ms cubic-bezier(0.4, 0, 0.2, 1), border-color 150ms cubic-bezier(0.4, 0, 0.2, 1), text-shadow 150ms cubic-bezier(0.4, 0, 0.2, 1), transform 150ms cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.tabs button:active {
-  transform: scale(0.96);
+  border-radius: 4px;
+  transition: background-color 150ms var(--ease);
 }
 
 .tabs button:hover {
-  color: var(--text);
-  text-shadow: 0 0 8px rgba(110, 139, 232, 0.5);
+  background: var(--wash);
 }
 
-.tabs button.is-active {
-  color: var(--text);
-  border-bottom-color: var(--cyan);
-  text-shadow: 0 0 10px rgba(110, 139, 232, 0.8);
-}
+/* ------------------------------------------------------------------ search */
 
-/* Reads as a control rather than stray text, and gets a real 44px touch target
-   on phones without changing where it sits. */
-.topbar__toggle {
-  flex: none;
-  padding: 8px 12px;
-  font-family: var(--mono);
-  font-size: 11px;
-  letter-spacing: 0.05em;
-  color: var(--muted);
-  border: 1px solid transparent;
-  border-radius: 8px;
-  transition: color 150ms cubic-bezier(0.4, 0, 0.2, 1),
-    background 150ms cubic-bezier(0.4, 0, 0.2, 1),
-    border-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.topbar__toggle:hover {
-  color: var(--cyan);
-  background: rgba(110, 139, 232, 0.08);
-  border-color: var(--line);
-}
-
-.topbar__toggle[aria-pressed='true'] {
-  color: var(--text);
-  background: rgba(110, 139, 232, 0.12);
-  border-color: var(--line);
-}
-
-/* ---------------------------------------------------------------- telemetry */
-
-.telemetry {
-  position: absolute;
-  left: clamp(16px, 3vw, 34px);
-  bottom: 76px;
-  width: 244px;
-  padding: 14px 15px;
-  font-family: var(--mono);
-  background: var(--panel);
-  border: 1px solid var(--line);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(24px);
-  pointer-events: auto;
-  transition: transform 150ms cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.telemetry__bracket {
-  position: absolute;
-  width: 8px;
-  height: 8px;
-  border: 1px solid var(--line-strong);
-}
-
-.telemetry__bracket--tl {
-  top: -1px;
-  left: -1px;
-  border-right: 0;
-  border-bottom: 0;
-}
-
-.telemetry__bracket--br {
-  right: -1px;
-  bottom: -1px;
-  border-left: 0;
-  border-top: 0;
-}
-
-.stats {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 1px 12px;
-  margin: 0 0 10px;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
-
-.stats dt {
-  color: var(--muted);
-}
-
-.stats dd {
-  margin: 0;
-  text-align: right;
-}
-
-.stats .live {
-  color: var(--mint);
-}
-
-.stats .warn {
-  color: var(--fail);
-}
-
-.note {
-  margin: 0 0 12px;
-  padding-left: 8px;
-  font-size: 10px;
-  line-height: 1.65;
-  color: var(--muted);
-  border-left: 1px solid var(--line-strong);
-}
-
-.control {
-  display: block;
-  margin-bottom: 9px;
-  font-size: 10px;
-  letter-spacing: 0.05em;
-  color: var(--muted);
-}
-
-.control em {
-  float: right;
-  font-style: normal;
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
-}
-
-.control input[type='range'] {
-  width: 100%;
-  margin-top: 5px;
-  accent-color: var(--cyan);
-}
-
-.control--check {
+.search-box {
+  position: relative;
+  z-index: 1; /* results cover the region strip */
   display: flex;
   gap: 8px;
-  align-items: center;
 }
 
-.control--check input {
-  accent-color: var(--cyan);
+.search-box > .btn {
+  border: 1px solid var(--edge);
 }
 
-.bench {
+.search-box__input {
+  width: 280px;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  font: 400 14px/20px var(--head);
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+}
+
+.search-box__input:focus-visible {
+  outline-offset: -2px;
+}
+
+.search-box__input::placeholder {
+  color: var(--ink-2);
+  opacity: 1;
+}
+
+.search-box__input::-webkit-search-cancel-button {
+  filter: grayscale(1);
+}
+
+.search-box__results {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: 320px;
+  max-height: min(320px, 50vh);
+  padding: 8px;
+  overflow-y: auto;
+}
+
+.search-box__msg {
+  padding: 8px;
+  font-size: 15px;
+}
+
+.search-box__list button {
   width: 100%;
-  margin-top: 6px;
-  padding: 7px 9px;
-  font-size: 11px;
-  letter-spacing: 0.04em;
-  background: rgba(110, 139, 232, 0.06);
-  border: 1px solid var(--line);
-  transition: background 110ms, border-color 110ms, color 110ms;
+  min-height: 36px;
+  padding: 8px;
+  font: 400 14px/20px var(--head);
+  overflow-wrap: anywhere;
+  border-radius: 4px;
 }
 
-.bench:hover:not(:disabled) {
-  color: var(--cyan);
-  background: rgba(110, 139, 232, 0.14);
-  border-color: var(--line-strong);
+/* Arrowing through the list looks identical to hovering it. */
+.search-box__list button:hover,
+.search-box__list button.is-active {
+  background: var(--wash);
 }
 
-.bench:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
+/* ------------------------------------------------------------ project panel */
 
-.bench-result {
+.detail-panel {
+  position: absolute;
+  top: calc(var(--bar) + 16px);
+  right: var(--gap);
+  z-index: 5;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  margin-top: 9px;
-  padding: 9px;
-  font-size: 10px;
-  font-variant-numeric: tabular-nums;
-  border: 1px solid var(--line);
+  gap: 16px;
+  width: 352px;
+  max-height: calc(100vh - var(--bar) - 32px);
+  padding: 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  animation: rise 300ms var(--ease);
 }
 
-.bench-result.pass strong {
-  color: var(--mint);
+.detail-panel header {
+  display: grid;
+  gap: 4px;
+  padding-right: 40px;
 }
 
-.bench-result.fail strong {
-  color: var(--fail);
+.detail-panel h2 {
+  font-size: 22px;
+  line-height: 28px;
+  overflow-wrap: anywhere;
 }
 
-.bench-result .headroom {
-  color: var(--cyan);
+.detail-panel__close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 36px;
+  padding: 0;
 }
 
-/* ---------------------------------------------------------------- readout */
+.detail-panel__desc .note {
+  margin-top: 8px;
+}
+
+.detail-panel__flags {
+  display: flex;
+  gap: 12px;
+  font: 500 14px/24px var(--head);
+}
+
+.detail-panel__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.detail-panel__actions .btn--primary {
+  flex: 1;
+  min-height: 40px;
+}
+
+.detail-panel__expand {
+  display: none;
+}
+
+/* The colour this list's lines have on the globe. */
+.line-key {
+  display: inline-block;
+  width: 16px;
+  height: 2px;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+
+.link {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.detail-panel__list h3 {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.detail-panel__list ul {
+  max-height: 180px;
+  margin-top: 4px;
+  overflow-y: auto;
+}
+
+.detail-panel__list button {
+  width: 100%;
+  padding: 4px 0;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.detail-panel__list button:hover {
+  text-decoration: underline;
+}
+
+/* -------------------------------------------------------------- hover card */
+
+.reticle,
+.reticle svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.reticle line {
+  stroke: var(--ink);
+}
+
+.reticle__card {
+  position: absolute;
+  display: grid;
+  gap: 4px;
+  padding: 12px 16px;
+  line-height: 20px;
+  pointer-events: none;
+}
+
+.reticle__card strong {
+  font: 500 16px/24px var(--head);
+  overflow-wrap: anywhere;
+}
+
+.reticle__card .facts {
+  gap: 0 16px;
+  margin-top: 4px;
+  font-size: 14px;
+}
+
+/* ----------------------------------------------------- hint, help and stats */
 
 .readout {
   position: absolute;
-  bottom: 22px;
+  bottom: 24px;
   left: 50%;
   transform: translateX(-50%);
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  padding: 9px 18px;
-  font-size: 12px;
+  padding: 8px 16px;
+  font-size: 15px;
+  line-height: 20px;
   white-space: nowrap;
-  background: var(--panel);
+  background: var(--paper);
   border: 1px solid var(--line);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 4px 16px rgba(0, 0, 0, 0.3);
-  backdrop-filter: blur(24px);
-  border-radius: 20px;
-  pointer-events: auto;
+  border-radius: 8px;
 }
 
-/* Input-model hints: show the pointer copy by default, swap to the touch copy
-   on devices with no hover. Coarse-pointer devices get the touch wording even
-   at tablet widths, which a width breakpoint alone would miss. */
+/* Coarse-pointer devices get the touch wording even at tablet widths. */
 .readout__touch {
   display: none;
 }
@@ -504,1041 +625,276 @@ button:focus-visible {
   }
 }
 
-.readout i {
-  width: 6px;
-  height: 6px;
-  flex: none;
-}
-
-.readout strong {
-  font-weight: 400;
-  color: var(--cyan);
-}
-
-/* ---------------------------------------------------------------- reticle */
-
-.reticle-root {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.reticle-svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.reticle-pin {
-  position: absolute;
-  width: 0;
-  height: 0;
-}
-
-/* A rotated square with a dark halo, exactly as in the reference. The halo is
-   what keeps it readable over both bright ice and dark ocean — a plain outline
-   disappears against one or the other. */
-.reticle-pin__diamond {
-  position: absolute;
-  left: -8px;
-  top: -8px;
-  width: 16px;
-  height: 16px;
-  border: 1.5px solid;
-  transform: rotate(45deg);
-  box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.85), 0 0 12px rgba(0, 0, 0, 0.6);
-}
-
-.reticle-pin__core {
-  position: absolute;
-  left: -2.5px;
-  top: -2.5px;
-  width: 5px;
-  height: 5px;
-  background: #fff;
-  transform: rotate(45deg);
-}
-
-.reticle-card {
-  position: absolute;
-  width: 232px;
-  padding: 12px 14px;
-  background: rgba(0, 0, 0, 0.9);
-  border: 1px solid;
-  border-left-width: 2px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(24px);
-}
-
-.reticle-card__name {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  font-size: 15px;
-  font-weight: 400;
-  letter-spacing: -0.01em;
-  color: var(--text);
-  word-break: break-all;
-}
-
-.reticle-card__name .dot {
-  width: 6px;
-  height: 6px;
-  flex: none;
-}
-
-.reticle-card__org {
-  margin: 2px 0 10px 14px;
-  font-family: var(--mono);
-  font-size: 10px;
-  color: var(--muted);
-}
-
-.reticle-card__stats {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 1px 10px;
-  margin: 0;
-  font-family: var(--mono);
-  font-size: 10px;
-  font-variant-numeric: tabular-nums;
-}
-
-.reticle-card__stats dt {
-  color: var(--muted);
-}
-
-.reticle-card__stats dd {
-  margin: 0;
-  text-align: right;
-}
-
-.reticle-card__pinned {
-  margin-top: 8px;
-  padding-top: 6px;
-  font-family: var(--mono);
-  font-size: 10px;
-  color: var(--mint);
-  border-top: 1px solid var(--line);
-}
-
-/* ---------------------------------------------------------------- responsive */
-
-/* Tablet: the domain strip is the first thing to lose room, so let it scroll
-   and drop the wordmark rather than wrapping the bar onto two lines. */
-@media (max-width: 1024px) {
-  .topbar {
-    gap: 16px;
-  }
-  .tabs button {
-    padding: 5px 9px 7px;
-    font-size: 11px;
-  }
-}
-
-@media (max-width: 860px) {
-  /* The stats panel used to be `display: none` here, which left the toggle
-     button in the topbar switching a state that could never render anything —
-     the button looked broken because nothing it did was visible. It fits fine
-     at 244px; it just needs a height cap so it cannot run off a short screen. */
-  .telemetry {
-    left: 14px;
-    right: 14px;
-    width: auto;
-    bottom: 68px;
-    max-height: 54vh;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
-  .reticle-card {
-    display: none;
-  }
-  .wordmark {
-    display: none;
-  }
-  .intro {
-    background: linear-gradient(180deg, rgba(2, 2, 4, 0.94) 0%, rgba(2, 2, 4, 0.7) 62%, rgba(2, 2, 4, 0) 100%);
-    align-items: flex-start;
-    padding-top: 13vh;
-  }
-  /* Auto margins beat `align-items`, so the centring trick has to be switched
-     off here or it would undo the top-aligned mobile framing above. */
-  .intro__inner {
-    margin: 0;
-  }
-  .intro__meta {
-    gap: 26px;
-    margin-top: 30px;
-  }
-  .readout {
-    left: 12px;
-    right: 12px;
-    transform: none;
-    justify-content: center;
-    white-space: normal;
-    text-align: center;
-  }
-}
-
-/* Phone: touch targets get bigger, the reticle card is already gone, and the
-   headline has to stop competing with the globe for vertical space. */
-@media (max-width: 560px) {
-  /* One row cannot hold a 200px search field, the stats toggle, and ten domain
-     tabs in 375px. Flexed onto one line the tabs were crushed to 53px holding
-     1371px of content — a scroll strip too narrow to read a single label. So
-     wrap: controls on the first row, the domain strip full-width on the
-     second, where its horizontal scroll is actually usable. */
-  .topbar {
-    padding: 10px 14px;
-    flex-wrap: wrap;
-    gap: 8px 12px;
-  }
-  .topbar__toggle {
-    order: 1;
-    flex: none;
-  }
-  .tabs {
-    order: 2;
-    flex: 1 0 100%;
-    /* Momentum scrolling, and don't let a horizontal swipe on the strip get
-       stolen by the globe's rotate gesture underneath. */
-    touch-action: pan-x;
-    overscroll-behavior-x: contain;
-  }
-  /* 44px minimum touch targets — the desktop paddings land around 28px. */
-  .tabs button {
-    padding: 10px 12px;
-  }
-  .intro__headline {
-    font-size: clamp(30px, 10vw, 44px);
-  }
-  .intro__body {
-    font-size: 14px;
-  }
-  .intro__start {
-    width: 100%;
-    padding: 15px 20px;
-  }
-}
-
-/* Short landscape (phones held sideways) — vertical space is the scarce axis. */
-@media (max-height: 520px) {
-  .intro {
-    padding-top: 6vh;
-  }
-  .intro__meta {
-    display: none;
-  }
-  /* Landscape phone: keep the panel reachable rather than hiding it outright,
-     but give it most of the screen since height is the scarce axis here. */
-  .telemetry {
-    bottom: 56px;
-    max-height: 62vh;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .intro {
-    transition-duration: 1ms;
-  }
-}
-
-/* ---------------------------------------------------------------- detail panel */
-
-.detail-panel {
-  position: absolute;
-  right: clamp(16px, 3vw, 34px);
-  top: 76px;
-  width: 320px;
-  padding: 24px;
-  background: rgba(15, 23, 42, 0.95);
-  border: 1px solid #334155;
-  border-radius: 8px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(24px);
-  pointer-events: auto;
-  font-family: var(--inter);
-  color: #FFFFFF;
-  z-index: 100;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.detail-panel__close {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  width: 24px;
-  height: 24px;
-  font-size: 20px;
-  line-height: 1;
-  color: #94A3B8;
-  background: transparent;
-  border: none;
-  border-radius: 4px;
-  cursor: pointer;
-  transition: color 150ms, background 150ms;
-}
-
-.detail-panel__close:hover {
-  color: #FFFFFF;
-  background: rgba(255, 255, 255, 0.1);
-}
-
-.detail-panel__header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.detail-panel__header .dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex: none;
-}
-
-.detail-panel__title {
-  margin: 0;
-  font-family: var(--sans);
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
-  color: #FFFFFF;
-  word-break: break-word;
-}
-
-.detail-panel__org {
-  margin-top: -12px;
-  font-family: var(--mono);
-  font-size: 12px;
-  color: #94A3B8;
-}
-
-.detail-panel__desc {
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.5;
-  color: #E2E8F0;
-}
-
-/* Marks the sentence above as a machine's reading of someone else's README
-   rather than the authors' own words. Quiet, but never hidden — it is the
-   attribution, so it stays legible rather than decorative. */
-.detail-panel__attribution {
-  margin: 6px 0 0;
-  font-size: 11px;
-  line-height: 1.4;
-  color: #94A3B8;
-}
-
-.detail-panel__attribution a {
-  color: #94A3B8;
-  text-decoration: underline;
-}
-
-.detail-panel__attribution a:hover {
-  color: #E2E8F0;
-}
-
-/* Approachability signals — license, last-push recency, onboarding-friendly.
-   flex-wrap rather than a dedicated narrow-width rule: four short chips wrap
-   cleanly on their own at the 320px panel width and at the 860px bottom-sheet
-   width alike, so this doesn't need its own breakpoint. */
-.detail-panel__badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 10px 0 0;
-}
-
-.badge {
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 500;
-  color: #CBD5E1;
-  background: rgba(148, 163, 184, 0.15);
-  white-space: nowrap;
-}
-
-.badge--good {
-  color: #86EFAC;
-  background: rgba(34, 197, 94, 0.15);
-}
-
-.badge--warn {
-  color: #FCA5A5;
-  background: rgba(239, 68, 68, 0.15);
-}
-
-.detail-panel__meta {
-  display: flex;
-  gap: 16px;
-  font-size: 13px;
-  color: #FFFFFF;
-  font-weight: 500;
-}
-
-.meta-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.meta-icon {
-  font-size: 14px;
-}
-
-.detail-panel__stats {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 6px 16px;
-  margin: 8px 0 0;
-  padding-top: 16px;
-  border-top: 1px solid #334155;
-  font-family: var(--mono);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.detail-panel__stats dt {
-  color: #94A3B8;
-}
-
-.detail-panel__stats dd {
-  margin: 0;
-  text-align: right;
-  font-weight: 500;
-  color: #FFFFFF;
-}
-
-.detail-panel__link {
-  margin-top: 8px;
-  padding: 10px;
-  text-align: center;
-  background: #1E293B;
-  color: #4ADE80;
-  text-decoration: none;
-  font-weight: 600;
-  border: 1px solid #334155;
-  border-radius: 6px;
-  transition: background 150ms, border-color 150ms, color 150ms;
-}
-
-.detail-panel__link:hover {
-  background: #334155;
-  color: #22C55E;
-  border-color: #4ADE80;
-}
-
-@media (max-width: 860px) {
-  .detail-panel {
-    top: auto;
-    bottom: 24px;
-    left: 16px;
-    right: 16px;
-    width: auto;
-    max-height: 50vh;
-    overflow-y: auto;
-    border-radius: 12px;
-    padding: 20px;
-    box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.1);
-    animation: slideUp 300ms cubic-bezier(0.16, 1, 0.3, 1);
-  }
-}
-
-@keyframes slideUp {
-  from { transform: translateY(100%); opacity: 0; }
-  to { transform: translateY(0); opacity: 1; }
-}
-
-/* ---------------------------------------------------------------- search */
-
-.search-box {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-.search-box__input {
-  width: 200px;
-  padding: 8px 12px;
-  background: var(--panel);
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  color: var(--text);
-  font: inherit;
-  transition: border-color 150ms, width 200ms;
-  outline: none;
-}
-
-.search-box__input:focus {
-  width: 280px;
-  border-color: var(--cyan);
-}
-
-.search-box__filter {
-  margin-left: 8px;
-  padding: 8px 10px;
-  background: var(--panel);
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  color: var(--text-muted, #888);
-  font: inherit;
-  font-size: 12px;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: border-color 150ms, color 150ms;
-}
-
-.search-box__filter:hover {
-  border-color: var(--cyan);
-}
-
-.search-box__filter.is-active {
-  border-color: #86EFAC;
-  color: #86EFAC;
-}
-
-.search-box__results {
-  position: absolute;
-  top: calc(100% + 8px);
-  left: 0;
-  width: 280px;
-  max-height: 320px;
-  overflow-y: auto;
-  background: var(--color-primary);
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
-  z-index: 100;
-  pointer-events: auto;
-}
-
-.search-box__msg {
-  padding: 12px;
-  color: var(--muted);
-  text-align: center;
-  font-size: 13px;
-}
-
-.search-box__list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.search-box__list button {
-  width: 100%;
-  padding: 10px 12px;
-  text-align: left;
-  border-bottom: 1px solid var(--color-border);
-  transition: background 150ms;
-}
-
-/* Keyboard highlight reuses the hover fill exactly — arrowing through the list
-   should look identical to hovering it, not introduce a second visual state. */
-.search-box__list button:hover,
-.search-box__list button.is-active {
-  background: var(--color-secondary);
-}
-
-.search-box__list button:last-child {
-  border-bottom: none;
-}
-
-.search-box__list .repo-name {
-  font-weight: 500;
-  color: var(--color-on-primary);
-}
-
-/* ---------------------------------------------------------------- intro team */
-
-.intro__team {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  gap: 32px;
-  margin-top: 48px;
-  padding-top: 32px;
-  border-top: 1px solid var(--line);
-}
-
-.intro__team-member {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 16px;
-}
-
-.intro__team-avatar {
-  width: 108px;
-  height: 108px;
-  border-radius: 50%;
-  object-fit: cover;
-  border: 3px solid var(--line);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
-  transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-}
-
-.intro__team-avatar:hover {
-  transform: scale(1.08);
-}
-
-.intro__team-info {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.intro__team-name {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--cyan);
-  font-family: var(--mono);
-  letter-spacing: 0.03em;
-  min-height: 40px;
-  text-shadow: 0 0 10px rgba(110, 139, 232, 0.4);
-}
-
-.typewriter-cursor {
-  display: inline-block;
-  margin-left: 2px;
-  font-weight: 400;
-  color: var(--line-strong);
-  animation: typewriterBlink 0.8s infinite;
-}
-
-@keyframes typewriterBlink {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0; }
-}
-
-.intro__team-badges {
-  display: flex;
-  flex-direction: row;
-  gap: 14px;
-  margin-top: 4px;
-}
-
-.btn-icon-glossy {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  margin: 0;
-  background: transparent;
-  border: none;
-  box-shadow: none;
-  cursor: pointer;
-  text-decoration: none;
-}
-
-.btn-icon-glossy img {
-  width: 39px;
-  height: 39px;
-  object-fit: contain;
-  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.4));
-  transition: transform 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275), filter 0.25s ease;
-}
-
-.btn-icon-glossy:hover img {
-  transform: translateY(-2px) scale(1.18);
-  filter: drop-shadow(0 0 10px rgba(110, 139, 232, 0.6)) brightness(1.1);
-}
-
-.btn-icon-glossy:active img {
-  transform: translateY(0) scale(0.94);
-}
-
-.btn-icon-glossy:active img {
-  transform: translateY(0) scale(0.94);
-}
-
-/* Phone overrides for everything defined *below* the main responsive block.
-   These live at the end of the file on purpose: `.search-box__input`,
-   `.detail-panel__close` and `.intro__team-avatar` are all declared further
-   down than the `@media (max-width: 560px)` section above, so an override
-   placed up there loses to the base rule on equal specificity and silently
-   does nothing. Same breakpoint, different position in the cascade. */
-@media (max-width: 560px) {
-  /* The search field is width-driven at desktop sizes (200px, 280px on focus).
-     On a phone it has to be the flex item that absorbs the leftover space
-     instead, or the focus animation shoves the stats toggle off-screen. */
-  .search-box {
-    order: 1;
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-  .search-box__input,
-  .search-box__input:focus {
-    flex: 1 1 auto;
-    min-width: 0;
-    width: auto;
-  }
-  /* Full "Beginner friendly" label doesn't fit next to a flexed input on a
-     360px screen — the icon-sized target still does. */
-  .search-box__filter {
-    flex: 0 0 auto;
-    font-size: 0;
-    padding: 8px;
-  }
-  .search-box__filter::before {
-    content: '★';
-    font-size: 14px;
-  }
-  /* Anchored to the viewport rather than the input, so a 280px dropdown can't
-     hang off the right edge of a 375px screen. */
-  .search-box__results {
-    position: fixed;
-    top: 64px;
-    left: 14px;
-    right: 14px;
-    width: auto;
-    max-height: 46vh;
-    z-index: 10000;
-  }
-  /* Result rows land at 41px with the desktop padding — just under the 44px
-     touch minimum, which is exactly the size that produces mis-taps. */
-  .search-box__list button {
-    padding: 13px 12px;
-  }
-  .detail-panel__close {
-    width: 44px;
-    height: 44px;
-    top: 6px;
-    right: 6px;
-  }
-  .intro__team {
-    gap: 18px;
-    margin-top: 32px;
-    padding-top: 22px;
-  }
-  .intro__team-member {
-    flex: 1 1 100%;
-  }
-  .intro__team-avatar {
-    width: 72px;
-    height: 72px;
-  }
-}
-
-/* Short viewports — phones in landscape, where height is the scarce axis.
-   The base dropdown is 320px tall, which overflows a 375px-high window once
-   the topbar is accounted for. Also placed after `.search-box__results` so it
-   actually wins. */
-@media (max-height: 520px) {
-  .search-box__results {
-    max-height: 60vh;
-  }
-  .detail-panel {
-    max-height: 74vh;
-  }
-}
-
-/* Failure surfaces: shown only when WebGL is unavailable or the GL context has
-   been dropped. Deliberately plain and token-driven — it never appears in a
-   healthy session, so it carries no design weight. */
-.app__fallback {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  max-width: min(46ch, calc(100vw - 32px));
-  padding: 24px 28px;
-  text-align: center;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  backdrop-filter: blur(24px);
-  pointer-events: auto;
-  z-index: 200;
-}
-
-.app__fallback h1 {
-  margin: 0 0 12px;
-  font-family: var(--sans);
-  font-size: 20px;
-  font-weight: 500;
-  letter-spacing: -0.02em;
-}
-
-.app__fallback p {
-  margin: 0 0 10px;
-  font-size: 14px;
-  line-height: 1.6;
-}
-
-.app__fallback p:last-child {
-  margin-bottom: 0;
-}
-
-/* Error states for data that failed to load. Distinct from empty results so a
-   broken API can never masquerade as a repository with no metadata. */
-.search-box__msg--error,
-.detail-panel__error {
-  color: var(--fail);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.detail-panel__error {
-  margin: 0;
-  padding: 10px 12px;
-  border: 1px solid rgba(255, 107, 107, 0.35);
-  border-radius: 6px;
-}
-
-/* ---------------------------------------------------------------- tutorial */
-
-/* Deliberately a card, not a modal: the point is to explain the globe, so the
-   globe has to stay visible and interactive behind it. */
+/* A card and not a modal: it explains the globe, so the globe stays usable. */
 .tutorial {
   position: absolute;
-  left: 50%;
-  bottom: 76px;
-  transform: translateX(-50%);
-  width: min(420px, calc(100vw - 28px));
-  padding: 18px 20px 16px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(24px);
-  pointer-events: auto;
-  z-index: 150;
+  inset: auto 0 24px;
+  z-index: 5;
+  width: min(440px, 100% - 32px);
+  margin: 0 auto;
+  padding: 20px;
+  animation: rise 300ms var(--ease);
 }
 
-.tutorial__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 10px;
+.tutorial h2 {
+  font-size: 18px;
+  line-height: 24px;
 }
 
-.tutorial__count {
-  font-family: var(--mono);
-  font-size: 10px;
-  letter-spacing: 0.12em;
-  color: var(--muted);
-}
-
-.tutorial__skip {
-  padding: 6px 8px;
-  font-family: var(--mono);
-  font-size: 11px;
-  color: var(--muted);
-  border-radius: 6px;
-}
-
-.tutorial__skip:hover {
-  color: var(--text);
-  background: rgba(110, 139, 232, 0.1);
-}
-
-.tutorial__title {
-  margin: 0 0 8px;
-  font-family: var(--sans);
-  font-size: 17px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-
-.tutorial__body {
-  margin: 0 0 14px;
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--muted);
-}
-
-.tutorial__dots {
-  display: flex;
-  gap: 6px;
-  margin-bottom: 14px;
-}
-
-.tutorial__dots span {
-  width: 16px;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--line);
-}
-
-.tutorial__dots span.is-active {
-  background: var(--cyan);
+.tutorial p {
+  margin: 8px 0 20px;
 }
 
 .tutorial__actions {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
   gap: 8px;
 }
 
-.tutorial__back,
-.tutorial__next {
-  /* 44px targets: this is the first thing a new phone user touches. */
-  min-height: 44px;
-  padding: 12px 20px;
-  font-family: var(--mono);
-  font-size: 12px;
-  letter-spacing: 0.06em;
-  border-radius: 9px;
-  border: 1px solid var(--line);
-  transition: background 150ms cubic-bezier(0.4, 0, 0.2, 1),
-    color 150ms cubic-bezier(0.4, 0, 0.2, 1),
-    border-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+.tutorial__actions .muted {
+  margin-right: auto;
+  font-size: 15px;
 }
 
-.tutorial__back {
-  color: var(--muted);
+.telemetry {
+  position: absolute;
+  top: calc(var(--bar) + 16px);
+  left: calc(var(--gap) + 280px);
+  z-index: 4;
+  display: grid;
+  gap: 12px;
+  width: 288px;
+  max-height: calc(100vh - var(--bar) - 32px);
+  padding: 16px;
+  overflow-y: auto;
+  animation: rise 300ms var(--ease);
 }
 
-.tutorial__back:hover {
-  color: var(--text);
-  background: rgba(110, 139, 232, 0.08);
+.telemetry .facts {
+  font-variant-numeric: lining-nums tabular-nums; /* the frame rate ticks */
 }
 
-.tutorial__next {
-  color: var(--text);
-  border-color: var(--line-strong);
-  background: linear-gradient(180deg, rgba(110, 139, 232, 0.16), rgba(110, 139, 232, 0.07));
+.telemetry .btn {
+  background: var(--wash);
 }
 
-.tutorial__next:hover {
-  color: #000;
-  background: var(--cyan);
-  border-color: var(--cyan);
+.control {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  font-size: 15px;
 }
 
-/* Re-open control. Circular so it reads as help rather than another label. */
-.topbar__help {
-  flex: none;
-  width: 30px;
-  height: 30px;
-  font-family: var(--mono);
-  font-size: 13px;
-  color: var(--muted);
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  transition: color 150ms cubic-bezier(0.4, 0, 0.2, 1),
-    background 150ms cubic-bezier(0.4, 0, 0.2, 1),
-    border-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+.control input {
+  accent-color: var(--ink);
 }
 
-.topbar__help:hover {
-  color: var(--cyan);
-  background: rgba(110, 139, 232, 0.1);
-  border-color: var(--line-strong);
+.control input[type='range'] {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 4px 0 0;
+}
+
+.control--check {
+  grid-template-columns: 16px 1fr;
+  gap: 8px;
+  align-items: center;
+}
+
+.control--check input {
+  margin: 0;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* -------------------------------------------------------------- responsive */
+
+@media (max-width: 1024px) {
+  :root {
+    --bar: 120px;
+    --gap: 16px;
+  }
+  .topbar {
+    flex-wrap: wrap;
+    align-content: space-between;
+    gap: 0 8px;
+    padding-top: 12px;
+  }
+  .tabs {
+    position: static;
+    order: 2;
+    flex: 1 0 100%;
+    flex-direction: row;
+    gap: 4px;
+    margin: 0 calc(-1 * var(--gap));
+    /* Room for the focus ring above, and for the last region to scroll clear
+       of the fade at the end. */
+    padding: 4px 48px 8px var(--gap);
+    /* A sideways swipe belongs to the strip, not to the globe under it. */
+    touch-action: pan-x;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    border: 0;
+    border-radius: 0;
+    mask-image: linear-gradient(90deg, #000 calc(100% - 48px), transparent);
+  }
+  .tabs button:first-child {
+    padding-left: 12px;
+  }
+  .telemetry {
+    left: var(--gap);
+  }
+  /* The field gives way first, so the bar never wraps to a third row. */
+  .search-box {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 440px;
+  }
+  .search-box__input {
+    flex: 1;
+    width: 0;
+  }
+}
+
+/* The panel becomes a bottom sheet. It opens as a peek, because the chosen
+   project flies to the centre of the screen and a tall sheet would cover it. */
+@media (max-width: 860px) {
+  .detail-panel {
+    inset: auto 12px max(12px, env(safe-area-inset-bottom));
+    width: auto;
+    max-height: 56vh;
+    padding: 16px;
+  }
+  .detail-panel__expand {
+    display: inline-flex;
+    background: var(--wash);
+  }
+  .detail-panel--peek :is(.detail-panel__desc, .facts, .detail-panel__list) {
+    display: none;
+  }
+  .reticle {
+    display: none;
+  }
+  .telemetry {
+    top: auto;
+    right: var(--gap);
+    bottom: 80px;
+    width: auto;
+    max-height: 48vh;
+  }
+}
+
+/* Text first, then the globe rising from the bottom edge. Its top sits where
+   the text ends, about 540px down; at this scale its radius is about 47vw. */
+@media (max-width: 860px) and (orientation: portrait) {
+  .app--intro .stage {
+    transform: translateY(calc(540px + 47vw - 50%)) scale(2);
+  }
+  .intro__inner {
+    width: min(520px, 100%);
+    margin: 24px 0 auto;
+  }
+}
+
+/* 44px touch targets */
+@media (max-width: 860px), (pointer: coarse) {
+  .btn,
+  .wordmark,
+  .tabs button,
+  .search-box__input,
+  .search-box__list button,
+  .detail-panel__actions .btn--primary {
+    min-height: 44px;
+  }
+  .detail-panel__close {
+    top: 8px;
+    right: 8px;
+    width: 44px;
+  }
+  .intro__team a,
+  .facts .link {
+    display: inline-block;
+    padding: 12px 0;
+    margin-block: -12px;
+  }
+  .detail-panel__list button {
+    padding: 12px 0;
+  }
+  .control--check {
+    min-height: 44px;
+  }
 }
 
 @media (max-width: 560px) {
-  /* Bottom sheet, clear of the readout pill and the home indicator. */
-  .tutorial {
-    left: 14px;
-    right: 14px;
-    width: auto;
-    transform: none;
-    bottom: calc(72px + env(safe-area-inset-bottom));
+  :root {
+    --bar: 156px;
   }
-  .tutorial__actions {
-    gap: 10px;
+  .topbar {
+    padding-top: 4px;
   }
-  .tutorial__next,
-  .tutorial__back {
-    flex: 1;
-  }
-  .topbar__help {
+  .search-box {
     order: 1;
-    width: 34px;
-    height: 34px;
+    flex: 1 0 100%;
+    max-width: none;
+  }
+  .search-box__input {
+    /* 16px stops iOS from zooming the page when the field takes focus. */
+    font-size: 16px;
+  }
+  .search-box__results {
+    width: 100%;
+  }
+  .readout {
+    right: 16px;
+    left: 16px;
+    transform: none;
+    text-align: center;
+    white-space: normal;
+  }
+  .intro__body {
+    margin: 16px 0 24px;
+    font-size: 17px;
+    line-height: 26px;
+  }
+  .intro__start {
+    width: 100%;
+  }
+  .intro__team {
+    gap: 16px;
+    margin-top: 32px;
   }
 }
 
-/* ------------------------------------------------- detail panel: mobile peek */
-
-/* Desktop keeps the full panel — it is a side rail there and hides nothing. */
-.detail-panel__expand {
-  display: none;
-}
-
-@media (max-width: 860px) {
-  /* The sheet opens as a peek: name, org, stars, language. Everything else is
-     one tap away. Selecting a node flies it to the centre of the screen, so a
-     half-height sheet was landing directly on top of the thing just tapped. */
-  .detail-panel--peek .detail-panel__desc,
-  .detail-panel--peek .detail-panel__stats,
-  .detail-panel--peek .detail-panel__link,
-  .detail-panel--peek .detail-panel__list-container {
-    display: none;
+/* A phone held sideways: height is scarce, so the text shrinks and the sheet
+   goes to the side. */
+@media (max-height: 520px) and (min-width: 561px) and (max-width: 860px) {
+  .intro__headline {
+    font-size: 28px;
   }
-
-  .detail-panel--peek {
-    max-height: none;
-    gap: 10px;
-    padding-bottom: 16px;
+  .intro__body {
+    margin: 12px 0 16px;
+    font-size: 16px;
+    line-height: 24px;
   }
-
-  .detail-panel__expand {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    align-self: flex-start;
-    /* 44px target — this is the control that reveals the whole panel. */
-    min-height: 44px;
-    padding: 11px 16px;
-    font-family: var(--mono);
-    font-size: 11px;
-    letter-spacing: 0.06em;
-    color: var(--muted);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    transition: color 150ms cubic-bezier(0.4, 0, 0.2, 1),
-      background 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  .intro__team {
+    margin-top: 32px;
   }
-
-  .detail-panel__expand:hover {
-    color: var(--text);
-    background: rgba(110, 139, 232, 0.1);
+  .detail-panel {
+    inset: calc(var(--bar) + 8px) 8px auto auto;
+    width: 320px;
+    max-height: calc(100vh - var(--bar) - 16px);
   }
 }
 
-/* ------------------------------------------- stats panel: compact on mobile */
-
-@media (max-width: 860px) {
-  /* Was full-width and up to 54vh — over half the screen for a diagnostic
-     panel, on top of a globe that is the actual content. The readings are
-     short strings, so the space went to stacked rows and generous padding
-     rather than to information. Two columns and tighter leading fit the same
-     content in roughly a third of the height. */
-  .telemetry {
-    max-height: 38vh;
-    padding: 12px 14px;
-    gap: 10px;
-  }
-
-  .telemetry .stats {
-    grid-template-columns: auto 1fr auto 1fr;
-    column-gap: 10px;
-    row-gap: 4px;
-    font-size: 10px;
-  }
-
-  /* PageRank iteration counts and degree percentiles are for us, not for
-     someone on a phone deciding whether the globe is working. */
-  .telemetry .note {
-    display: none;
-  }
-
-  .telemetry .control {
-    font-size: 10px;
-  }
-
-  .telemetry .bench-result {
-    font-size: 10px;
-    line-height: 1.45;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
   }
 }

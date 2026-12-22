@@ -42,7 +42,6 @@ const VERTEX_COMMON = /* glsl */ `
     float pointSize;
     float facing;
     float size;
-    vec3  dir;      // unit direction on the sphere, for sun-side shading
     float fade;     // <1 when the point wanted to be smaller than one pixel
   };
 
@@ -61,7 +60,6 @@ const VERTEX_COMMON = /* glsl */ `
     Placed p;
     p.facing = dot(worldNrm, toCamera);
     p.size = position.z / 65535.0;
-    p.dir = worldNrm;
 
     // Cull the far hemisphere here rather than on the CPU: no index rebuild,
     // no per-frame JS, and it removes ~half the fragment work for free.
@@ -100,19 +98,18 @@ ${VERTEX_COMMON}
   uniform float uHoverIndex;
   uniform float uDimLowSignal;
   uniform float uDomainFilter;   // -1 = show everything
-  uniform vec3  uSunDir;
-  uniform float uNightDim;
+  uniform vec3  uInk;
 
   varying vec3  vColor;
   varying float vAlpha;
   varying float vHover;
-  varying float vSize;
+  varying float vPx;
 
   void main() {
     Placed p = placePoint();
     gl_Position  = p.clip;
     gl_PointSize = p.pointSize;
-    vSize = p.size;
+    vPx = p.pointSize;
 
     if (p.pointSize == 0.0) {
       vColor = vec3(0.0);
@@ -136,20 +133,16 @@ ${VERTEX_COMMON}
     // Domain filter. Dim rather than hide, so filtering reads as "the rest is
     // still there, just quiet" — which preserves the sense of a whole map.
     float matches = step(uDomainFilter, -0.5) + step(abs(aDomain - uDomainFilter), 0.5);
-    dim *= mix(0.045, 1.0, min(matches, 1.0));
-
-    // Nodes on the unlit side dim slightly. Enough to reinforce that this is a
-    // lit body, not so much that data on the night side becomes unreadable.
-    float night = smoothstep(-0.4, 0.5, dot(p.dir, normalize(uSunDir)));
-    dim *= mix(uNightDim, 1.0, night);
+    dim *= mix(0.10, 1.0, min(matches, 1.0));
 
     vAlpha = limb * dim * p.fade;
     vHover = step(abs(aIndex - uHoverIndex), 0.5);
 
     if (vHover > 0.5) {
-      vColor = vec3(1.0);
+      vColor = uInk;
       vAlpha = 1.0;
-      gl_PointSize = max(p.pointSize * 2.4, 9.0);
+      vPx = max(p.pointSize * 1.8, 16.0 * uPixelRatio);
+      gl_PointSize = vPx;
     }
   }
 `;
@@ -157,65 +150,31 @@ ${VERTEX_COMMON}
 export const POINTS_FRAG = /* glsl */ `
   precision mediump float;
 
-  uniform float uHubGain;
-
   varying vec3  vColor;
   varying float vAlpha;
   varying float vHover;
-  varying float vSize;
+  varying float vPx;
 
   /**
-   * A star in a nebula, not a target reticle.
-   *
-   * The previous profile drew a literal annulus at r in [0.60, 0.92] on every
-   * node above a size threshold. Rendered offline it is unmistakably a
-   * bullseye: bright core, dark gap, hard outer ring. It fired on 1,657 of
-   * 87,227 nodes — only 1.9%, which is why it was easy to dismiss on the
-   * numbers, but those are the band-0 nodes, the largest things on screen at up
-   * to 28px. Visual weight is not headcount.
-   *
-   * Two properties replace it:
-   *
-   *  1. **Monotonic alpha.** A ring needs alpha to rise again as r grows.
-   *     Everything here is a positive multiple of a decreasing window, so no
-   *     combination of parameters can reintroduce an annulus.
-   *  2. **Importance is continuous.** Rank drives bloom gain, not a branch.
-   *     A threshold means two nodes either side of it render differently for a
-   *     difference of 0.001 in rank, and that discontinuity is exactly what the
-   *     eye reads as a distinct class of object.
-   *
-   * The window is (1 - r2), which is exactly 0 at the rim, so the disc fades
-   * out instead of terminating on the discard. Powers of it are products, so
-   * this is cheaper than the pow()/sqrt() it replaces.
+   * A dot of ink: flat colour with an edge about one pixel wide at any size.
+   * The hovered or selected project becomes a dot inside a ring, like a marked
+   * town on a map.
    */
   void main() {
-    vec2 uv = gl_PointCoord * 2.0 - 1.0;
-    float r2 = dot(uv, uv);
-    if (r2 > 1.0) discard;
+    float r = length(gl_PointCoord * 2.0 - 1.0);
+    if (r > 1.0) discard;
 
-    float w  = 1.0 - r2;
-    float w2 = w * w;
-    float w3 = w2 * w;
-    float core = w3 * w3;   // w^6 - tight pin-point centre
-    float glow = w2;        // controlled body
+    float edge = min(3.0 / vPx, 1.0);
+    float a = (1.0 - smoothstep(1.0 - edge, 1.0, r)) * vAlpha;
 
-    // Tighter body so dense clusters retain their individual star nature and rich color
-    float gain = 0.2 + uHubGain * vSize * 0.5;
-    float a = (core * 0.75 + glow * 0.10 * gain) * vAlpha;
-
-    // Retain pure, vivid domain colors without washing out the center to white
-    vec3 rgb = vColor;
-
-    // Hover stays a crisp cursor ring
     if (vHover > 0.5) {
-      float r = sqrt(r2);
-      float ring = smoothstep(0.58, 0.68, r) * (1.0 - smoothstep(0.84, 0.96, r));
-      rgb += vec3(1.0) * ring * 1.5;
-      a = max(a, ring);
+      float inner = 1.0 - min(9.0 / vPx, 0.3);
+      float ring = smoothstep(inner - edge, inner, r) * (1.0 - smoothstep(1.0 - edge, 1.0, r));
+      a = max(1.0 - smoothstep(0.34, 0.34 + edge, r), ring);
     }
 
     if (a < 0.004) discard;
-    gl_FragColor = vec4(rgb, a);
+    gl_FragColor = vec4(vColor, a);
   }
 `;
 
@@ -263,47 +222,3 @@ export const PICK_FRAG = /* glsl */ `
     gl_FragColor = vec4(vPickColor, 1.0);
   }
 `;
-
-/**
- * Twelve domain colours, generated in OKLCH rather than chosen by eye.
- *
- * The previous palette described itself as "nine cool hues, three warm
- * accents". It was the opposite: eleven of twelve sat between 0° and 133° —
- * gold, orange, neon yellow, tangerine, lime, coral, crimson, peach, lemon and
- * three pinks. No blues, no greens, no cyans. That is why domains were hard to
- * tell apart, and the docstring had been asserting the reverse for months.
- *
- * Construction: twelve hues 30° apart at constant chroma, with lightness
- * ALTERNATING between 0.70 and 0.92. The alternation is the important part —
- * hues that collapse together under colour blindness are then separated by
- * brightness instead, which no amount of hue spacing can achieve.
- *
- * Measured in OKLab, minimum pairwise distance across all 66 pairs:
- *
- *                      before   after
- *   normal vision      0.0754  0.1080   1.43x
- *   deuteranopia       0.0311  0.0553   1.78x
- *   tritanopia         0.0148  0.0500   3.38x
- *   vs the planet      0.3671  0.3288   still well clear
- *
- * Every colour stays bright because nodes composite additively onto near-black
- * and must remain the most luminous thing on screen; and every one is checked
- * against the planet's mid-blue so no domain disappears into the surface.
- *
- * Regenerate rather than hand-edit: adjusting one entry by eye is how a palette
- * drifts back into a single hue family.
- */
-export const DOMAIN_PALETTE: readonly (readonly [number, number, number])[] = [
-  [0.891, 0.463, 0.607], // AI / ML — rose
-  [1.000, 0.753, 0.677], // Web frontend — pale salmon
-  [0.865, 0.529, 0.212], // Data and storage — amber
-  [1.000, 0.879, 0.429], // Infrastructure — light gold
-  [0.579, 0.669, 0.225], // Languages and compilers — olive
-  [0.615, 1.000, 0.700], // Systems and embedded — pale mint
-  [0.000, 0.729, 0.634], // Data engineering — teal
-  [0.327, 0.994, 1.000], // Security — pale cyan
-  [0.216, 0.660, 0.925], // Graphics and games — azure
-  [0.754, 0.877, 1.000], // Mobile — pale periwinkle
-  [0.675, 0.536, 0.910], // Automation and tooling — violet
-  [1.000, 0.760, 1.000], // Science and numerics — pale orchid
-];

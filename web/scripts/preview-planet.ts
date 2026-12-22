@@ -25,7 +25,7 @@ import {
   ATMOSPHERE,
   SPACE,
   NEBULA,
-} from '../src/globe/palette.ts';
+} from '../src/globe/planetPalette.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TILES = resolve(HERE, '../public/tiles');

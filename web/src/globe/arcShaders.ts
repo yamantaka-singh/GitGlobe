@@ -2,8 +2,8 @@
  * Arc ribbon shaders. GLSL ES 1.00.
  *
  * Every arc's geometry is computed on the GPU from its two endpoints, so the
- * CPU never touches a vertex after upload. That is what makes the travelling
- * pulse free: it is one uniform write per frame, not a buffer rewrite.
+ * CPU never touches a vertex after upload. That is what makes the moving
+ * arrowheads free: they are one uniform write per frame, not a buffer rewrite.
  *
  * Attributes, per vertex:
  *   position  vec3   endpoint A, unit vector    (named `position` because
@@ -30,16 +30,12 @@ export const ARC_VERT = /* glsl */ `
   uniform float uRadius;
   uniform float uWidthPx;
   uniform float uWorldPerPixel;   // 2*tan(fov/2) / viewportHeight
-  uniform float uTime;
-  uniform float uPulseSpeed;
-  uniform float uPulseWidth;
   uniform float uLiftBase;
   uniform float uLiftScale;
   uniform float uFocusNode;
   uniform float uFocusBoost;
 
   varying float vWeight;
-  varying float vPulse;
   varying float vFocus;
   varying float vEdge;
   varying float vFacing;
@@ -108,13 +104,6 @@ export const ARC_VERT = /* glsl */ `
     float focusB = step(abs(aNodes.y - uFocusNode), 0.5);
     vFocus = max(focusA, focusB) * uFocusBoost;
 
-    // Travelling pulse: a gaussian bump chasing 't' around the wire.
-    // aMeta.y packs kind in the integer part and phase in the fraction.
-    float head = fract(uTime * uPulseSpeed + fract(aMeta.y));
-    float d = t - head;
-    d -= floor(d + 0.5);                      // wrap into [-0.5, 0.5]
-    vPulse = exp(-(d * d) / (uPulseWidth * uPulseWidth));
-
     gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
   }
 `;
@@ -124,16 +113,12 @@ export const ARC_FRAG = /* glsl */ `
 
   uniform vec3  uColor;
   uniform vec3  uKindColor[4];
-  uniform vec3  uPulseColor;
-  uniform vec3  uFocusColor;
   uniform float uBaseAlpha;
-  uniform float uPulseGain;
   uniform highp float uWidthPx;
   uniform highp float uPulseSpeed;
   uniform highp float uTime;
 
   varying float vWeight;
-  varying float vPulse;
   varying float vFocus;
   varying float vEdge;
   varying float vFacing;
@@ -146,8 +131,11 @@ export const ARC_FRAG = /* glsl */ `
     float across = clamp(1.0 - abs(vEdge), 0.0, 1.0);
     float profile = across * (2.0 - across);
 
-    // Arcs on the far limb fade rather than pop.
-    float limb = smoothstep(-0.55, -0.1, vFacing);
+    // Arcs on the far limb fade rather than pop. The backbone fades well before
+    // it, so the globe keeps a clean outline.
+    float limb = vKind < -0.5
+      ? smoothstep(0.3, 0.7, vFacing)
+      : smoothstep(-0.55, -0.1, vFacing);
 
     float weight = 0.3 + 0.7 * vWeight;
     float base = uBaseAlpha * weight * (1.0 + vFocus * 3.0);
@@ -156,7 +144,6 @@ export const ARC_FRAG = /* glsl */ `
     float pixelDist = abs(vEdge) * (uWidthPx * 0.5);
     float baseLineWidth = 1.0;
     float shape = 1.0 - smoothstep(baseLineWidth - 0.5, baseLineWidth + 0.5, pixelDist);
-    float pulse = vPulse;
 
     // Kind 0 (outdegree): moving arrowhead
     // Kind 3 (indegree): moving arrowhead
@@ -180,7 +167,6 @@ export const ARC_FRAG = /* glsl */ `
        }
        
        shape = max(shape, arrowMask);
-       pulse = arrowMask;
     } else if (vKind > 1.5 && vKind < 2.5) {
        // kind 2
        float dash = step(0.5, fract(vT * 30.0));
@@ -192,16 +178,13 @@ export const ARC_FRAG = /* glsl */ `
     if (alpha < 0.003) discard;
 
     // Colour by relationship type.
-    vec3 kindColor = uColor;
+    vec3 rgb = uColor;
     if (vKind > -0.5) {
-      kindColor = vec3(0.0);
+      rgb = vec3(0.0);
       for (int i = 0; i < 4; i++) {
-        kindColor += uKindColor[i] * step(abs(float(i) - vKind), 0.5);
+        rgb += uKindColor[i] * step(abs(float(i) - vKind), 0.5);
       }
     }
-
-    vec3 rgb = mix(kindColor, uPulseColor, clamp(pulse, 0.0, 1.0));
-    rgb = mix(rgb, uFocusColor, clamp(vFocus, 0.0, 1.0) * 0.75);
 
     gl_FragColor = vec4(rgb, alpha);
   }
