@@ -90,6 +90,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -158,13 +159,30 @@ describe('a packed download', () => {
     expect(list(got.value!)).toEqual([120]);
   });
 
-  it('asks again when the packed file arrives cut short', async () => {
-    vi.useRealTimers();
+  const lastByteChanged = packed.slice();
+  lastByteChanged[lastByteChanged.length - 1] ^= 0xff;
+  it.each([
+    ['is garbage after its signature', Uint8Array.from([0x1f, 0x8b, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10])],
+    ['ends too early', packed.slice(0, -9)],
+    ['does not match its own length', lastByteChanged],
+  ])('moves to the plain file when the packed one %s', async (_, damaged) => {
     const seen: number[] = [];
-    answerWith((_, nth) => inPieces(nth === 1 ? packed.slice(0, -9) : packed, 4));
+    const urls = answerWith((url) => inPieces(url.endsWith('.gz') ? damaged : plain, 4));
     const got = await download('/a.bin', { packed: true, onBytes: (n) => seen.push(n) });
-    expect(got.byteLength).toBe(12);
+
+    expect(list(got)).toEqual([71, 71, 84, 49, 0, 0, 0, 9, 9, 9, 9, 9]);
+    expect(urls).toEqual(['/a.bin.gz', '/a.bin']);
     expect(sum(seen)).toBe(12);
+  });
+
+  it('asks for the packed file again when only the connection was cut', async () => {
+    follow(download('/a.bin', { packed: true }));
+    host[0].answer();
+    host[0].send(...packed.subarray(0, 12));
+    await settle();
+    host[0].cut();
+    await pass(2_000);
+    expect(host.map((x) => x.url)).toEqual(['/a.bin.gz', '/a.bin.gz']);
   });
 });
 
@@ -289,6 +307,35 @@ describe('a download that stalls', () => {
     await pass(1_000);
     expect(host.map((x) => x.signal.aborted)).toEqual([true, false]);
     await pass(6_999);
+    expect(host[1].signal.aborted).toBe(false);
+    await pass(1);
+    expect(host[1].signal.aborted).toBe(true);
+  });
+});
+
+describe('a download in a page that was frozen', () => {
+  it('gets a new 8 seconds when the timer runs late, so that waiting data can land', async () => {
+    const now = performance.now.bind(performance);
+    let frozen = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => now() + frozen);
+    const got = follow(download('/a.bin'));
+    await pass(5_000);
+    frozen = 60_000; // the clock went on and the timer did not
+    await pass(3_000);
+    expect(host[0].signal.aborted).toBe(false);
+
+    await pass(7_000);
+    host[0].answer();
+    host[0].send(6, 7);
+    host[0].end();
+    await settle();
+    expect(list(got.value!)).toEqual([6, 7]);
+    expect(host).toHaveLength(1);
+
+    follow(download('/b.bin'));
+    await pass(5_000);
+    frozen = 120_000;
+    await pass(3_000 + 7_999);
     expect(host[1].signal.aborted).toBe(false);
     await pass(1);
     expect(host[1].signal.aborted).toBe(true);

@@ -16,6 +16,11 @@ export interface DownloadOptions {
 
 /** How long nothing may arrive, for any file, before a file is asked for again. */
 const STALL_MS = 8000;
+/**
+ * A timer this late means that the page was frozen, not that the host was silent.
+ * Browsers hold back the timers of a hidden tab by up to a second, which is normal.
+ */
+const LATE_MS = 2000;
 const ATTEMPTS = 3;
 /** The wait before the second attempt. The one before the third is twice as long. */
 const RETRY_MS = 500;
@@ -37,20 +42,34 @@ class StallError extends Error {
   }
 }
 
+/** The packed file is damaged. Asking for it again would bring the same bytes. */
+class UnpackError extends Error {
+  override readonly name = 'UnpackError';
+}
+
 const abortError = () => new DOMException('The download was aborted.', 'AbortError');
 
 /** When something last arrived, for any download. */
 let lastArrival = 0;
 
-/** The body, unpacked when it is a gzip file. `signal` cancels the reader. */
+/**
+ * The body, unpacked when it is a gzip file. `signal` cancels the reader.
+ * `explain` tells damaged contents from a connection that was cut.
+ */
 async function unpacked(body: ReadableStream<Uint8Array<ArrayBuffer>>, signal: AbortSignal) {
   const reader = body.getReader();
   signal.addEventListener('abort', () => void reader.cancel().catch(() => {}), { once: true });
 
+  let cut = false;
   const read = async () => {
-    const { value } = await reader.read();
-    if (value) lastArrival = performance.now();
-    return value;
+    try {
+      const { value } = await reader.read();
+      if (value) lastArrival = performance.now();
+      return value;
+    } catch (error) {
+      cut = true;
+      throw error;
+    }
   };
 
   // A host may unpack a `.gz` by itself, so the first two bytes decide.
@@ -70,7 +89,10 @@ async function unpacked(body: ReadableStream<Uint8Array<ArrayBuffer>>, signal: A
     },
   });
   const isGzip = start[0] === 0x1f && start[1] === 0x8b;
-  return isGzip ? raw.pipeThrough(new DecompressionStream('gzip')) : raw;
+  return {
+    stream: isGzip ? raw.pipeThrough(new DecompressionStream('gzip')) : raw,
+    explain: (cause: unknown) => (isGzip && !cut ? new UnpackError('Could not unpack.', { cause }) : cause),
+  };
 }
 
 function join(parts: readonly Uint8Array[]): ArrayBuffer {
@@ -92,10 +114,13 @@ async function receive(url: string, signal: AbortSignal, count: (bytes: number) 
   lastArrival = performance.now();
   if (!response.body) return new ArrayBuffer(0);
 
-  const reader = (await unpacked(response.body, signal)).getReader();
+  const { stream, explain } = await unpacked(response.body, signal);
+  const reader = stream.getReader();
   const parts: Uint8Array[] = [];
   for (;;) {
-    const { done, value } = await reader.read();
+    const { done, value } = await reader.read().catch((error: unknown) => {
+      throw explain(error);
+    });
     if (done) return join(parts);
     parts.push(value);
     count(value.length);
@@ -105,7 +130,8 @@ async function receive(url: string, signal: AbortSignal, count: (bytes: number) 
 /** One attempt. However it ends, it leaves no timer, listener, reader or count. */
 async function attempt(url: string, { signal, onBytes }: DownloadOptions): Promise<ArrayBuffer> {
   const own = new AbortController();
-  const startedAt = performance.now();
+  let since = performance.now();
+  let due = Infinity;
   let counted = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let drop!: (reason: Error) => void;
@@ -114,8 +140,11 @@ async function attempt(url: string, { signal, onBytes }: DownloadOptions): Promi
   });
 
   const watch = () => {
-    const left = Math.max(startedAt, lastArrival) + STALL_MS - performance.now();
-    if (left > 0) timer = setTimeout(watch, left);
+    const now = performance.now();
+    // Data may be waiting behind this timer, so it gets the time to land.
+    if (now - due > LATE_MS) since = now;
+    due = Math.max(since, lastArrival) + STALL_MS;
+    if (due > now) timer = setTimeout(watch, due - now);
     else drop(new StallError(url));
   };
   const onAbort = () => drop(abortError());
@@ -155,6 +184,10 @@ function pause(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
+/** The packed file is missing or damaged, so only the plain one can help. */
+const isPackedUseless = (error: unknown) =>
+  error instanceof UnpackError || (error instanceof HttpError && error.status === 404);
+
 const isWorthRetrying = (error: unknown) =>
   !(error instanceof HttpError) || error.status === 408 || error.status === 429 || error.status >= 500;
 
@@ -168,7 +201,7 @@ export async function download(url: string, options: DownloadOptions = {}): Prom
       return await attempt(source, options);
     } catch (error) {
       if (signal?.aborted) throw abortError();
-      if (source !== url && error instanceof HttpError && error.status === 404) {
+      if (source !== url && isPackedUseless(error)) {
         source = url;
         continue;
       }
