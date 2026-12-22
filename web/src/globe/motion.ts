@@ -27,6 +27,14 @@ export const live = {
   uNear: { value: 0 },
 };
 
+/**
+ * 0-1: how much the camera and the rubble drift on their own. Behind the glass they
+ * stand still. The page stops now and then while it unpacks the map, and a moving
+ * galaxy would show every stop.
+ */
+export const drift = { value: 0 };
+
+const DRIFT_SECONDS = 2;
 const REVEAL_SECONDS = 3.4;
 const GROW_SECONDS = 0.9;
 const POP_SECONDS = 0.45;
@@ -54,6 +62,7 @@ export function useGlobeMotion(ready: boolean) {
     // The lands wait behind the glass, also after "Try again".
     const opens = ready && shattered;
     if (!shattered) live.uReveal.value = 0;
+    drift.value = shattered ? Math.min(1, drift.value + dt / DRIFT_SECONDS) : 0;
     if (reducedMotion) {
       live.uReveal.value = opens ? 1 : 0;
       live.uRegion.value = activeDomain >= 0 ? 1 : 0;

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 
 import { useGlobeStore } from '../store/useGlobeStore';
 import { LIGHT } from './Backdrop';
-import { live } from './motion';
+import { drift, live } from './motion';
 import { GLOBE, rgbOf } from './palette';
 import { seeded } from './seeded';
 
@@ -100,7 +100,7 @@ export function Rubble() {
   useFrame((_, delta) => {
     if (!belt.current) return;
     belt.current.visible = live.uNear.value < 0.4;
-    if (!useGlobeStore.getState().reducedMotion) belt.current.rotation.y += Math.min(delta, 0.1) * 0.012;
+    if (!useGlobeStore.getState().reducedMotion) belt.current.rotation.y += Math.min(delta, 0.1) * 0.012 * drift.value;
   });
 
   return (

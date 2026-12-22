@@ -4,7 +4,7 @@ import { CameraControls } from '@react-three/drei';
 import CameraControlsImpl from 'camera-controls';
 import * as THREE from 'three';
 
-import { live } from '../globe/motion';
+import { drift, live } from '../globe/motion';
 import { useGlobeStore } from '../store/useGlobeStore';
 import { fly } from './fly';
 import {
@@ -471,7 +471,7 @@ export function Rig({ radius }: { radius: number }) {
     // Only while the whole globe is in view. Close up, or with one region chosen,
     // turning would carry off what the visitor came to look at.
     if (entered && (activeDomain >= 0 || live.uNear.value > STILL_ABOVE)) return;
-    c.rotate(delta * (entered ? 0.014 : 0.035), 0, false);
+    c.rotate(Math.min(delta, 0.1) * (entered ? 0.014 : 0.035) * drift.value, 0, false);
   });
 
   return <CameraControls ref={ref} makeDefault />;
