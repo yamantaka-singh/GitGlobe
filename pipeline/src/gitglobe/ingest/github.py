@@ -127,7 +127,7 @@ def build_lookup_query(names: list[str]) -> str:
     return (
         "query {\n  rateLimit { cost remaining resetAt }\n  " + "\n  ".join(fields) + "\n}\n"
         "fragment Meta on Repository {\n"
-        "  description stargazerCount pushedAt isArchived\n"
+        "  description stargazerCount pushedAt isArchived isPrivate\n"
         "  primaryLanguage { name } licenseInfo { spdxId }\n"
         "  repositoryTopics(first: 20) { nodes { topic { name } } }\n"
         "}"

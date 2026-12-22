@@ -93,12 +93,15 @@ def row_from_db(row: Any) -> dict[str, Any]:
 
 
 def row_from_github(name: str, node: dict[str, Any] | None, today: str) -> dict[str, Any]:
-    """One GraphQL node, or a `missing` row when GitHub no longer has it.
+    """One GraphQL node, or a `missing` row when the public can no longer see it.
+
+    A repository that went private still answers a token that can read it, and
+    must not be published for that.
 
     Kept under the globe's name even when GitHub reports a rename: the name is
     how tiles and rows are matched, and GitHub redirects the old address.
     """
-    if node is None:
+    if node is None or node["isPrivate"]:
         return {"name": name, "missing": True}
     return {
         "name": name,
@@ -140,9 +143,23 @@ def assemble(
     fetched: dict[str, dict[str, Any] | None],
     today: str,
 ) -> list[dict[str, Any]]:
-    """One row per globe name, in globe order. Raises if any name has no source."""
+    """One row per globe name, in globe order. Raises if any name has no source.
+
+    A fresh lookup beats the stored row, but keeps its summary and score: GitHub
+    has neither.
+    """
     known = {row["full_name"]: row_from_db(row) for row in db_rows}
     unanswered = [n for n in names if n not in known and n not in fetched]
     if unanswered:
         raise ValueError(f"{len(unanswered)} repositories were never looked up: {unanswered[:3]}")
-    return [known[n] if n in known else row_from_github(n, fetched[n], today) for n in names]
+
+    def pick(name: str) -> dict[str, Any]:
+        if name not in fetched:
+            return known[name]
+        fresh = row_from_github(name, fetched[name], today)
+        if name not in known or fresh.get("missing"):
+            return fresh
+        kept = {key: known[name][key] for key in ("summary", "onboardingEase")}
+        return {**fresh, **kept}
+
+    return [pick(name) for name in names]

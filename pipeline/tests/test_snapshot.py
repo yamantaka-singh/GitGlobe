@@ -42,6 +42,7 @@ NODE = {
     "stargazerCount": 12,
     "pushedAt": "2026-12-01T10:00:00Z",
     "isArchived": True,
+    "isPrivate": False,
     "primaryLanguage": None,
     "licenseInfo": None,
     "repositoryTopics": {"nodes": [{"topic": {"name": "fast"}}]},
@@ -91,6 +92,12 @@ class TestRows(unittest.TestCase):
             row_from_github("a/gone", None, "2026-12-22"), {"name": "a/gone", "missing": True}
         )
 
+    def test_a_repository_gone_private_is_missing_even_if_our_token_can_read_it(self):
+        self.assertEqual(
+            row_from_github("a/secret", {**NODE, "isPrivate": True}, "2026-12-22"),
+            {"name": "a/secret", "missing": True},
+        )
+
 
 class TestLookupQuery(unittest.TestCase):
     def test_each_name_gets_its_own_alias(self):
@@ -109,6 +116,20 @@ class TestAssemble(unittest.TestCase):
         other = {**DB_ROW, "full_name": "b/b"}
         rows = assemble(["x/new", "b/b", "pallets/flask"], [DB_ROW, other], {"x/new": NODE}, "2026-12-22")
         self.assertEqual([r["name"] for r in rows], ["x/new", "b/b", "pallets/flask"])
+
+    def test_a_fresh_lookup_replaces_a_stub_but_keeps_its_summary_and_score(self):
+        stub = {**DB_ROW, "pushed_at": None, "license": "", "topics": []}
+        node = {**NODE, "licenseInfo": {"spdxId": "MIT"}}
+        [row] = assemble(["pallets/flask"], [stub], {"pallets/flask": node}, "2026-12-22")
+        self.assertEqual(row["license"], "MIT")
+        self.assertEqual(row["pushedAt"], "2026-12-01")
+        self.assertEqual(row["checkedAt"], "2026-12-22")
+        self.assertEqual(row["summary"], "Builds web apps.")
+        self.assertEqual(row["onboardingEase"], 81.3)
+
+    def test_a_stub_that_github_no_longer_has_is_missing(self):
+        rows = assemble(["pallets/flask"], [DB_ROW], {"pallets/flask": None}, "2026-12-22")
+        self.assertEqual(rows, [{"name": "pallets/flask", "missing": True}])
 
     def test_a_name_nobody_looked_up_is_an_error_not_a_missing_row(self):
         with self.assertRaisesRegex(ValueError, "never looked up"):

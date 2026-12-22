@@ -658,25 +658,26 @@ async def _cmd_snapshot(args: argparse.Namespace) -> int:
         names = globe_names(Path(args.tiles).resolve())
         async with db.pool.acquire() as conn:
             rows = await conn.fetch(SNAPSHOT_SQL, names)
-        stored = {row["full_name"] for row in rows}
-        absent = [name for name in names if name not in stored]
-        if absent and not settings.github_tokens:
-            print(f"{len(absent):,} globe repositories are not in Postgres. "
-                  "Set GITHUB_TOKEN to fetch them.", file=sys.stderr)
+        # No push date means the ingest stored a stub: no licence, no topics.
+        complete = {row["full_name"] for row in rows if row["pushed_at"] is not None}
+        wanted = [name for name in names if name not in complete]
+        if wanted and not settings.github_tokens:
+            print(f"{len(wanted):,} globe repositories are absent or incomplete in "
+                  "Postgres. Set GITHUB_TOKEN to fetch them.", file=sys.stderr)
             return 1
 
         fetched: dict = {}
-        if absent:
+        if wanted:
             async with GitHubIngest(settings.github_tokens) as github:
-                fetched = await github.fetch_by_name(absent)
+                fetched = await github.fetch_by_name(wanted)
 
         now = datetime.now(timezone.utc)
         out = Path(args.out).resolve()
         count = write_snapshot(out, assemble(names, rows, fetched, now.strftime("%Y-%m-%d")), now)
-        gone = sum(node is None for node in fetched.values())
+        gone = sum(node is None or node["isPrivate"] for node in fetched.values())
         print(f"\nWrote {count:,} repositories, {out.stat().st_size / 1e6:.1f} MB to {out}")
-        print(f"  {len(stored):,} from Postgres, {len(fetched) - gone:,} from GitHub, "
-              f"{gone:,} no longer on GitHub")
+        print(f"  {len(complete):,} from Postgres, {len(fetched) - gone:,} from GitHub, "
+              f"{gone:,} not available on GitHub")
         return 0
 
     return await _with_db(run)
