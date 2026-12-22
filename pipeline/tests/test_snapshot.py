@@ -22,7 +22,7 @@ import httpx
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from gitglobe.cli import main
-from gitglobe.ingest.github import GitHubIngest, build_lookup_query
+from gitglobe.ingest.github import GitHubIngest, Pace, build_lookup_query
 from gitglobe.snapshot import (
     MAX_DESCRIPTION,
     assemble,
@@ -201,7 +201,7 @@ class TestFetchByName(unittest.TestCase):
         async def go():
             async with GitHubIngest(["t"]) as client:
                 client._post = fake_post
-                return await client.fetch_by_name(names)
+                return await client.fetch_by_name(names, pace=0)
 
         return asyncio.run(go()), queries
 
@@ -227,6 +227,55 @@ def error(kind: str | None, *path: str) -> dict:
         **({"type": kind} if kind else {}),
         **({"path": list(path)} if path else {}),
     }
+
+
+class TestPace(unittest.TestCase):
+    """GitHub takes about 30 lookups a minute. All at once, the rest of the minute is refused."""
+
+    def _waits(self, moments: list[float], use) -> list[float]:
+        """How long `use` sleeps each time, with the clock at `moments` when it is asked."""
+        sleep = mock.AsyncMock()
+        with (
+            mock.patch("gitglobe.ingest.github.asyncio.sleep", sleep),
+            mock.patch("gitglobe.ingest.github.time") as clock,
+        ):
+            clock.monotonic.side_effect = moments
+            asyncio.run(use())
+        return [round(call.args[0], 3) for call in sleep.await_args_list]
+
+    def test_workers_that_ask_together_start_one_after_the_other(self):
+        pace = Pace(2)
+
+        async def use():
+            await asyncio.gather(*(pace.turn() for _ in range(4)))
+
+        self.assertEqual(self._waits([100, 100, 100, 100], use), [2, 4, 6])
+
+    def test_nobody_waits_when_github_itself_was_slow_enough(self):
+        pace = Pace(2)
+
+        async def use():
+            for _ in range(3):
+                await pace.turn()
+
+        self.assertEqual(self._waits([100, 103, 104], use), [1])
+
+    def test_a_lookup_keeps_the_pace_across_its_batches(self):
+        async def fake_post(*_, **__):
+            return {"r0": NODE}
+
+        async def go():
+            async with GitHubIngest(["t"]) as client:
+                client._post = fake_post
+                await client.fetch_by_name(["a/a", "b/b", "c/c"], batch=1, pace=2)
+
+        sleep = mock.AsyncMock()
+        with mock.patch("gitglobe.ingest.github.asyncio.sleep", sleep):
+            asyncio.run(go())
+        waits = [call.args[0] for call in sleep.await_args_list]
+        self.assertEqual(len(waits), 2)
+        self.assertAlmostEqual(waits[0], 2, delta=0.5)
+        self.assertAlmostEqual(waits[1], 4, delta=0.5)
 
 
 class TestFetchByNameOverHttp(unittest.TestCase):

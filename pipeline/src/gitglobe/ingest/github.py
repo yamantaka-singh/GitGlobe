@@ -55,6 +55,11 @@ _README_ALIASES = {alias: f"HEAD:{path}" for alias, path in INLINE_CANDIDATES.it
 DEFAULT_PAGE_SIZE = max(1, min(100, int(os.getenv("GITHUB_PAGE_SIZE", "50"))))
 MIN_PAGE_SIZE = 5
 
+# Seconds between two lookups of 50 repositories. GitHub answers about 30 of these a
+# minute and refuses the rest of that minute with a 403. Sent evenly they take as long,
+# and hardly one is refused. More workers or a shorter pause only bring more refusals.
+LOOKUP_PACE_SECONDS = 2.2
+
 
 def build_search_query(page_size: int) -> str:
     """The search query at a given page size.
@@ -204,6 +209,21 @@ class TokenPool:
         log.warning("All %d tokens exhausted; sleeping %.0fs", len(self._tokens), wait)
         await asyncio.sleep(wait)
         return soonest
+
+
+class Pace:
+    """Lets one request start every `seconds`, however many workers ask."""
+
+    def __init__(self, seconds: float) -> None:
+        self._seconds = seconds
+        self._next = 0.0
+
+    async def turn(self) -> None:
+        now = time.monotonic()
+        start = max(now, self._next)
+        self._next = start + self._seconds
+        if start > now:
+            await asyncio.sleep(start - now)
 
 
 def _parse_ts(value: str | None) -> datetime | None:
@@ -403,7 +423,12 @@ class GitHubIngest:
 
 
     async def fetch_by_name(
-        self, names: list[str], *, batch: int = 50, concurrency: int = 5
+        self,
+        names: list[str],
+        *,
+        batch: int = 50,
+        concurrency: int = 5,
+        pace: float = LOOKUP_PACE_SECONDS,
     ) -> dict[str, dict[str, Any] | None]:
         """Current metadata for known repositories, in one of three outcomes.
 
@@ -417,10 +442,12 @@ class GitHubIngest:
         """
         found: dict[str, dict[str, Any] | None] = {}
         gate = asyncio.Semaphore(concurrency)
+        steady = Pace(pace)
 
         async def look_up(chunk: list[str]) -> dict[str, dict[str, Any] | None]:
             errors: list[Any] = []
             async with gate:
+                await steady.turn()
                 data = await self._post(build_lookup_query(chunk), {}, errors=errors)
             gone = _not_found_aliases(errors)
             aliases = {name: f"r{i}" for i, name in enumerate(chunk)}
