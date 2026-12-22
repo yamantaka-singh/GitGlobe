@@ -101,7 +101,7 @@ export function aboutPage(world: World): string {
 <li>Search matches words, not meaning. Use the words a project would use about itself.</li>
 <li>A project’s position is a hint. A sphere cannot hold every kind of likeness, so some projects sit near others they have little to do with.</li>
 <li>New repositories are not added automatically. The map holds ${repositories} repositories, and GitHub no longer has ${group(world.gone)} of them.</li>
-<li>A dependency is there only if deps.dev knows it, so the lists of an open project are not complete.</li>
+<li>A dependency is there only if deps.dev knows it, so the lists of an open project are not complete. Two projects that use each other can show up as starred by the same people.</li>
 <li>Summaries and beginner ratings come from AI and may be wrong. Read the README before you rely on one.</li>
 </ul>
 </div>

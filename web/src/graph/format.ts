@@ -181,3 +181,15 @@ export function neighboursOf(graph: RepoGraph, node: number, limit = 64): Neighb
   out.length = limit;
   return out;
 }
+
+/** Links in and out of a node. `pipeline/tests/test_tile_format.py` reads a graph from Python with it. */
+export function degreeOf(graph: RepoGraph, node: number): { in: number; out: number } {
+  if (node < 0 || node >= graph.nodeCount) return { in: 0, out: 0 };
+  let inCount = 0;
+  let outCount = 0;
+  for (let k = graph.offsets[node]; k < graph.offsets[node + 1]; k++) {
+    if (graph.weights[k] & WEIGHT_OUTGOING) outCount++;
+    else inCount++;
+  }
+  return { in: inCount, out: outCount };
+}

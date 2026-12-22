@@ -16,6 +16,9 @@ export interface Link {
  * pipeline writes a shared star both ways with one weight (`replace_used_with_edges`),
  * and a dependency one way. So a link out and a link back of the same weight are a
  * shared star, and what is left over is a dependency. Two projects can have both.
+ *
+ * Weights are rounded, most of them to 0. So two projects that use each other, which is
+ * rare, look like a shared star. Only a graph that keeps the kind can tell.
  */
 export function relationsOf(graph: RepoGraph, node: number): Link[] {
   const links = neighboursOf(graph, node, Infinity).filter((link) => link.kind !== EDGE_SIMILAR_TO);

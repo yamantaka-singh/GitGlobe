@@ -220,7 +220,7 @@ export function Scene() {
     const a = new THREE.Vector3();
     const b = new THREE.Vector3();
 
-    let drawn = -1;
+    let drawn = NaN; // nothing yet, not even that no project is open
     let timer = 0;
     const draw = (focus: number) => {
       if (focus === drawn) return;
@@ -255,7 +255,8 @@ export function Scene() {
     };
 
     // This runs again when the lines or more projects arrive, and one may be open by then.
-    draw(useGlobeStore.getState().selectedId);
+    const { selectedId, hoveredId } = useGlobeStore.getState();
+    draw(selectedId >= 0 ? selectedId : hoveredId);
 
     const unsubscribe = useGlobeStore.subscribe((state, prev) => {
       if (state.hoveredId === prev.hoveredId && state.selectedId === prev.selectedId) return;
