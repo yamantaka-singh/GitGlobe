@@ -9,7 +9,7 @@ export type { Shard };
 export interface SearchSources {
   loadShard(n: number): Promise<Shard>;
   loadDocs(): Promise<Uint8Array>;
-  /** By ordinal; may have holes while the site is still loading names. */
+  /** By ordinal. An unnamed repository is never returned: there is nothing true to call it. */
   names(): readonly (string | undefined)[];
 }
 
@@ -89,9 +89,11 @@ export async function scoreQuery(sources: SearchSources, query: string): Promise
   const terms = [...new Set(tokenize(q))];
   const [docs, shards] = await Promise.all([sources.loadDocs(), loadShards(sources, terms)]);
   const count = docs.length / 2;
+  const names = sources.names();
   const text = textScores(terms, shards, count);
-  const bonus = nameBonuses(q, sources.names(), count);
+  const bonus = nameBonuses(q, names, count);
   return [...new Set([...text.keys(), ...bonus.keys()])]
+    .filter((ordinal) => names[ordinal] !== undefined)
     .map((ordinal) => ({
       ordinal,
       score:

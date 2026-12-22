@@ -13,7 +13,7 @@ import { useAnchor } from './useAnchor';
 import { Rig, globeCamera } from '../camera/Rig';
 import { Benchmark } from '../bench/Benchmark';
 import { useDeviceTier, TIER_BUDGET } from '../perf/useDeviceTier';
-import { fetchBand, fetchManifest, type LoadedBand, type TileManifest } from '../tile/loader';
+import { fetchBand, fetchManifest, fetchUndrawnNames, type LoadedBand, type TileManifest } from '../tile/loader';
 import { fetchGraph, sortedRanks } from '../graph/loader';
 import { neighboursOf, type RepoGraph, EDGE_SIMILAR_TO } from '../graph/format';
 import { dequantisePhi, dequantiseTheta } from '../tile/format';
@@ -128,6 +128,9 @@ export function Scene() {
           const total = loaded.reduce((sum, x) => sum + x.tile.count, 0);
           useGlobeStore.getState().setLoaded(loaded.map((x) => x.band), total);
         }
+
+        await fetchUndrawnNames(manifest, maxBand, ac.signal);
+        if (cancelled) return;
 
         // Graph last: it is the largest single file and the globe is already
         // interactive without it.

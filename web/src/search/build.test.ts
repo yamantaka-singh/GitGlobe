@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { RepoDetails, RepoRow } from '../data/repos';
-import { buildIndex, FIELD_WEIGHTS, isApproachable } from './build';
+import { buildIndex, isApproachable } from './build';
 import { decodePostings, encodePostings, type Hit } from './postings';
 import { scoreQuery, type SearchSources } from './search';
 import { shardOf } from './tokenize';
@@ -56,8 +56,7 @@ describe('buildIndex', () => {
     expect(postings('gamma')).toEqual([98, 2, 159]);
   });
 
-  it('leaves out a zero-weight field', () => {
-    expect(FIELD_WEIGHTS.language).toBe(0);
+  it('does not index the language', () => {
     expect(index.shards[shardOf('zig')]).not.toHaveProperty('zig');
   });
 

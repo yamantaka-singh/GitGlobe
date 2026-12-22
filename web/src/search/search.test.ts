@@ -48,6 +48,15 @@ describe('createSearch', () => {
     expect(await run('react', sourcesFor(['a/react', 'b/react'], [10, 200]))).toEqual([1, 0]);
   });
 
+  it('never returns a repository whose name did not load', async () => {
+    const sources: SearchSources = {
+      ...sourcesFor([undefined, 'o/cache']),
+      // Both match "cache"; ordinal 0 is the better match but has no name.
+      loadShard: async () => ({ cach: [100, 0, 200, 1, 100] }),
+    };
+    expect(await run('cache', sources)).toEqual([1]);
+  });
+
   it('filters to approachable before applying the limit', async () => {
     const search = createSearch(sourcesFor(NAMES, [0, 0, 0, 0], [0, 1, 0, 0]));
     expect(await search('react', { limit: 1 })).toEqual([2]);

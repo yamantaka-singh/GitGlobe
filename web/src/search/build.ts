@@ -5,8 +5,9 @@ import type { RepoDetails, RepoRow } from '../data/repos';
 import { encodePostings, type Hit, type Shard } from './postings';
 import { SHARD_COUNT, shardOf, tokenize } from './tokenize';
 
-/** A zero weight drops the field: it adds no terms and counts toward nothing. */
-export const FIELD_WEIGHTS = { name: 2, description: 2, topics: 2, language: 0 };
+// Language was tried as a fourth field and did not help: recall@10 0.365 without
+// it, 0.354 to 0.362 with it at weights 0.5, 1 and 2.
+export const FIELD_WEIGHTS = { name: 2, description: 2, topics: 2 };
 
 type Field = keyof typeof FIELD_WEIGHTS;
 type Doc = Record<Field, string[]>;
@@ -32,7 +33,6 @@ function docTokens(row: RepoDetails): Doc {
     name: tokenize(row.name.replaceAll('/', ' ')),
     description: tokenize(extra.description ?? ''),
     topics: tokenize((extra.topics ?? []).join(' ')),
-    language: tokenize(extra.language ?? ''),
   };
 }
 
@@ -47,7 +47,7 @@ function termFrequencies(doc: Doc, avg: ReadonlyMap<Field, number>): Map<string,
 }
 
 function collectHits(docs: readonly Doc[]): Map<string, Hit[]> {
-  const fields = (Object.keys(FIELD_WEIGHTS) as Field[]).filter((f) => FIELD_WEIGHTS[f] > 0);
+  const fields = Object.keys(FIELD_WEIGHTS) as Field[];
   const avg = new Map(
     fields.map((f) => {
       const total = docs.reduce((sum, doc) => sum + doc[f].length, 0);

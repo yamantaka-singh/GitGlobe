@@ -1,18 +1,19 @@
 import { useState, useRef, useEffect } from 'react';
-import { API } from '../api';
 import { useQuery } from '@tanstack/react-query';
 import { useGlobeStore } from '../store/useGlobeStore';
 import { sceneIndex } from '../globe/Scene';
 import { globeCamera } from '../camera/Rig';
-import { findGlobalIdByName } from '../repo/names';
+import { allNames, repoIdentity } from '../repo/names';
+import { createSearchClient } from '../search/client';
+
+const MAX_RESULTS = 5;
+
+const searchRepos = createSearchClient(allNames);
 
 interface SearchResult {
-  id: number; // repoId
+  id: number; // global picking id
   name: string;
   org: string;
-  domain: number | null;
-  description: string | null;
-  score: number;
 }
 
 export function SearchBox() {
@@ -57,41 +58,15 @@ export function SearchBox() {
 
   const { data: results, isLoading, isError, error } = useQuery({
     queryKey: ['search', debouncedQuery, approachable],
-    queryFn: async () => {
-      if (!debouncedQuery.trim()) return [];
-      // Name the actual failure. A bare "Search failed" hides the difference
-      // between a 500, a CORS rejection and an unreachable host — which are the
-      // three things that actually go wrong here, and they have different fixes.
-      const approachableParam = approachable ? '&approachable=true' : '';
-      const res = await fetch(
-        `${API}/search?q=${encodeURIComponent(debouncedQuery)}&limit=5${approachableParam}`,
-      ).catch(
-        (e) => {
-          throw new Error(`Cannot reach ${new URL(API).host} (${e?.message ?? 'network error'})`);
-        },
-      );
-      if (!res.ok) throw new Error(`${new URL(API).host} returned HTTP ${res.status}`);
-      const rawData = await res.json();
-      const mapped: SearchResult[] = rawData.map((item: any) => {
-        const repo = item.repo;
-        const parts = (repo.full_name || '').split('/');
-        const org = parts.length > 1 ? parts[0] : '';
-        const name = parts.length > 1 ? parts[1] : (repo.full_name || '');
-        const globalId = findGlobalIdByName(repo.full_name);
-        
-        return {
-          id: globalId >= 0 ? globalId : repo.id,
-          name,
-          org,
-          domain: repo.domain,
-          description: repo.description,
-          score: item.score
-        };
+    queryFn: async (): Promise<SearchResult[]> => {
+      const ids = await searchRepos(debouncedQuery, { limit: MAX_RESULTS, approachable });
+      return ids.map((id) => {
+        const { org, name } = repoIdentity(id + 1, 0);
+        return { id, org, name };
       });
-      return mapped.slice(0, 6);
     },
     enabled: debouncedQuery.trim().length > 0,
-    // Default is 3 retries with backoff, which left a dead API showing
+    // Default is 3 retries with backoff, which left a failed load showing
     // "Searching…" for ~13 seconds before admitting anything was wrong. One
     // retry still absorbs a single dropped request without hiding an outage.
     retry: 1,

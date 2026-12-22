@@ -77,8 +77,9 @@ export function hasRealNames(): boolean {
   return realNames.length > 0;
 }
 
-export function findGlobalIdByName(fullName: string): number {
-  return realNames.indexOf(fullName);
+/** By ordinal. Sparse if a names file failed to load. */
+export function allNames(): readonly (string | undefined)[] {
+  return realNames;
 }
 
 /** Test seam — resets module state between cases. */

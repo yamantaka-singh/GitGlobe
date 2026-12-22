@@ -1,15 +1,21 @@
 import { useGlobeStore } from '../store/useGlobeStore';
-import { API } from '../api';
 import { sceneIndex } from '../globe/Scene';
-import { repoIdentity, findGlobalIdByName } from '../repo/names';
+import { activityLabel, formatDay } from '../data/activity';
+import { loadRepo } from '../data/repos';
+import { linksOf, type RepoLinks } from '../graph/links';
+import { repoIdentity } from '../repo/names';
 import { describeRank, scoresFor } from '../repo/scores';
 import { DOMAIN_PALETTE } from '../globe/shaders';
-import { degreeOf, neighboursOf, EDGE_SIMILAR_TO } from '../graph/format';
 import { globeCamera } from '../camera/Rig';
 import { useQuery } from '@tanstack/react-query';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { group } from './num';
+
+/** Hubs have thousands of links; the list is for browsing, the count is exact. */
+const MAX_LISTED = 500;
+
+const NO_LINKS: RepoLinks = { dependents: [], dependencies: [], alternatives: [] };
 
 function rgb(i: number) {
   const c = DOMAIN_PALETTE[i % DOMAIN_PALETTE.length];
@@ -27,38 +33,19 @@ export function RepoDetailPanel() {
 
   const ref = selectedId >= 0 ? sceneIndex.resolve(selectedId) : null;
   const repoId = ref?.repoId ?? (selectedId >= 0 ? selectedId + 1 : 0);
-  const domain = ref?.domain ?? 0;
-  // Get the name from the tile names file — needed for GitHub API fallback
-  const tileName = ref ? repoIdentity(repoId, domain).fullName : '';
+  // Null on a device that does not draw this repository's band.
+  const domain = ref?.domain ?? null;
+  const identity = repoIdentity(repoId, domain ?? 0);
 
-  // Fetch real metadata from the API. Pass the repo name so the backend can
-  // fall back to GitHub's public API for repos not in our database.
   const { data, isLoading, isError, error } = useQuery({
-    queryKey: ['repo', repoId, tileName, selectedId],
-    queryFn: async () => {
-      const params = tileName ? `?name=${encodeURIComponent(tileName)}` : '';
-      const res = await fetch(`${API}/repo/${repoId}${params}`).catch((e) => {
-        throw new Error(`Cannot reach ${new URL(API).host} (${e?.message ?? 'network error'})`);
-      });
-      if (!res.ok) throw new Error(`${new URL(API).host} returned HTTP ${res.status}`);
-      return res.json();
-    },
-    enabled: selectedId >= 0 && repoId > 0,
+    queryKey: ['repo', selectedId, identity.fullName],
+    queryFn: () => loadRepo(selectedId, identity.fullName),
+    enabled: selectedId >= 0,
     retry: false,
-    staleTime: 5 * 60_000,
-    // The API kicks off summary generation as a background task and returns
-    // immediately — `summary` is null on the first response for any repo the
-    // batch teacher never rated. It takes ~12s to generate (the model reasons
-    // regardless of `thinking: false`, see api/summarize.py), so poll for it
-    // rather than block the panel open. Capped at 6 tries (~21s): a repo with
-    // no README, or one already claimed by another request's lock, never gets
-    // a summary and would otherwise poll forever.
-    refetchInterval: (query) => {
-      const d = query.state.data;
-      if (!d || d.summary || (query.state.dataUpdateCount ?? 0) >= 6) return false;
-      return 3_500;
-    },
+    staleTime: Infinity,
   });
+  // Null while loading, on failure, and for a repository GitHub no longer has.
+  const repo = data && !data.missing ? data : null;
 
   const [showList, setShowList] = useState<'dependents' | 'dependencies' | 'alternatives' | null>(null);
 
@@ -73,18 +60,11 @@ export function RepoDetailPanel() {
     () => !(typeof window !== 'undefined' && window.matchMedia?.('(max-width: 860px)').matches),
   );
 
-  const { data: graphData, isLoading: isGraphLoading } = useQuery({
-    queryKey: ['graph', repoId, tileName, selectedId],
-    queryFn: async () => {
-      const params = tileName ? `?name=${encodeURIComponent(tileName)}` : '';
-      const res = await fetch(`${API}/graph/${repoId}${params}`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.json();
-    },
-    enabled: selectedId >= 0 && repoId > 0 && showList !== null,
-    retry: false,
-    staleTime: 5 * 60_000,
-  });
+  const graph = sceneIndex.graph;
+  const links = useMemo(
+    () => (graph && selectedId >= 0 ? linksOf(graph, selectedId) : NO_LINKS),
+    [graph, selectedId],
+  );
 
   useEffect(() => {
     setShowList(null);
@@ -95,20 +75,7 @@ export function RepoDetailPanel() {
   if (selectedId < 0) return null;
 
   // ---- derive display values ------------------------------------------------
-  // Prefer the API's full_name (real GitHub name) over the procedural generator.
-  const apiName = data?.full_name;
-  const identity = apiName
-    ? (() => {
-        const slash = apiName.indexOf('/');
-        return slash > 0
-          ? { org: apiName.slice(0, slash), name: apiName.slice(slash + 1), fullName: apiName }
-          : { org: '', name: apiName, fullName: apiName };
-      })()
-    : repoIdentity(repoId, domain);
-
   const domains = sceneIndex.manifest?.domains ?? [];
-  const graph = sceneIndex.graph;
-  const degree = graph ? degreeOf(graph, selectedId) : { in: 0, out: 0 };
   // Global standing, measured against GitHub's real star distribution rather
   // than against the 87k repositories we happen to hold. The old line here was
   // an in-corpus PageRank percentile labelled only "Top X%" — but every repo in
@@ -116,17 +83,11 @@ export function RepoDetailPanel() {
   // that number understated standing by roughly 500x while reading as global.
   const scores = scoresFor(selectedId);
 
-  const domainIndex = data?.domain != null ? data.domain : domain;
-  const colour = rgb(domainIndex);
-  const domainName = domains[domainIndex] ?? '—';
+  const colour = domain === null ? '#94A3B8' : rgb(domain);
+  const domainName = domain === null ? '—' : (domains[domain] ?? '—');
   const url = `https://github.com/${identity.fullName}`;
 
-  // Display values — real when loaded, placeholder text while fetching.
-  // On failure these deliberately do NOT fall back to "—"/"Unknown"/"0": those
-  // read as a repository that genuinely has no description, no language and no
-  // stars, so a dead API looked identical to sparse data. The banner below
-  // carries the real reason instead.
-  const description = isLoading ? 'Loading…' : (data?.description || '—');
+  const description = isLoading ? 'Loading…' : (repo?.description ?? '—');
 
   // The teacher's sentence when there is one, GitHub's description otherwise.
   //
@@ -136,67 +97,30 @@ export function RepoDetailPanel() {
   // published under their name. It carries a marker and a link to the README so
   // the source of truth is one click away.
   //
-  // The API already returns null when the README was too thin to describe, so a
+  // The snapshot already holds null when the README was too thin to describe, so a
   // low-signal repo shows the authors' own words rather than a confident
   // sentence inferred from a title and a badge row.
-  const summary = isLoading ? null : (data?.summary || null);
-  const stars = isLoading ? '…' : (data?.stars !== undefined ? group(data.stars) : '0');
-  const language = isLoading ? '…' : (data?.language || 'Unknown');
+  const summary = repo?.summary ?? null;
 
-  // Same 50-point bar the API's `/search?approachable=true` filter uses
-  // (`APPROACHABLE_PREDICATE` in main.py) — kept identical so a repo the
+  // Same 50-point bar the "Beginner friendly" search filter uses
+  // (`isApproachable` in search/build.ts) — kept identical so a repo the
   // filter would surface is the same one this badge calls friendly. The score
   // comes from the teacher where one rated this repo, the student everywhere
   // else; either way it never read `stars` to get there.
-  const onboardingEase = isLoading ? null : (data?.onboarding_ease ?? null);
+  const onboardingEase = repo?.onboardingEase ?? null;
   const isBeginnerFriendly = onboardingEase !== null && onboardingEase >= 50;
 
-  // `Intl.RelativeTimeFormat` — native, no date library for one string.
-  const pushedAt = isLoading ? null : (data?.pushed_at ? new Date(data.pushed_at) : null);
-  const activityLabel = (() => {
-    if (!pushedAt) return null;
-    const days = Math.round((Date.now() - pushedAt.getTime()) / 86_400_000);
-    if (days < 60) return 'Active';
-    const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
-    if (days < 730) return `Pushed ${rtf.format(-Math.round(days / 30), 'month')}`;
-    return `Pushed ${rtf.format(-Math.round(days / 365), 'year')}`;
-  })();
-  const isArchived = isLoading ? false : !!data?.is_archived;
-  const license = isLoading ? null : (data?.license || null);
+  const activity = repo?.pushedAt ? activityLabel(repo.pushedAt, repo.checkedAt) : null;
+  const isArchived = repo?.archived ?? false;
+  const license = repo?.license ?? null;
 
-  const dependentsList = graphData?.edges
-    .filter((e: any) => e.target === identity.fullName)
-    .map((e: any) => e.source) || [];
+  const activeList = showList ? links[showList].slice(0, MAX_LISTED) : [];
 
-  const dependenciesList = graphData?.edges
-    .filter((e: any) => e.source === identity.fullName)
-    .map((e: any) => e.target) || [];
-
-  const alternativesList = graph
-    ? neighboursOf(graph, selectedId, 200)
-        .filter((n) => n.kind === EDGE_SIMILAR_TO)
-        .map((n) => {
-          const ref = sceneIndex.resolve(n.node);
-          return ref ? repoIdentity(n.node, ref.domain).fullName : '';
-        })
-        .filter(Boolean)
-    : [];
-
-  const activeList = 
-    showList === 'dependents' ? dependentsList : 
-    showList === 'dependencies' ? dependenciesList : 
-    alternativesList;
-
-  const onSelectNode = (fullName: string) => {
-    const globalId = findGlobalIdByName(fullName);
-    if (globalId >= 0) {
-      setSelected(globalId);
-      setShowList(null); // Reset when navigating
-      const newRef = sceneIndex.resolve(globalId);
-      if (newRef) {
-        void globeCamera.flyToDirections([newRef.direction], { padding: 0.05 });
-      }
-    }
+  const onSelectNode = (id: number) => {
+    setSelected(id);
+    setShowList(null); // Reset when navigating
+    const target = sceneIndex.resolve(id);
+    if (target) void globeCamera.flyToDirections([target.direction], { padding: 0.05 });
   };
 
   return (
@@ -230,6 +154,12 @@ export function RepoDetailPanel() {
         </p>
       )}
 
+      {data?.missing && (
+        <p className="detail-panel__error" role="status">
+          This repository is no longer on GitHub.
+        </p>
+      )}
+
       {summary ? (
         <>
           <p className="detail-panel__desc">{summary}</p>
@@ -241,28 +171,33 @@ export function RepoDetailPanel() {
           </p>
         </>
       ) : (
-        <p className="detail-panel__desc">{description}</p>
+        (isLoading || repo) && <p className="detail-panel__desc">{description}</p>
       )}
 
-      {!isLoading && (license || activityLabel || isBeginnerFriendly || isArchived) && (
+      {(license || activity || isBeginnerFriendly || isArchived) && (
         <div className="detail-panel__badges">
           {isArchived && <span className="badge badge--warn">Archived</span>}
           {isBeginnerFriendly && <span className="badge badge--good">Beginner friendly</span>}
-          {activityLabel && <span className="badge">{activityLabel}</span>}
+          {activity && <span className="badge">{activity}</span>}
           {license && <span className="badge">{license}</span>}
         </div>
       )}
 
-      <div className="detail-panel__meta" style={{ color: '#FFFFFF' }}>
-        <span className="meta-item">
-          <span className="meta-icon" style={{ color: '#FACC15' }}>★</span>{' '}
-          {stars}
-        </span>
-        <span className="meta-item">
-          <span className="meta-icon" style={{ color: colour }}>●</span>{' '}
-          {language}
-        </span>
-      </div>
+      {repo && (
+        <>
+          <div className="detail-panel__meta" style={{ color: '#FFFFFF' }}>
+            <span className="meta-item">
+              <span className="meta-icon" style={{ color: '#FACC15' }}>★</span>{' '}
+              {group(repo.stars)}
+            </span>
+            <span className="meta-item">
+              <span className="meta-icon" style={{ color: colour }}>●</span>{' '}
+              {repo.language ?? 'Unknown'}
+            </span>
+          </div>
+          <p className="detail-panel__attribution">Checked {formatDay(repo.checkedAt)}</p>
+        </>
+      )}
 
       <button
         className="detail-panel__expand"
@@ -302,7 +237,7 @@ export function RepoDetailPanel() {
             onClick={() => setShowList(showList === 'dependents' ? null : 'dependents')}
             style={{ textDecoration: 'underline', background: 'none', border: 'none', color: '#fff', cursor: 'pointer', padding: 0 }}
           >
-            {group(degree.in)}
+            {group(links.dependents.length)}
           </button>
         </dd>
         <dt>Dependencies</dt>
@@ -312,7 +247,7 @@ export function RepoDetailPanel() {
             onClick={() => setShowList(showList === 'dependencies' ? null : 'dependencies')}
             style={{ textDecoration: 'underline', background: 'none', border: 'none', color: '#fff', cursor: 'pointer', padding: 0 }}
           >
-            {group(degree.out)}
+            {group(links.dependencies.length)}
           </button>
         </dd>
         <dt>Alternatives</dt>
@@ -322,7 +257,7 @@ export function RepoDetailPanel() {
             onClick={() => setShowList(showList === 'alternatives' ? null : 'alternatives')}
             style={{ textDecoration: 'underline', background: 'none', border: 'none', color: '#fff', cursor: 'pointer', padding: 0 }}
           >
-            {group(alternativesList.length)}
+            {group(links.alternatives.length)}
           </button>
         </dd>
         <dt>Focus Arcs</dt>
@@ -344,12 +279,11 @@ export function RepoDetailPanel() {
             {showList === 'dependents' ? 'Dependents' : showList === 'dependencies' ? 'Dependencies' : 'Alternatives'}
           </h3>
           <div style={{ maxHeight: '180px', overflowY: 'auto' }}>
-            {isGraphLoading && showList !== 'alternatives' && <div style={{ color: '#888', fontSize: '0.8rem' }}>Loading...</div>}
-            {!isGraphLoading && activeList.length === 0 && <div style={{ color: '#888', fontSize: '0.8rem' }}>No edges found.</div>}
-            {!isGraphLoading && activeList.map((repoName: string) => (
+            {activeList.length === 0 && <div style={{ color: '#888', fontSize: '0.8rem' }}>No edges found.</div>}
+            {activeList.map((id) => (
               <button 
-                key={repoName} 
-                onClick={() => onSelectNode(repoName)}
+                key={id} 
+                onClick={() => onSelectNode(id)}
                 style={{
                   display: 'block',
                   width: '100%',
@@ -362,7 +296,7 @@ export function RepoDetailPanel() {
                   fontSize: '0.875rem'
                 }}
               >
-                {repoName}
+                {repoIdentity(id + 1, 0).fullName}
               </button>
             ))}
           </div>
