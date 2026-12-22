@@ -341,47 +341,64 @@ button {
 
 /* ----------------------------------------------------------------- loading */
 
-/* The ring goes round the bare planet. `motion.ts` puts that at 44% of the
-   height with a radius of 19vmin. */
+/* A pane of glass over the bare planet, drawn by `loading/paint.ts`. It lies over
+   the first screen, which arrives behind the falling pieces. */
 .loading {
   position: absolute;
   inset: 0;
-  z-index: 11;
+  z-index: 12;
+  pointer-events: auto; /* nobody turns or picks anything before the map is here */
 }
 
-.loading svg {
+/* The page is plain dark until the app starts, and the scene comes up out of that. */
+.loading--first {
+  animation: from-dark 700ms var(--ease);
+}
+
+.loading--broken {
+  pointer-events: none;
+}
+
+/* A failed load leaves the cracked pane standing, behind the words. */
+.loading--failed {
+  z-index: 10;
+  pointer-events: none;
+}
+
+.loading canvas {
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* Hangs under the planet. `motion.ts` puts that at 44% of the height with a radius
+   of 19vmin. */
+.loading__tag {
   position: absolute;
-  top: 44%;
+  top: calc(44% + 19vmin + clamp(12px, 4vh, 36px));
   left: 50%;
-  width: 52vmin;
-  height: 52vmin;
-  fill: none;
-  stroke: rgb(246 242 234 / 0.14);
-  stroke-width: 0.7;
-  transform: translate(-50%, -50%) rotate(-90deg);
-}
-
-.loading circle + circle {
-  stroke: var(--accent);
-  stroke-width: 1.4;
-  stroke-linecap: round;
-  transition: stroke-dasharray 300ms var(--ease);
-}
-
-.loading p {
-  position: absolute;
-  top: calc(44% + 26vmin + 24px);
-  right: 0;
-  left: 0;
-  font-size: 16px;
+  width: max-content;
+  max-width: calc(100% - 2 * var(--gap));
+  padding: 8px 18px;
+  font-size: 14px;
+  line-height: 20px;
   text-align: center;
   color: var(--text-2);
+  background: var(--base);
+  border-radius: 18px;
+  box-shadow: var(--float);
+  transform: translateX(-50%);
+  transition: opacity 200ms;
 }
 
-.loading strong {
-  display: block;
-  font: 500 32px/40px var(--head);
-  font-variant-numeric: tabular-nums;
+.loading--broken .loading__tag {
+  opacity: 0;
+}
+
+.loading [role='status']:not(:empty) {
+  max-width: 34ch;
+  margin-top: 4px;
+  text-wrap: balance;
   color: var(--text);
 }
 
@@ -447,6 +464,11 @@ button {
 
 .intro__go {
   grid-area: go;
+}
+
+.intro__go .alert {
+  max-width: 420px;
+  margin-bottom: 12px;
 }
 
 .intro__go .btn {
@@ -531,7 +553,12 @@ button {
   }
 }
 
-/* Everything arrives once, in reading order, while the lands come up. */
+/* Everything arrives once, in reading order, while the lands come up. The shade
+   behind the words comes up too, or the sky would jump as the glass breaks. */
+.intro {
+  animation: fade 500ms;
+}
+
 .intro > * {
   animation: rise 900ms var(--ease) backwards;
 }
@@ -1148,6 +1175,12 @@ button {
 @keyframes fade {
   from {
     opacity: 0;
+  }
+}
+
+@keyframes from-dark {
+  from {
+    background: var(--space);
   }
 }
 

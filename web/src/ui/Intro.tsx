@@ -1,29 +1,16 @@
 import { useEffect } from 'react';
-import { isReady, useGlobeStore } from '../store/useGlobeStore';
+import { useGlobeStore } from '../store/useGlobeStore';
 import { globeCamera } from '../camera/Rig';
-
-const PEOPLE = [
-  {
-    name: 'Yashasvi Dabas',
-    photo: '/maki-144.jpg',
-    github: 'https://github.com/ydabas-hue',
-    linkedin: 'https://www.linkedin.com/in/yashasvi-the-boss',
-  },
-  {
-    name: 'Mrityunjay Singh',
-    photo: '/toji-144.jpg',
-    github: 'https://github.com/yamantaka-singh',
-    linkedin: 'https://www.linkedin.com/in/yamantakasingh',
-  },
-];
+import { PEOPLE } from '../people';
 
 /**
- * Two screens before the map: a loading screen, then what this is, one button,
- * and who made it. `globe/motion.ts` moves the globe from one to the next.
+ * The first screen: what this is, one button, and who made it. It arrives behind
+ * the breaking glass of `loading/LoadingScreen.tsx`, or says that the load failed.
+ * It is mounted from the start, because it also sets the camera.
  */
 export function Intro() {
   const entered = useGlobeStore((s) => s.entered);
-  const ready = useGlobeStore(isReady);
+  const shattered = useGlobeStore((s) => s.shattered);
   const loadError = useGlobeStore((s) => s.loadError);
 
   // Hold the globe far out until the user commits, so opening the map has
@@ -40,7 +27,7 @@ export function Intro() {
     void globeCamera.reset(store.reducedMotion);
   };
 
-  if (!ready && !loadError) return <Loading />;
+  if (!shattered && !loadError) return null;
 
   return (
     <div className="intro">
@@ -53,9 +40,14 @@ export function Intro() {
 
       <div className="intro__go">
         {loadError ? (
-          <p className="alert" role="alert" title={loadError}>
-            The map could not load. Reload the page to try again.
-          </p>
+          <>
+            <p className="alert" role="alert" title={loadError}>
+              The map could not load. Check your connection, then try again.
+            </p>
+            <button className="btn btn--primary" onClick={() => useGlobeStore.getState().retryLoad()}>
+              Try again
+            </button>
+          </>
         ) : (
           <button className="btn btn--primary" onClick={start}>
             Open the map
@@ -79,23 +71,6 @@ export function Intro() {
           </li>
         ))}
       </ul>
-    </div>
-  );
-}
-
-/** A ring round the bare planet that fills as the map's files arrive. */
-function Loading() {
-  const percent = useGlobeStore((s) => Math.round(s.loadProgress * 100));
-  return (
-    <div className="loading">
-      <svg viewBox="0 0 100 100" aria-hidden="true">
-        <circle cx="50" cy="50" r="48" pathLength={100} />
-        <circle cx="50" cy="50" r="48" pathLength={100} strokeDasharray={`${percent} 100`} />
-      </svg>
-      <p role="progressbar" aria-label="Loading the map" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
-        <strong>{percent}%</strong>
-        Loading the map
-      </p>
     </div>
   );
 }

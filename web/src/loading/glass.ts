@@ -319,16 +319,43 @@ function addFlaws(corners: readonly Node[], centre: Point, size: number, random:
   });
 }
 
-/** Share of the gap closed each second, and the least it moves in a second. */
-const CATCH_UP = 5;
-const CREEP = 0.15;
+/** How the shown progress moves. */
+export interface Pace {
+  /** Progress shown by the cracks, 0 to 1. */
+  readonly shown: number;
+  /** How fast it grows, in progress a second. */
+  readonly speed: number;
+  /** Seconds of whole glass still to show, so the crack has something to break. */
+  readonly rest: number;
+  /** Seconds the last frame counted for. */
+  readonly step: number;
+}
 
-/** Moves the shown progress toward the real one: up only, and 0 to 1 within a second. */
-export function easeShown(shown: number, target: number, dt: number): number {
-  const gap = target - shown;
-  if (!(gap > 0) || !(dt > 0)) return shown;
-  const step = (gap * CATCH_UP + CREEP) * dt;
-  return step >= gap ? target : shown + step;
+export const UNCRACKED: Pace = { shown: 0, speed: 0, rest: 0.4, step: 1 / 60 };
+
+/** Top speed, and how gently it gathers and loses it. 0 to 1 takes 2.8 seconds. */
+const TOP_SPEED = 0.52;
+const GATHER = 0.45;
+const SLOW_DOWN = 0.9;
+/** One late frame may not show as a jump, so a step grows by no more than this. */
+const STEP_GROWTH = 1.25;
+/** The longest step, reached where every frame is late. */
+const MAX_STEP = 0.1;
+
+/**
+ * One frame. Bytes arrive in bursts, so the shown progress chases the real one at
+ * a speed of its own: up only, from rest, and slowing down before it stops.
+ */
+export function easeShown(pace: Pace, target: number, dt: number): Pace {
+  const step = Math.min(Math.max(0, dt), MAX_STEP, Math.max(1 / 60, pace.step * STEP_GROWTH));
+  if (pace.rest > 0) return { ...pace, step, rest: pace.rest - step };
+  const gap = target - pace.shown;
+  if (!(gap > 0)) return { ...pace, step, speed: 0 };
+  // The speed from which it can still stop at the target.
+  const limit = Math.min(TOP_SPEED, Math.sqrt(2 * SLOW_DOWN * gap));
+  const speed = Math.min(limit, pace.speed + GATHER * step);
+  if (speed * step >= gap) return { ...pace, step, speed: 0, shown: target };
+  return { ...pace, step, speed, shown: pace.shown + speed * step };
 }
 
 export const BREAK_SECONDS = 1.7;

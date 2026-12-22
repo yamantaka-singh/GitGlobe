@@ -2,7 +2,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect } from 'react';
 import * as THREE from 'three';
 
-import { isReady, useGlobeStore } from '../store/useGlobeStore';
+import { useGlobeStore } from '../store/useGlobeStore';
 
 /**
  * Values that move, shared by every material on the globe.
@@ -50,15 +50,18 @@ export function useGlobeMotion(ready: boolean) {
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.1); // a tab coming back must not skip the motion
-    const { reducedMotion, activeDomain, selectedId } = useGlobeStore.getState();
+    const { reducedMotion, activeDomain, selectedId, shattered } = useGlobeStore.getState();
+    // The lands wait behind the glass, also after "Try again".
+    const opens = ready && shattered;
+    if (!shattered) live.uReveal.value = 0;
     if (reducedMotion) {
-      live.uReveal.value = ready ? 1 : 0;
+      live.uReveal.value = opens ? 1 : 0;
       live.uRegion.value = activeDomain >= 0 ? 1 : 0;
       live.uQuiet.value = selectedId >= 0 ? 1 : 0;
       live.uGrow.value = live.uPop.value = 1;
       return;
     }
-    if (ready) live.uReveal.value = Math.min(1, live.uReveal.value + dt / REVEAL_SECONDS);
+    if (opens) live.uReveal.value = Math.min(1, live.uReveal.value + dt / REVEAL_SECONDS);
     ease(live.uRegion, activeDomain >= 0 ? 1 : 0, 6, dt);
     ease(live.uQuiet, selectedId >= 0 ? 1 : 0, 6, dt);
     live.uGrow.value = Math.min(1, live.uGrow.value + dt / GROW_SECONDS);
@@ -102,9 +105,9 @@ function targetFrame(w: number, h: number) {
     return { cx: 0.5 + Math.min(0.23, 192 / w), cy: 0.5, scale: 1 };
   }
   const base = INTRO_RADIUS * Math.min(w, h);
-  // While loading: a bare ball inside the progress ring. Matches `.loading` in
-  // the stylesheet.
-  if (!isReady(store) && !store.loadError) return { cx: 0.5, cy: 0.44, scale: (0.19 * Math.min(w, h)) / base };
+  // While loading: a bare ball behind the glass. The words hang under it, so
+  // this matches `.loading__tag` in the stylesheet.
+  if (!store.shattered && !store.loadError) return { cx: 0.5, cy: 0.44, scale: (0.19 * Math.min(w, h)) / base };
   if (h > w) {
     // A horizon under the words, running off the bottom. The words need about
     // 290px however short the screen is.

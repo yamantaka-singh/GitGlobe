@@ -11,6 +11,7 @@ import { nameLayer } from '../globe/useMapNames';
 import { CloseButton } from './CloseButton';
 import { Reticle } from './Reticle';
 import { Intro } from './Intro';
+import { LoadingScreen } from '../loading/LoadingScreen';
 import { RepoDetailPanel } from './RepoDetailPanel';
 import { SearchBox } from './SearchBox';
 import { Tutorial } from './Tutorial';
@@ -60,6 +61,7 @@ export function Hud() {
     // page's main landmark rather than an anonymous container.
     <main className="hud">
       <Intro />
+      <LoadingScreen />
       {entered && (
         <>
           <MapNames />

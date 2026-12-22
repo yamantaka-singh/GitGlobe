@@ -44,6 +44,10 @@ interface GlobeState {
   loadProgress: number;
   /** Goes up by one for each "Try again", and starts the load over. */
   loadAttempt: number;
+  /** The glass is cracked all through and rests, so heavy work can go on behind it. */
+  cracked: boolean;
+  /** The loading screen's glass comes loose, and the first screen shows through the gaps. */
+  shattered: boolean;
 
   // --- interaction ---
   hoveredId: number;
@@ -83,6 +87,8 @@ interface GlobeState {
   setLoadError: (message: string | null) => void;
   setLoadProgress: (share: number) => void;
   retryLoad: () => void;
+  setCracked: (on: boolean) => void;
+  setShattered: (on: boolean) => void;
   setHovered: (id: number) => void;
   setSelected: (id: number) => void;
   setCameraBusy: (busy: boolean) => void;
@@ -102,7 +108,7 @@ interface GlobeState {
   pushBenchResult: (result: BenchResult) => void;
 }
 
-/** Everything the map needs is here. */
+/** Everything the map needs is here. It shows once the glass comes loose: see `shattered`. */
 export const isReady = (s: GlobeState) => s.totalPoints > 0 && s.graphReady;
 
 export const useGlobeStore = create<GlobeState>((set) => ({
@@ -114,6 +120,8 @@ export const useGlobeStore = create<GlobeState>((set) => ({
   loadError: null,
   loadProgress: 0,
   loadAttempt: 0,
+  cracked: false,
+  shattered: false,
 
   hoveredId: -1,
   selectedId: -1,
@@ -146,7 +154,19 @@ export const useGlobeStore = create<GlobeState>((set) => ({
       const loadProgress = Math.round(share * 100) / 100;
       return s.loadProgress === loadProgress ? s : { loadProgress };
     }),
-  retryLoad: () => set((s) => ({ loadError: null, loadProgress: 0, loadAttempt: s.loadAttempt + 1 })),
+  // Counts left over from the failed load would make the new one look finished.
+  retryLoad: () =>
+    set((s) => ({
+      loadError: null,
+      loadProgress: 0,
+      loadAttempt: s.loadAttempt + 1,
+      totalPoints: 0,
+      graphReady: false,
+      cracked: false,
+      shattered: false,
+    })),
+  setCracked: (cracked) => set({ cracked }),
+  setShattered: (shattered) => set({ shattered }),
   // Guarded so a 30Hz pick loop doesn't publish an identical value and wake
   // every subscriber for nothing.
   setHovered: (id) => set((s) => (s.hoveredId === id ? s : { hoveredId: id })),

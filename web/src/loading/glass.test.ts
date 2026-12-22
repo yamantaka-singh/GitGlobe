@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { seeded } from '../globe/seeded';
-import { BREAK_SECONDS, breakGlass, easeShown, type Glass, type Point, shardPose } from './glass';
+import { BREAK_SECONDS, breakGlass, easeShown, type Glass, type Pace, type Point, shardPose, UNCRACKED } from './glass';
 import { paintCracks, paintShards } from './paint';
 
 const SIZES = [
@@ -141,38 +141,81 @@ describe('breakGlass', () => {
 });
 
 describe('easeShown', () => {
-  it('reaches a full pane within one second and never passes it', () => {
-    for (const fps of [10, 30, 60, 120]) {
-      let shown = 0;
-      for (let frame = 0; frame < fps; frame++) {
-        const next = easeShown(shown, 1, 1 / fps);
-        expect(next).toBeGreaterThanOrEqual(shown);
-        expect(next).toBeLessThanOrEqual(1);
-        shown = next;
-      }
-      expect(shown).toBe(1);
+  const FRAME = 1 / 60;
+
+  /** Runs frames of `delta` seconds and gives every state along the way. */
+  const run = (target: number, frames: number, delta = FRAME) => {
+    const states: Pace[] = [UNCRACKED];
+    for (let i = 0; i < frames; i++) states.push(easeShown(states[states.length - 1]!, target, delta));
+    return states;
+  };
+  const midway = () => run(1, 100).at(-1)!;
+
+  it('shows whole glass for a moment, then takes 2.5 to 3 seconds at the fastest', () => {
+    const states = run(1, 300);
+    const first = states.findIndex((s) => s.shown > 0) * FRAME;
+    const full = states.findIndex((s) => s.shown === 1) * FRAME;
+    expect(first).toBeGreaterThan(0.25);
+    expect(first).toBeLessThan(0.6);
+    expect(full - first).toBeGreaterThanOrEqual(2.5);
+    expect(full - first).toBeLessThanOrEqual(3);
+  });
+
+  it('starts from rest, never jumps, and slows down before it stops', () => {
+    const states = run(1, 300);
+    const moves = states.slice(1).map((s, i) => s.shown - states[i]!.shown).filter((d) => d > 0);
+    expect(moves[0]).toBeLessThan(0.0005);
+    expect(moves.at(-1)).toBeLessThan(0.0015);
+    expect(Math.max(...moves)).toBeLessThan(0.01);
+    moves.slice(1).forEach((d, i) => expect(Math.abs(d - moves[i]!)).toBeLessThan(0.0005));
+  });
+
+  it('moves evenly when the bytes arrive in bursts', () => {
+    const bursts = [0, 0.04, 0.35, 0.36, 0.8, 0.81, 0.99];
+    let pace = UNCRACKED;
+    let move = 0;
+    for (let i = 0; i < 600; i++) {
+      const next = easeShown(pace, bursts[Math.floor(i / 60)] ?? 1, FRAME);
+      expect(Math.abs(next.shown - pace.shown - move)).toBeLessThan(0.0005);
+      move = next.shown - pace.shown;
+      pace = next;
     }
+    expect(pace.shown).toBe(1);
   });
 
-  it('holds still when the target falls back or is not a number', () => {
-    expect(easeShown(0.6, 0.2, 0.016)).toBe(0.6);
-    expect(easeShown(0.6, NaN, 0.016)).toBe(0.6);
-  });
-
-  it('does not go back when a clock does', () => {
-    expect(easeShown(0.6, 1, -1)).toBe(0.6);
-  });
-
-  it('never falls or passes the target, whatever the target does', () => {
+  it('never falls and never passes the target, whatever the target does', () => {
     const random = seeded(3);
-    let shown = 0;
-    for (let i = 0; i < 2000; i++) {
+    let pace = UNCRACKED;
+    for (let i = 0; i < 4000; i++) {
       const target = random();
-      const next = easeShown(shown, target, random() * 0.1);
-      expect(next).toBeGreaterThanOrEqual(shown);
-      expect(next).toBeLessThanOrEqual(Math.max(shown, target));
-      shown = next;
+      const next = easeShown(pace, target, random() * 0.2);
+      expect(next.shown).toBeGreaterThanOrEqual(pace.shown);
+      expect(next.shown).toBeLessThanOrEqual(Math.max(pace.shown, target));
+      pace = next;
     }
+    expect(pace.shown).toBeGreaterThan(0.5);
+  });
+
+  it('holds still when the target falls back or is not a number, or a clock goes back', () => {
+    const pace = midway();
+    expect(pace.shown).toBeGreaterThan(0.2);
+    expect(easeShown(pace, 0.01, FRAME).shown).toBe(pace.shown);
+    expect(easeShown(pace, NaN, FRAME).shown).toBe(pace.shown);
+    expect(easeShown(pace, 1, -1).shown).toBe(pace.shown);
+  });
+
+  it('does not show a late frame as a jump', () => {
+    const pace = midway();
+    const usual = easeShown(pace, 1, FRAME).shown - pace.shown;
+    const late = easeShown(pace, 1, 0.5).shown - pace.shown;
+    expect(usual).toBeGreaterThan(0);
+    expect(late).toBeLessThan(usual * 1.5);
+  });
+
+  it('still gets there in seconds on a device where every frame is late', () => {
+    const full = run(1, 60, 0.1).findIndex((s) => s.shown === 1);
+    expect(full).toBeGreaterThan(0);
+    expect(full * 0.1).toBeLessThan(5);
   });
 });
 

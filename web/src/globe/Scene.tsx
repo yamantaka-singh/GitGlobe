@@ -98,8 +98,12 @@ export function Scene() {
   const tier = useGlobeStore((s) => s.tier);
   const loadAttempt = useGlobeStore((s) => s.loadAttempt);
   const showAmbientArcs = useGlobeStore((s) => s.showAmbientArcs);
+  const cracked = useGlobeStore((s) => s.cracked);
 
-  const [bands, setBands] = useState<LoadedBand[]>([]);
+  const [arrived, setBands] = useState<LoadedBand[]>([]);
+  // Putting them on the planet stops the page for a moment, so it waits until
+  // nothing on the loading screen moves.
+  const bands = cracked ? arrived : NO_BANDS;
   const [clouds, setClouds] = useState<PointCloudHandle[]>([]);
   const [graphVersion, setGraphVersion] = useState(0);
   const cloudMap = useRef(new Map<number, PointCloudHandle>());
