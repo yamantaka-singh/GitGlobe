@@ -14,7 +14,9 @@
     "gen:world:stress": "tsx scripts/gen-world.ts --total 1000000",
     "verify": "tsx scripts/verify-world.ts",
     "setup": "npm run gen:world && npm run verify && npm run preview:planet",
-    "preview:planet": "tsx scripts/preview-planet.ts"
+    "preview:planet": "tsx scripts/preview-planet.ts",
+    "build:data": "tsx scripts/build-data.ts",
+    "eval:search": "tsx scripts/eval-search.ts"
   },
   "dependencies": {
     "@react-three/drei": "^10.0.0",
