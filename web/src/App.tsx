@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useRef, useState, type ComponentType } from 'react';
 import { Canvas } from '@react-three/fiber';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import * as THREE from 'three';
 
 import { SPACE } from './globe/palette';
@@ -7,11 +8,21 @@ import { goLite } from './perf/lite';
 import { TIER_BUDGET } from './perf/useDeviceTier';
 import { useGlobeStore } from './store/useGlobeStore';
 
-import { findTrouble, makeRenderer, type Trouble } from './globe/renderer';
+import { makeRenderer } from './globe/renderer';
+import type { Trouble } from './globe/trouble';
 import { Scene } from './globe/Scene';
 import { Hud } from './ui/Hud';
 
 const DEV = import.meta.env.DEV;
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      refetchOnWindowFocus: false,
+      staleTime: 60 * 1000,
+    },
+  },
+});
 
 // Set to true when performance debugging is needed
 const SHOW_PERF = false;
@@ -36,10 +47,10 @@ const RESTORE_MS = 8000;
  *  - `depth: true`, near/far kept tight — a 0.01..100 range on a unit sphere
  *    keeps depth precision high enough that the core sphere occludes cleanly.
  */
-export function App() {
+/** `onTrouble` hears of it when there can be no map after all. */
+export function App({ onTrouble }: { onTrouble: (trouble: Trouble) => void }) {
   const wrapper = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(true);
-  const [trouble, setTrouble] = useState<Trouble | null>(findTrouble);
   const entered = useGlobeStore((s) => s.entered);
   // Behind the glass nothing moves. Drawing the same picture over and over would only
   // keep the graphics chip from the glass, and a phone has one chip for both.
@@ -59,10 +70,7 @@ export function App() {
   const hiddenAt = useRef(-Infinity);
   const restoreTimer = useRef(0);
 
-  // The next start is a lighter one, or it would end in the same way.
-  useEffect(() => {
-    if (trouble?.cause === 'stopped') goLite();
-  }, [trouble]);
+  useEffect(() => () => window.clearTimeout(restoreTimer.current), []);
 
   // Stop rendering when the canvas is off-screen or the tab is backgrounded.
   // Free performance, and the difference between a page that drains a laptop
@@ -83,51 +91,6 @@ export function App() {
     };
   }, []);
 
-  if (trouble) {
-    return (
-      <div className="app">
-        {/* A crawler without a GPU reads this, so it says what the site is. It scrolls on a short screen. */}
-        <div className="app__fallback" role="alert" style={{ maxHeight: '100%', overflowY: 'auto' }}>
-          <h1>Find open-source projects near the ones you know</h1>
-          <p>200,000 GitHub projects on one planet. Projects that do the same work share the same ground.</p>
-          {trouble.cause === 'stopped' ? (
-            <>
-              <p>
-                The graphics of this device stopped while the map was loading, and the browser now holds
-                the map back for some minutes.
-              </p>
-              <p className="muted">Wait three minutes, then try again. The map then starts with less detail.</p>
-            </>
-          ) : (
-            <>
-              <p>
-                The map needs WebGL 2, and this browser or its graphics chip does not offer it. You can
-                still browse the projects by topic.
-              </p>
-              <p className="muted">
-                To see the map on a phone, update Chrome and Android System WebView, or try Firefox. On a
-                computer, switch on hardware acceleration in the browser's settings.
-              </p>
-            </>
-          )}
-          {trouble.reason && <p className="note">The browser says: {trouble.reason}</p>}
-          <button className="btn btn--primary" style={{ marginTop: 16 }} onClick={() => location.reload()}>
-            Try again
-          </button>
-          <p>
-            {/* 44px high for a finger. */}
-            <a href="/topics/" style={{ display: 'inline-block', padding: '10px 0', marginRight: 24 }}>
-              All topics
-            </a>
-            <a href="/about/" style={{ display: 'inline-block', padding: '10px 0' }}>
-              About GitGlobe
-            </a>
-          </p>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className={entered ? 'app' : 'app app--intro'} ref={wrapper}>
       <Canvas
@@ -144,7 +107,7 @@ export function App() {
           depth: true,
           stencil: false,
           powerPreference: 'high-performance',
-        } as Parameters<typeof makeRenderer>[0], setTrouble)}
+        } as Parameters<typeof makeRenderer>[0], onTrouble)}
         camera={{ fov: 40, near: 0.0001, far: 100, position: [0, 0.7, 2.6] }}
         onCreated={({ gl }) => {
           gl.setClearColor(new THREE.Color(SPACE), 1);
@@ -178,7 +141,7 @@ export function App() {
             goLite();
             const { tier, setTier } = useGlobeStore.getState();
             if (tier === 'high') setTier('mid');
-            restoreTimer.current = window.setTimeout(setTrouble, RESTORE_MS, { cause: 'stopped', reason: '' });
+            restoreTimer.current = window.setTimeout(onTrouble, RESTORE_MS, { cause: 'stopped', reason: '' });
           };
 
           // Restoring the context is not the same as restoring the scene.
@@ -215,7 +178,9 @@ export function App() {
           </p>
         </div>
       )}
-      <Hud />
+      <QueryClientProvider client={queryClient}>
+        <Hud />
+      </QueryClientProvider>
     </div>
   );
 }

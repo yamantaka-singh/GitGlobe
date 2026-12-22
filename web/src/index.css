@@ -278,6 +278,7 @@ button {
 
 /* ------------------------------------------------------------------- frame */
 
+.page,
 .app {
   position: relative;
   height: 100%;
@@ -350,9 +351,14 @@ button {
   pointer-events: auto; /* nobody turns or picks anything before the map is here */
 }
 
-/* The page is plain dark until the app starts, and the scene comes up out of that. */
+/* The page is plain dark until the app starts, and the scene comes up out of that. The
+   glass is here first, so each comes up when it is ready. */
 .loading--first {
   animation: from-dark 700ms var(--ease);
+}
+
+.app--intro > :first-child {
+  animation: from-nothing 700ms var(--ease);
 }
 
 .loading--broken {
@@ -1207,6 +1213,12 @@ button {
 }
 
 @keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes from-nothing {
   from {
     opacity: 0;
   }

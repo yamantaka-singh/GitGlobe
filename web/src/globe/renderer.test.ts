@@ -2,8 +2,9 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { App } from '../App';
-import { findTrouble, makeRenderer } from './renderer';
+import { Page } from '../Page';
+import { makeRenderer } from './renderer';
+import { findTrouble } from './trouble';
 
 const BLOCKED = 'Web page caused context loss and was blocked';
 
@@ -25,7 +26,7 @@ function canvasWith(contexts: Record<string, unknown>, reason = '') {
 const browserWith = (contexts: Record<string, unknown>, reason?: string) =>
   vi.stubGlobal('document', { createElement: () => canvasWith(contexts, reason) });
 
-const page = () => renderToStaticMarkup(createElement(App));
+const page = () => renderToStaticMarkup(createElement(Page));
 
 afterEach(() => {
   vi.unstubAllGlobals();

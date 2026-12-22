@@ -1,6 +1,7 @@
 // `vitest/config` re-exports vite's defineConfig with the `test` key typed.
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
+import type { Rollup } from 'vite';
 
 import { SITE_URL } from './src/pages/site';
 
@@ -26,6 +27,27 @@ export default defineConfig({
           attrs: { rel: 'preload', as: 'fetch', href: `/tiles/${file}`, crossorigin: 'anonymous' },
           injectTo: 'head' as const,
         })),
+    },
+    {
+      // The page's first file is the glass alone. What it asks for next would wait a round
+      // trip each: the worker that plays the glass, and the code of the map behind it.
+      name: 'preload-map',
+      apply: 'build',
+      transformIndexHtml: {
+        order: 'post',
+        handler: (_html: string, { bundle = {} }: { bundle?: Rollup.OutputBundle }) => {
+          const files = Object.values(bundle);
+          const map = files.find((f) => f.type === 'chunk' && f.facadeModuleId?.endsWith('/src/App.tsx'));
+          const worker = Object.keys(bundle).find((name) => /\/worker-[\w-]+\.js$/.test(name));
+          if (map?.type !== 'chunk' || !worker) throw new Error('The build has no file for the map, or none for the glass.');
+          const first = files.find((f) => f.type === 'chunk' && f.isEntry)?.fileName;
+          return [worker, ...map.imports.filter((name) => name !== first), map.fileName].map((name) => ({
+            tag: 'link',
+            attrs: { rel: 'modulepreload', crossorigin: true, href: `/${name}` },
+            injectTo: 'head' as const,
+          }));
+        },
+      },
     },
   ],
   build: {

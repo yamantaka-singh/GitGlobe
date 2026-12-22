@@ -215,7 +215,8 @@ scripts/
   gen-tiles.ts      replaced by gen-world.ts; only says so
   verify-tiles.ts   replaced by verify-world.ts; only says so
 src/                tests sit beside what they test
-  main.tsx, App.tsx the entry and the canvas
+  main.tsx, Page.tsx  the entry: the glass, then the map behind it
+  App.tsx           the map: the canvas and the interface, in a file of its own
   index.css         colours, type and layout of the interface
   people.ts         who made GitGlobe
   loading/

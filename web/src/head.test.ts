@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import config from '../vite.config';
-import { App } from './App';
+import { Page } from './Page';
 
 const file = (path: string) => new URL(`../${path}`, import.meta.url);
 const read = (path: string) => readFileSync(file(path), 'utf8');
@@ -170,8 +170,8 @@ describe('words without the map', () => {
   });
 
   it('gives a browser without WebGL the heading, the advice and the same links', () => {
-    // There is no `document` in this test, so the app takes WebGL to be missing.
-    const html = renderToStaticMarkup(createElement(App));
+    // There is no `document` in this test, so the page takes WebGL to be missing.
+    const html = renderToStaticMarkup(createElement(Page));
     expect(html).toContain(`<h1>${HEADING}</h1>`);
     expect(html).toContain('WebGL');
     expect(html).toContain('hardware acceleration');
