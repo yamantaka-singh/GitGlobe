@@ -14,3 +14,6 @@ public/planet-globe.png
 # Built from the data snapshot: `npm run build:data`
 /data/
 /public/data/
+
+# Local state of the Cloudflare dev server
+/.wrangler/
