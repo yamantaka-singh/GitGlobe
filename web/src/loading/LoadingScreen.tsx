@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { isReady, useGlobeStore } from '../store/useGlobeStore';
-import { breakGlass, easeShown, type Glass, UNCRACKED } from './glass';
+import { breakGlass, easeShown, type Glass, LOOSE_SECONDS, UNCRACKED } from './glass';
 import { paintCracks, paintShards } from './paint';
 
 /** After this long, someone who waits deserves a word about it. */
@@ -12,8 +12,6 @@ const BUSY_FRAME = 0.05;
 const CALM_FRAMES = 3;
 /** Or after this many frames of any kind: some devices have no calm ones. */
 const PATIENCE = 12;
-/** Seconds from the start of the break until pieces come loose and gaps open. */
-const LOOSE_SECONDS = 0.4;
 /** A longer frame counts as this many seconds, or the break would be over unseen. */
 const MAX_BREAK_STEP = 0.05;
 /** Canvas pixels for each CSS pixel. A phone gets fewer: it draws the planet as well. */
@@ -71,7 +69,6 @@ function Pane({ isFirst }: { isFirst: boolean }) {
  * error, the words stay up until the map is here, and a plain cut follows.
  */
 function runPane(canvas: HTMLCanvasElement, onPercent: (percent: number) => void, onGone: () => void): () => void {
-  const seed = Math.floor(Math.random() * 2 ** 31);
   const maxRatio = window.matchMedia('(pointer: coarse)').matches ? MAX_RATIO_TOUCH : MAX_RATIO;
   let pace = UNCRACKED;
   /** Seconds since the break began, or null while the pane holds. */
@@ -118,7 +115,7 @@ function runPane(canvas: HTMLCanvasElement, onPercent: (percent: number) => void
       canvas.width = Math.round(clientWidth * ratio);
       canvas.height = Math.round(clientHeight * ratio);
       ctx.scale(ratio, ratio);
-      glass = breakGlass(clientWidth, clientHeight, seed);
+      glass = breakGlass(clientWidth, clientHeight);
     } catch (error) {
       giveUp(error);
     }
