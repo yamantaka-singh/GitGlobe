@@ -43,7 +43,8 @@ export function followAddress(): () => void {
 
   const unsubscribe = useGlobeStore.subscribe((state, prev) => {
     if (state.shattered && !prev.shattered) read();
-    else if (state.selectedId !== prev.selectedId || state.topic !== prev.topic) write();
+    // A project opened before its name arrived gets its address now.
+    else if (state.selectedId !== prev.selectedId || state.topic !== prev.topic || state.arrivals !== prev.arrivals) write();
   });
   window.addEventListener('popstate', read);
   return () => {

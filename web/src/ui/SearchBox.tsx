@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useGlobeStore } from '../store/useGlobeStore';
 import { sceneIndex } from '../globe/Scene';
 import { globeCamera } from '../camera/Rig';
-import { allNames, identityOf } from '../repo/names';
+import { allNames, identityOf, whenNamed } from '../repo/names';
 import { createSearchClient } from '../search/client';
 
 const MAX_RESULTS = 5;
@@ -60,9 +60,12 @@ export function SearchBox() {
   const { data: results, isLoading, isError, error } = useQuery({
     queryKey: ['search', debouncedQuery, approachable],
     queryFn: async (): Promise<SearchResult[]> => {
+      // Without all the names, a search would miss projects and not say so.
+      await whenNamed();
       const ids = await searchRepos(debouncedQuery, { limit: MAX_RESULTS, approachable });
       return ids.map((id) => {
         const { org, name } = identityOf(id);
+        if (!name) throw new Error('Some names did not load. Reload the page to try again.');
         return { id, org, name };
       });
     },
@@ -86,6 +89,7 @@ export function SearchBox() {
     }
   };
 
+  const isSettled = useGlobeStore((s) => s.namesSettled);
   const typed = debouncedQuery.trim().length > 0;
   const open = isOpen && typed;
   const rows = results ?? [];
@@ -150,7 +154,11 @@ export function SearchBox() {
             Beginner friendly only
           </label>
           {!typed && <p className="search-box__msg muted">Type a name, or what a project does</p>}
-          {isLoading && <div className="search-box__msg" role="status">Searching…</div>}
+          {isLoading && (
+            <div className="search-box__msg" role="status">
+              {isSettled ? 'Searching…' : 'Loading the names of all projects…'}
+            </div>
+          )}
           {/* A failed request is not an empty result. This used to render "No
               results found" whether the API returned zero rows or the fetch was
               blocked by CORS, refused, or 500'd — which makes a broken

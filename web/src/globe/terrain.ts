@@ -253,39 +253,23 @@ const LIGHTS_FRAG = /* glsl */ `
   }
 `;
 
+export interface Lights {
+  texture: THREE.CubeTexture;
+  /** Adds the projects of a band from `from` up to `to`. */
+  add: (band: LoadedBand, from: number, to: number) => void;
+  /** The bands added so far. */
+  lit: Set<number>;
+  dispose: () => void;
+}
+
 /**
  * Every project as a lamp, added up into a cube map: the towns seen from afar.
  *
  * From far off two hundred thousand separate dots are noise, and they flicker as
  * they slide over the pixel grid. Their sum is a picture, and its mipmaps keep it
- * steady at any size.
+ * steady at any size. It is a sum, so projects that arrive later only add to it.
  */
-export function bakeLights(gl: THREE.WebGLRenderer, bands: readonly LoadedBand[], size: number) {
-  const count = bands.reduce((n, b) => n + b.tile.count, 0);
-  const position = new Float32Array(count * 3);
-  const land = new Float32Array(count);
-  const cluster = new Float32Array(count);
-  const weight = new Float32Array(count);
-  let at = 0;
-  for (const { tile, cluster: of } of bands) {
-    for (let i = 0; i < tile.count; i++, at++) {
-      const theta = (tile.thetaQ[i] / 32767) * Math.PI;
-      const phi = (tile.phiQ[i] / 65535) * 2 * Math.PI;
-      const s = Math.sin(theta);
-      position[at * 3] = s * Math.cos(phi);
-      position[at * 3 + 1] = Math.cos(theta);
-      position[at * 3 + 2] = s * Math.sin(phi);
-      land[at] = tile.domain[i];
-      cluster[at] = of[i];
-      weight[at] = tile.sizeQ[i] / 65535;
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
-  geometry.setAttribute('aLand', new THREE.BufferAttribute(land, 1));
-  geometry.setAttribute('aCluster', new THREE.BufferAttribute(cluster, 1));
-  geometry.setAttribute('aSize', new THREE.BufferAttribute(weight, 1));
-
+export function makeLights(gl: THREE.WebGLRenderer, size: number): Lights {
   // Lamps, and the haze that hangs over a town.
   const layers = [
     { texel: 3.0, gain: 1.15 },
@@ -304,25 +288,64 @@ export function bakeLights(gl: THREE.WebGLRenderer, bands: readonly LoadedBand[]
         blending: THREE.AdditiveBlending,
       }),
   );
-  const scene = new THREE.Scene();
-  for (const material of layers) {
-    const points = new THREE.Points(geometry, material);
-    points.frustumCulled = false;
-    scene.add(points);
-  }
-
   const target = new THREE.WebGLCubeRenderTarget(size, {
     type: THREE.HalfFloatType, // a town is brighter than a byte can say
     generateMipmaps: true,
     minFilter: THREE.LinearMipmapLinearFilter,
   });
-  const clear = gl.getClearColor(new THREE.Color());
-  const alpha = gl.getClearAlpha();
-  gl.setClearColor(0x000000, 1);
-  new THREE.CubeCamera(0.1, 10, target).update(gl, scene);
-  gl.setClearColor(clear, alpha);
+  const camera = new THREE.CubeCamera(0.1, 10, target);
+  let isEmpty = true;
 
-  geometry.dispose();
-  for (const material of layers) material.dispose();
-  return target;
+  const draw = (geometry: THREE.BufferGeometry) => {
+    const scene = new THREE.Scene();
+    for (const material of layers) {
+      const points = new THREE.Points(geometry, material);
+      points.frustumCulled = false;
+      scene.add(points);
+    }
+    const clear = gl.getClearColor(new THREE.Color());
+    const alpha = gl.getClearAlpha();
+    const { autoClear } = gl;
+    gl.setClearColor(0x000000, 1);
+    gl.autoClear = isEmpty;
+    camera.update(gl, scene);
+    gl.autoClear = autoClear;
+    gl.setClearColor(clear, alpha);
+    isEmpty = false;
+  };
+
+  return {
+    texture: target.texture,
+    lit: new Set(),
+    add: (band, from, to) => {
+      const geometry = lampsOf(band, from, to);
+      draw(geometry);
+      geometry.dispose();
+    },
+    dispose: () => {
+      target.dispose();
+      for (const material of layers) material.dispose();
+    },
+  };
+}
+
+function lampsOf({ tile, cluster }: LoadedBand, from: number, to: number) {
+  const count = to - from;
+  const position = new Float32Array(count * 3);
+  const weight = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    const theta = (tile.thetaQ[from + i] / 32767) * Math.PI;
+    const phi = (tile.phiQ[from + i] / 65535) * 2 * Math.PI;
+    const s = Math.sin(theta);
+    position[i * 3] = s * Math.cos(phi);
+    position[i * 3 + 1] = Math.cos(theta);
+    position[i * 3 + 2] = s * Math.sin(phi);
+    weight[i] = tile.sizeQ[from + i] / 65535;
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  geometry.setAttribute('aLand', new THREE.BufferAttribute(new Float32Array(tile.domain.subarray(from, to)), 1));
+  geometry.setAttribute('aCluster', new THREE.BufferAttribute(new Float32Array(cluster.subarray(from, to)), 1));
+  geometry.setAttribute('aSize', new THREE.BufferAttribute(weight, 1));
+  return geometry;
 }

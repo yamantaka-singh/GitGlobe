@@ -135,6 +135,7 @@ ${TINT}
   uniform float uRegion;
   uniform float uQuiet;
   uniform float uNear;
+  uniform float uArrive;
 
   varying vec3  vColor;
   varying float vAlpha;
@@ -177,7 +178,7 @@ ${TINT}
     // From far off the planet's own town lights stand in for these.
     dim *= smoothstep(0.02, 0.5, uNear);
 
-    vAlpha = limb * dim * p.fade * reveal(p.normal, uReveal * 1.3 - 0.35);
+    vAlpha = limb * dim * p.fade * uArrive * reveal(p.normal, uReveal * 1.3 - 0.35);
     vHover = step(abs(aIndex - uHoverIndex), 0.5);
 
     if (vHover > 0.5) {

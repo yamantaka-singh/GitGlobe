@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 
+import { inSteps } from '../data/steps';
 import type { LoadedBand } from '../tile/loader';
 import { useGlobeStore } from '../store/useGlobeStore';
 import { live } from './motion';
@@ -9,7 +10,7 @@ import { GLOBE, rgbOf } from './palette';
 import { bakePlates } from './plates';
 import { sceneIndex } from './Scene';
 import { REVEAL } from './shaders';
-import { bakeLights, bakeTerrain } from './terrain';
+import { bakeTerrain, makeLights } from './terrain';
 
 /** Where the light sits, in view space: above the top left corner, like the
     interface's. It stays put while the globe turns. */
@@ -18,6 +19,8 @@ export const LIGHT = new THREE.Vector3(-0.62, 0.56, 0.55).normalize();
 /** Texels along a cube face. A phone's screen shows about half as many. */
 const COARSE = typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches ?? false);
 const TERRAIN_SIZE = COARSE ? 768 : 1280;
+/** Lamps added in one go, once the map is open. */
+const LAMPS_STEP = 12_000;
 
 const color = (hex: string) => ({ value: new THREE.Vector3(...rgbOf(hex)) });
 
@@ -225,16 +228,33 @@ export function Planet({ radius, bands }: { radius: number; bands: readonly Load
     [planet, air],
   );
 
+  // The ground follows from the regions alone, so it is made once, with the first bands.
+  const hasGround = bands.length > 0;
   const terrain = useMemo(
-    () => (bands.length ? bakeTerrain(gl, bakePlates(sceneIndex.manifest?.clusters ?? []), TERRAIN_SIZE) : null),
-    [gl, bands],
+    () => (hasGround ? bakeTerrain(gl, bakePlates(sceneIndex.manifest?.clusters ?? []), TERRAIN_SIZE) : null),
+    [gl, hasGround],
   );
-  const towns = useMemo(() => (bands.length ? bakeLights(gl, bands, TERRAIN_SIZE) : null), [gl, bands]);
+  const towns = useMemo(() => (hasGround ? makeLights(gl, TERRAIN_SIZE) : null), [gl, hasGround]);
   useEffect(() => {
     if (!towns) return;
     planet.uniforms.uTowns.value = towns.texture;
     return () => towns.dispose();
   }, [towns, planet]);
+  useEffect(() => {
+    if (!towns) return;
+    let isGone = false;
+    for (const band of bands) {
+      if (towns.lit.has(band.band)) continue;
+      towns.lit.add(band.band);
+      const { count } = band.tile;
+      if (!useGlobeStore.getState().shattered) towns.add(band, 0, count);
+      // Later ones go on a few at a time, while the map is in use.
+      else void inSteps(count, LAMPS_STEP, (from, to) => !isGone && towns.add(band, from, to));
+    }
+    return () => {
+      isGone = true;
+    };
+  }, [towns, bands]);
   useEffect(() => {
     if (!terrain) return;
     planet.uniforms.uGround.value = terrain.ground.texture;

@@ -33,6 +33,13 @@ export function readAddress(search: string, names: Names, manifest: TileManifest
   return id < 0 ? null : { kind: 'project', id };
 }
 
+/** The project that an address asks for, whether it exists or not, or null. */
+export function projectAsked(search: string): string | null {
+  const params = new URLSearchParams(search);
+  const [name, ...more] = params.getAll('project');
+  return name && more.length === 0 && !params.has('topic') && name.length <= MAX_VALUE ? name : null;
+}
+
 /** The address of a place, from the site's root. '' for no place, or one without a name. */
 export function writeAddress(place: Place, names: Names, manifest: TileManifest | null): string {
   if (place?.kind === 'project') {
@@ -59,7 +66,7 @@ export function titleOf(place: Place, names: Names, manifest: TileManifest | nul
 }
 
 /** By its exact name, or else without regard to case, which GitHub ignores too. */
-function projectCalled(value: string, names: Names): number {
+export function projectCalled(value: string, names: Names): number {
   const exact = names.indexOf(value);
   if (exact >= 0) return exact;
   const lower = value.toLowerCase();

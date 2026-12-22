@@ -51,11 +51,14 @@ function hash(value: number, salt: number): number {
 
 const pick = <T>(list: readonly T[], value: number, salt: number): T => list[hash(value, salt) % list.length];
 
+/** All empty for a project whose name has not arrived. */
 export interface RepoIdentity {
   name: string;
   org: string;
   fullName: string;
 }
+
+const UNNAMED: RepoIdentity = { name: '', org: '', fullName: '' };
 
 const cache = new Map<number, RepoIdentity>();
 
@@ -65,6 +68,30 @@ const cache = new Map<number, RepoIdentity>();
  * immediately, without waiting on the 80% of the corpus in band 2.
  */
 const realNames: string[] = [];
+
+/** True once a world says that it has names. Then a project without one has not been named yet. */
+let areReal = false;
+let settle: () => void = () => {};
+let settled: Promise<void> = Promise.resolve();
+
+/** The world has names, and they are on their way. */
+export function expectNames(): void {
+  if (areReal) return;
+  areReal = true;
+  settled = new Promise((resolve) => (settle = resolve));
+  cache.clear();
+}
+
+/** No more names will come, whether they all arrived or not. */
+export function namesSettled(): void {
+  settle();
+}
+
+/** Waits until every name that will come is here. At once in a world without names. */
+export const whenNamed = (): Promise<void> => settled;
+
+/** What to show for a project: its name, or what has become of it. */
+export const labelOf = (name: string, isSettled: boolean): string => name || (isSettled ? 'Name not loaded' : 'Loading the name…');
 
 /** Called by the tile loader once a band's `names-N.json` arrives. */
 export function registerNames(idOffset: number, names: readonly string[]): void {
@@ -90,6 +117,8 @@ export function allNames(): readonly (string | undefined)[] {
 /** Test seam — resets module state between cases. */
 export function clearNames(): void {
   realNames.length = 0;
+  areReal = false;
+  settled = Promise.resolve();
   cache.clear();
 }
 
@@ -108,6 +137,9 @@ export function repoIdentity(repoId: number, domain: number): RepoIdentity {
     cache.set(repoId, identity);
     return identity;
   }
+
+  // A made-up name here would be a false one.
+  if (areReal) return UNNAMED;
 
   const stems = STEMS[domain] ?? STEMS[0];
   const stem = pick(stems, repoId, 0x9e37);

@@ -17,9 +17,8 @@ import { useAnchor } from './useAnchor';
 import { Rig, globeCamera } from '../camera/Rig';
 import { Benchmark } from '../bench/Benchmark';
 import { useDeviceTier, TIER_BUDGET } from '../perf/useDeviceTier';
-import { expectBytes } from '../tile/progress';
-import { fetchBand, fetchManifest, fetchUndrawnNames, type LoadedBand, type TileManifest } from '../tile/loader';
-import { fetchGraph, sortedRanks } from '../graph/loader';
+import { fetchManifest, type LoadedBand, type TileManifest } from '../tile/loader';
+import { type Load, loadOpening, loadRest } from '../tile/order';
 import { neighboursOf, type RepoGraph, EDGE_SIMILAR_TO } from '../graph/format';
 import { dequantisePhi, dequantiseTheta } from '../tile/format';
 import { useGlobeStore } from '../store/useGlobeStore';
@@ -54,7 +53,6 @@ export const sceneIndex = {
   manifest: null as TileManifest | null,
   bands: [] as LoadedBand[],
   graph: null as RepoGraph | null,
-  sortedRanks: null as Float32Array | null,
 
   resolve(globalId: number): PointRef | null {
     if (globalId < 0) return null;
@@ -109,8 +107,8 @@ export function Scene() {
   const cloudMap = useRef(new Map<number, PointCloudHandle>());
 
   useDeviceTier();
-  // Regions are measured from every project, so they wait for the last band.
-  const complete = bands.length > TIER_BUDGET(tier).maxBand;
+  // The first bands come all at once, when the map can open.
+  const complete = bands.length > 0;
   useFraming();
   useGlobeMotion(complete);
   useAnchor(GLOBE_RADIUS);
@@ -125,7 +123,7 @@ export function Scene() {
   useEffect(() => () => ambientPool.dispose(), [ambientPool]);
   useEffect(() => () => focusPool.dispose(), [focusPool]);
 
-  // ---- load tiles then graph ------------------------------------------------
+  // ---- load what opens the map, then the rest ------------------------------------------------
   useEffect(() => {
     const ac = new AbortController();
     let cancelled = false;
@@ -136,45 +134,31 @@ export function Scene() {
         if (cancelled) return;
         sceneIndex.manifest = manifest;
 
-        const maxBand = TIER_BUDGET(tier).maxBand;
-        expectBytes(manifest, maxBand, useGlobeStore.getState().setLoadProgress);
-
-        // Everything is asked for at once, then put in place in order.
-        const wanted = Array.from({ length: maxBand + 1 }, (_, b) => {
-          const existing = sceneIndex.bands.find((x) => x.band === b);
-          return existing ?? fetchBand(manifest, b, ac.signal);
-        });
-        const wantedGraph =
-          !sceneIndex.graph && manifest.graph
-            ? fetchGraph(manifest.graph.file, manifest.layoutVersion, ac.signal)
-            : null;
-        const wantedNames = fetchUndrawnNames(manifest, maxBand, ac.signal);
-        // A failure is reported when its turn comes, below.
-        for (const p of [...wanted, wantedGraph, wantedNames]) Promise.resolve(p).catch(() => {});
-
-        const loaded: LoadedBand[] = [];
-        for (let b = 0; b <= maxBand; b++) {
-          const band = await wanted[b];
-          if (cancelled) return;
-          loaded.push(band);
-          sceneIndex.bands = [...loaded];
-          setBands([...loaded]);
-          const total = loaded.reduce((sum, x) => sum + x.tile.count, 0);
-          useGlobeStore.getState().setLoaded(loaded.map((x) => x.band), total);
-        }
-
-        await wantedNames;
+        const load: Load = {
+          manifest,
+          maxBand: TIER_BUDGET(tier).maxBand,
+          known: sceneIndex.bands,
+          signal: ac.signal,
+          onBand: (band) => {
+            if (cancelled) return;
+            if (!sceneIndex.bands.some((x) => x.band === band.band)) sceneIndex.bands = [...sceneIndex.bands, band];
+            const placed = sceneIndex.bands;
+            setBands(placed);
+            useGlobeStore.getState().setLoaded(
+              placed.map((x) => x.band),
+              placed.reduce((sum, x) => sum + x.tile.count, 0),
+            );
+          },
+          onGraph: (graph) => {
+            sceneIndex.graph = graph;
+            setGraphVersion((v) => v + 1);
+            useGlobeStore.getState().setGraphReady(true, graph.ambientCount);
+          },
+        };
+        const opened = await loadOpening(load, location.search);
         if (cancelled) return;
-
-        if (wantedGraph) {
-          const graph = await wantedGraph;
-          if (cancelled) return;
-          sceneIndex.graph = graph;
-          sceneIndex.sortedRanks = sortedRanks(graph);
-          setGraphVersion((v) => v + 1);
-          useGlobeStore.getState().setGraphReady(true, graph.ambientCount);
-        }
-
+        useGlobeStore.getState().setCanOpen();
+        void loadRest(load, opened);
         useGlobeStore.getState().setLoadError(null);
       } catch (err) {
         if ((err as Error).name === 'AbortError' || cancelled) return;
@@ -184,7 +168,6 @@ export function Scene() {
         // next try starts from a new manifest.
         sceneIndex.manifest = null;
         sceneIndex.bands = [];
-        sceneIndex.graph = null;
         useGlobeStore.getState().setLoadError((err as Error).message);
       }
     })();

@@ -1,7 +1,7 @@
 import { useShallow } from 'zustand/react/shallow';
 import { useGlobeStore } from '../store/useGlobeStore';
 import { sceneIndex } from '../globe/Scene';
-import { repoIdentity } from '../repo/names';
+import { labelOf, repoIdentity } from '../repo/names';
 import { rarity, scoresFor } from '../repo/scores';
 import { DOMAIN_PALETTE } from '../globe/palette';
 import { degreeOf } from '../graph/format';
@@ -23,6 +23,8 @@ const EDGE = 8;
 export function Reticle() {
   const anchor = useGlobeStore(useShallow((s) => s.anchor));
   const hoveredId = useGlobeStore((s) => s.hoveredId);
+  const isSettled = useGlobeStore((s) => s.namesSettled);
+  useGlobeStore((s) => s.arrivals); // names and scores are read below, and may come while the card is open
 
   const ref = sceneIndex.resolve(hoveredId);
   if (!ref || !anchor.visible) return null;
@@ -51,13 +53,13 @@ export function Reticle() {
         className="reticle__card card"
         style={{ left: cardX, top: cardY, width: CARD_W, transform: flipY ? 'translateY(-100%)' : undefined }}
       >
-        <strong>{identity.name}</strong>
+        <strong>{labelOf(identity.name, isSettled)}</strong>
         <span className="muted">{identity.org}</span>
         <span className="region">
           <span className="swatch" style={{ background: DOMAIN_PALETTE[ref.domain] }} />
           {domains[ref.domain] ?? '—'}
         </span>
-        <span className="note">{rarity(scores.starRank)} by stars</span>
+        {scores.starRank !== undefined && <span className="note">{rarity(scores.starRank)} by stars</span>}
         {degree.in > 0 && (
           <span className="note">
             {group(degree.in)} {degree.in === 1 ? 'project depends' : 'projects depend'} on it

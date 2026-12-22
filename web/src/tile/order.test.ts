@@ -1,0 +1,123 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { allNames, clearNames } from '../repo/names';
+import { clearScores } from '../repo/scores';
+import { useGlobeStore } from '../store/useGlobeStore';
+import { encodeTile } from './format';
+import type { LoadedBand, TileManifest } from './loader';
+import { type Load, loadOpening, loadRest } from './order';
+
+const band = (n: number) => ({ band: n, count: 1, bytes: 20, file: `band-${n}.bin`, names: `names-${n}.json`, meta: `meta-${n}.json` });
+const MANIFEST = {
+  layoutVersion: 2,
+  bands: [band(0), band(1), band(2)],
+  graph: { file: 'graph.bin' },
+  domains: [],
+  clusters: [],
+} as unknown as TileManifest;
+
+let asked: string[];
+let placed: number[];
+
+const serve = (failing: string[] = []) => {
+  asked = [];
+  placed = [];
+  vi.stubGlobal('fetch', async (url: string) => {
+    const file = url.slice(url.lastIndexOf('/') + 1);
+    asked.push(file);
+    if (failing.includes(file)) return new Response('', { status: 404 });
+    const n = Number(file.match(/\d/)?.[0]);
+    if (file.startsWith('band')) return new Response(encodeTile([{ theta: 1, phi: 1, size: 0, domain: 0, repoId: n + 1 }], { layoutVersion: 2, lodBand: n }));
+    if (file.startsWith('names')) return new Response(`["owner/project-${n}"]`);
+    return new Response('{"score":[1]}');
+  });
+};
+const load = (over: Partial<Load> = {}): Load => ({
+  manifest: MANIFEST,
+  maxBand: 2,
+  known: [],
+  signal: new AbortController().signal,
+  onBand: (b) => void placed.push(b.band),
+  onGraph: () => {},
+  ...over,
+});
+
+beforeEach(() => {
+  clearNames();
+  clearScores();
+  useGlobeStore.setState({ namesSettled: false, arrivals: 0, graphFailed: false });
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  serve();
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('the opening', () => {
+  it('waits for the first two bands and nothing else', async () => {
+    expect(await loadOpening(load(), '')).toBe(1);
+    expect(asked.sort()).toEqual(['band-0.bin', 'band-1.bin']);
+    expect(placed).toEqual([0, 1]);
+  });
+
+  it('asks for no more than the device draws, and not again for what is here', async () => {
+    expect(await loadOpening(load({ maxBand: 0 }), '')).toBe(0);
+    expect(asked).toEqual(['band-0.bin']);
+    serve();
+    await loadOpening(load({ known: [{ band: 0 } as LoadedBand] }), '');
+    expect(asked).toEqual(['band-1.bin']);
+    expect(placed).toEqual([0, 1]);
+  });
+
+  it('waits for the names as well when the address asks for a project', async () => {
+    expect(await loadOpening(load(), '?project=Owner/Project-1')).toBe(1);
+    expect(asked.sort()).toEqual(['band-0.bin', 'band-1.bin', 'names-0.json', 'names-1.json']);
+  });
+
+  it('waits for the smaller projects only if the address asks for one of them', async () => {
+    expect(await loadOpening(load(), '?project=owner/project-2')).toBe(2);
+    expect(placed).toEqual([0, 1, 2]);
+    expect(allNames()[2]).toBe('owner/project-2');
+  });
+
+  it('opens all the same when nobody knows the project, also on a device that draws less', async () => {
+    expect(await loadOpening(load({ maxBand: 0 }), '?project=no/such')).toBe(0);
+    expect(placed).toEqual([0]);
+    expect([...allNames()]).toHaveLength(3);
+  });
+
+  it('fails without its tiles', async () => {
+    serve(['band-1.bin']);
+    await expect(loadOpening(load(), '')).rejects.toThrow('band-1.bin');
+  });
+});
+
+describe('the rest', () => {
+  it('brings the names first and the scores last', async () => {
+    await loadRest(load(), 1);
+    expect(asked.slice(0, 2).sort()).toEqual(['names-0.json', 'names-1.json']);
+    expect(asked.slice(2, 4).sort()).toEqual(['band-2.bin', 'names-2.json']);
+    expect(asked[4]).toBe('graph.bin');
+    expect(asked.slice(5)).toEqual(['meta-0.json', 'meta-1.json', 'meta-2.json']);
+    expect(placed).toEqual([2]);
+    expect(useGlobeStore.getState()).toMatchObject({ namesSettled: true, arrivals: 6 });
+  });
+
+  it('goes on without a part that fails, and says so', async () => {
+    serve(['band-2.bin', 'names-2.json', 'graph.bin']);
+    await loadRest(load(), 1);
+    expect(placed).toEqual([]);
+    expect(asked).toContain('meta-2.json');
+    expect(useGlobeStore.getState()).toMatchObject({ namesSettled: true, graphFailed: true, loadError: null });
+  });
+
+  it('changes nothing after the page has moved on', async () => {
+    const stop = new AbortController();
+    const resting = loadRest(load({ signal: stop.signal }), 1);
+    stop.abort();
+    await resting;
+    expect(placed).toEqual([]);
+    expect(useGlobeStore.getState()).toMatchObject({ namesSettled: false, arrivals: 0, graphFailed: false });
+  });
+});

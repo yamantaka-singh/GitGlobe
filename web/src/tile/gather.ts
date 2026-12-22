@@ -47,12 +47,12 @@ export function prepareCentres(clusters: readonly Centre[]): Centres {
   const n = clusters.length;
   const at = new Float32Array(n * 3);
   clusters.forEach((c, i) => at.set(toUnit(c.theta, c.phi), i * 3));
-  const angleTo = (x: number, y: number, z: number, c: number) =>
-    Math.acos(Math.min(1, Math.max(-1, x * at[c * 3] + y * at[c * 3 + 1] + z * at[c * 3 + 2])));
+  const dotWith = (x: number, y: number, z: number, c: number) => x * at[c * 3] + y * at[c * 3 + 1] + z * at[c * 3 + 2];
+  const angleOf = (dot: number) => Math.acos(Math.min(1, Math.max(-1, dot)));
 
   const reach = Float32Array.from(clusters, (_, i) => {
     const others = clusters
-      .map((_, j) => (j === i ? Infinity : angleTo(at[i * 3], at[i * 3 + 1], at[i * 3 + 2], j)))
+      .map((_, j) => (j === i ? Infinity : angleOf(dotWith(at[i * 3], at[i * 3 + 1], at[i * 3 + 2], j))))
       .sort((a, b) => a - b)
       .slice(0, NEIGHBOURS)
       .filter(Number.isFinite);
@@ -62,23 +62,37 @@ export function prepareCentres(clusters: readonly Centre[]): Centres {
   // No point in a cell is further than this from the cell's middle.
   const slack = Math.hypot(Math.PI / ROWS, (2 * Math.PI) / COLS) / 2;
   const nearby: Uint16Array[] = [];
+  const dots = new Float64Array(n);
   for (let row = 0; row < ROWS; row++) {
     for (let col = 0; col < COLS; col++) {
       const p = toUnit(((row + 0.5) / ROWS) * Math.PI, ((col + 0.5) / COLS) * 2 * Math.PI);
-      const angles = clusters.map((_, c) => angleTo(...p, c));
-      const limit = Math.min(...angles) + 2 * slack;
-      nearby.push(Uint16Array.from(angles.flatMap((a, c) => (a <= limit ? [c] : []))));
+      let most = -1;
+      for (let c = 0; c < n; c++) {
+        dots[c] = dotWith(p[0], p[1], p[2], c);
+        if (dots[c] > most) most = dots[c];
+      }
+      // A larger angle has a smaller cosine. This is a million comparisons, so no angles in it.
+      const least = Math.cos(Math.min(Math.PI, angleOf(most) + 2 * slack));
+      const close: number[] = [];
+      for (let c = 0; c < n; c++) if (dots[c] >= least) close.push(c);
+      nearby.push(Uint16Array.from(close));
     }
   }
   return { at, reach, nearby };
 }
 
 /** Moves the tile's projects and returns the cluster of each. */
-export function gather(tile: Tile, { at, reach, nearby }: Centres): Uint16Array {
+export function gather(tile: Tile, centres: Centres): Uint16Array {
   const cluster = new Uint16Array(tile.count);
-  if (reach.length === 0) return cluster;
+  gatherPart(tile, centres, cluster, 0, tile.count);
+  return cluster;
+}
 
-  for (let i = 0; i < tile.count; i++) {
+/** The same for the projects from `from` up to `to` only, so that a large tile can be done in steps. */
+export function gatherPart(tile: Tile, { at, reach, nearby }: Centres, cluster: Uint16Array, from: number, to: number): void {
+  if (reach.length === 0) return;
+
+  for (let i = from; i < Math.min(to, tile.count); i++) {
     const theta = (tile.thetaQ[i] / 32767) * Math.PI;
     const phi = (tile.phiQ[i] / 65535) * 2 * Math.PI;
     const [x, y, z] = toUnit(theta, phi);
@@ -112,5 +126,4 @@ export function gather(tile: Tile, { at, reach, nearby }: Centres): Uint16Array 
     tile.thetaQ[i] = Math.round((Math.acos(Math.min(1, Math.max(-1, ny))) / Math.PI) * 32767);
     tile.phiQ[i] = Math.round(((turn < 0 ? turn + 2 * Math.PI : turn) / (2 * Math.PI)) * 65535);
   }
-  return cluster;
 }

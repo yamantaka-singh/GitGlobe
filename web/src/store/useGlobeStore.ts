@@ -36,7 +36,15 @@ interface GlobeState {
   // --- data ---
   loadedBands: number[];
   totalPoints: number;
+  /** The map has all it needs to open. The rest follows: smaller dots, names, lines and scores. */
+  canOpen: boolean;
+  /** Every name that will come is here, whether they all arrived or not. */
+  namesSettled: boolean;
+  /** Goes up when names or scores arrive after the map has opened. */
+  arrivals: number;
   graphReady: boolean;
+  /** The lines did not load, so nothing may claim that a project has none. */
+  graphFailed: boolean;
   ambientArcCount: number;
   focusArcCount: number;
   loadError: string | null;
@@ -44,7 +52,7 @@ interface GlobeState {
   loadProgress: number;
   /** Goes up by one for each "Try again", and starts the load over. */
   loadAttempt: number;
-  /** The glass is cracked all through and rests, so heavy work can go on behind it. */
+  /** The map can open, so the planet is made, behind the glass. */
   cracked: boolean;
   /** The loading screen's glass comes loose, and the first screen shows through the gaps. */
   shattered: boolean;
@@ -84,7 +92,11 @@ interface GlobeState {
   benchResults: BenchResult[];
 
   setLoaded: (bands: number[], totalPoints: number) => void;
+  setCanOpen: () => void;
+  setNamesSettled: () => void;
+  addArrival: () => void;
   setGraphReady: (ready: boolean, ambientArcs: number) => void;
+  setGraphFailed: () => void;
   setFocusArcCount: (count: number) => void;
   setLoadError: (message: string | null) => void;
   setLoadProgress: (share: number) => void;
@@ -111,13 +123,15 @@ interface GlobeState {
   pushBenchResult: (result: BenchResult) => void;
 }
 
-/** Everything the map needs is here. It shows once the glass comes loose: see `shattered`. */
-export const isReady = (s: GlobeState) => s.totalPoints > 0 && s.graphReady;
 
 export const useGlobeStore = create<GlobeState>((set) => ({
   loadedBands: [],
   totalPoints: 0,
+  canOpen: false,
+  namesSettled: false,
+  arrivals: 0,
   graphReady: false,
+  graphFailed: false,
   ambientArcCount: 0,
   focusArcCount: 0,
   loadError: null,
@@ -148,7 +162,11 @@ export const useGlobeStore = create<GlobeState>((set) => ({
   benchResults: [],
 
   setLoaded: (loadedBands, totalPoints) => set({ loadedBands, totalPoints }),
+  setCanOpen: () => set({ canOpen: true }),
+  setNamesSettled: () => set({ namesSettled: true }),
+  addArrival: () => set((s) => ({ arrivals: s.arrivals + 1 })),
   setGraphReady: (graphReady, ambientArcCount) => set({ graphReady, ambientArcCount }),
+  setGraphFailed: () => set({ graphFailed: true }),
   setFocusArcCount: (focusArcCount) =>
     set((s) => (s.focusArcCount === focusArcCount ? s : { focusArcCount })),
   setLoadError: (loadError) => set({ loadError }),
@@ -165,7 +183,7 @@ export const useGlobeStore = create<GlobeState>((set) => ({
       loadProgress: 0,
       loadAttempt: s.loadAttempt + 1,
       totalPoints: 0,
-      graphReady: false,
+      canOpen: false,
       cracked: false,
       shattered: false,
     })),

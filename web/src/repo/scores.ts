@@ -62,6 +62,11 @@ export function scoresFor(id: number): RepoScores {
   return {};
 }
 
+/** Whether the scores of a project's band are here. Until then nothing may say that it is not ranked. */
+export function scoresArrived(id: number): boolean {
+  return [...bands].some(([offset, { count }]) => id >= offset && id < offset + count);
+}
+
 /**
  * "#4,312 of ~420M · top 1 in 97,000" — the honest global standing.
  *

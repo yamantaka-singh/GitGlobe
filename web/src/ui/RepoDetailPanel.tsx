@@ -3,10 +3,10 @@ import { sceneIndex } from '../globe/Scene';
 import { activityLabel, formatDay } from '../data/activity';
 import { loadRepo } from '../data/repos';
 import { linksOf, type RepoLinks } from '../graph/links';
-import { allNames, identityOf, repoIdentity } from '../repo/names';
+import { allNames, identityOf, labelOf, repoIdentity } from '../repo/names';
 import { clusterName } from '../repo/clusters';
 import { describe } from '../repo/describe';
-import { describeRank, scoresFor } from '../repo/scores';
+import { describeRank, scoresArrived, scoresFor } from '../repo/scores';
 import { ARC_KIND_COLOR, DOMAIN_PALETTE } from '../globe/palette';
 import { goToCluster, goToProject } from '../camera/goTo';
 import { useQuery } from '@tanstack/react-query';
@@ -37,6 +37,9 @@ export function RepoDetailPanel() {
   const selectedId = useGlobeStore((s) => s.selectedId);
   const setSelected = useGlobeStore((s) => s.setSelected);
   const graphReady = useGlobeStore((s) => s.graphReady);
+  const graphFailed = useGlobeStore((s) => s.graphFailed);
+  const isSettled = useGlobeStore((s) => s.namesSettled);
+  useGlobeStore((s) => s.arrivals); // names and scores are read below, and may come while the panel is open
 
   const ref = selectedId >= 0 ? sceneIndex.resolve(selectedId) : null;
   const repoId = ref?.repoId ?? (selectedId >= 0 ? selectedId + 1 : 0);
@@ -47,7 +50,8 @@ export function RepoDetailPanel() {
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ['repo', selectedId, identity.fullName],
     queryFn: () => loadRepo(selectedId, identity.fullName),
-    enabled: selectedId >= 0,
+    // Its name is part of the check that the row is the right one.
+    enabled: selectedId >= 0 && identity.fullName !== '',
     retry: false,
     staleTime: Infinity,
   });
@@ -140,7 +144,7 @@ export function RepoDetailPanel() {
       <CloseButton label="Close details" onClick={() => setSelected(-1)} />
 
       <header>
-        <h2>{identity.name}</h2>
+        <h2>{labelOf(identity.name, isSettled)}</h2>
         <span className="muted">{identity.org}</span>
         {domain !== null && (
           <span className="region">
@@ -197,7 +201,7 @@ export function RepoDetailPanel() {
       )}
 
       <div className="detail-panel__actions">
-        {!data?.missing && (
+        {!data?.missing && identity.fullName && (
           <a href={url} target="_blank" rel="noopener noreferrer" className="btn btn--primary">
             View on GitHub
           </a>
@@ -219,10 +223,10 @@ export function RepoDetailPanel() {
             className="btn"
             aria-expanded={showList === key}
             aria-pressed={showList === key}
-            aria-label={`${label}: ${graph ? group(links[key].length) : 'loading'}`}
+            aria-label={`${label}: ${graph ? group(links[key].length) : graphFailed ? 'not loaded' : 'loading'}`}
             onClick={() => setShowList(showList === key ? null : key)}
           >
-            <strong>{graph ? group(links[key].length) : '…'}</strong>
+            <strong>{graph ? group(links[key].length) : graphFailed ? '—' : '…'}</strong>
             <span>
               <span className="line-key" style={{ background: line }} />
               {label}
@@ -237,11 +241,15 @@ export function RepoDetailPanel() {
           {links.dependents.length + links.dependencies.length > MAX_LINES && (
             <p className="note">The globe draws the {MAX_LINES} strongest links.</p>
           )}
-          {activeList.length === 0 && <p className="note">{graph ? 'None on this map' : 'Loading…'}</p>}
+          {activeList.length === 0 && (
+            <p className="note">
+              {graph ? 'None on this map' : graphFailed ? 'The links did not load. Reload the page to try again.' : 'Loading…'}
+            </p>
+          )}
           <ul>
             {activeList.map((id) => (
               <li key={id}>
-                <button onClick={() => onSelectNode(id)}>{identityOf(id).fullName}</button>
+                <button onClick={() => onSelectNode(id)}>{labelOf(identityOf(id).fullName, isSettled)}</button>
               </li>
             ))}
           </ul>
@@ -251,7 +259,7 @@ export function RepoDetailPanel() {
       <dl className="facts">
         <dt>Stars rank</dt>
         {/* Ranks load with the band, so an undrawn repository's is unknown, not absent. */}
-        <dd>{ref ? describeRank(scores.starRank) : '—'}</dd>
+        <dd>{ref && scoresArrived(selectedId) ? describeRank(scores.starRank) : '—'}</dd>
         {scores.score !== undefined && (
           <>
             <dt>Score</dt>

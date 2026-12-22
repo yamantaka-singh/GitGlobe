@@ -14,6 +14,18 @@ export default defineConfig({
         handler: (html: string) => html.replaceAll('__SITE_URL__', SITE_URL),
       },
     },
+    {
+      // What the map opens with, asked for together with the script and not after it.
+      // The packed files exist in the build only.
+      name: 'preload-opening',
+      apply: 'build',
+      transformIndexHtml: () =>
+        ['manifest.json', 'band-0.bin.gz', 'band-1.bin.gz'].map((file) => ({
+          tag: 'link',
+          attrs: { rel: 'preload', as: 'fetch', href: `/tiles/${file}`, crossorigin: 'anonymous' },
+          injectTo: 'head' as const,
+        })),
+    },
   ],
   build: {
     target: 'es2022',

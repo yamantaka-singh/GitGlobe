@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { isReady, useGlobeStore } from '../store/useGlobeStore';
+import { useGlobeStore } from '../store/useGlobeStore';
 import type { News, Player, Signals, Size } from './play';
 import type { Order } from './worker';
 
@@ -173,7 +173,7 @@ function watchLoad(onChange: (signals: Signals) => void) {
 
   const check = () => {
     const store = useGlobeStore.getState();
-    if (!isReady(store) || store.cracked) return;
+    if (!store.canOpen || store.cracked) return;
     store.setCracked(true);
     waitForCalm();
   };

@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { allNames, clearNames } from '../repo/names';
+import { clearScores, scoresArrived, scoresFor } from '../repo/scores';
 import { encodeTile } from './format';
-import { fetchBand, fetchManifest, fetchUndrawnNames, type TileManifest } from './loader';
+import { fetchBand, fetchManifest, fetchNames, fetchScores, type TileManifest } from './loader';
 import { expectBytes } from './progress';
 
 const band = (n: number, count: number) => ({
@@ -34,36 +35,39 @@ describe('fetchBand', () => {
   beforeEach(clearNames);
   afterEach(() => vi.unstubAllGlobals());
 
-  it('loads the band and registers its names after every lower band', async () => {
+  it('loads the dots of the band, numbered after every lower band', async () => {
     const point = { theta: 1, phi: 1, size: 0, domain: 0 };
     const tile = encodeTile([{ ...point, repoId: 2 }, { ...point, repoId: 3 }], {
       layoutVersion: 2,
       lodBand: 1,
     });
-    vi.stubGlobal('fetch', async (url: string) =>
-      url.endsWith('.bin') ? new Response(tile) : new Response(JSON.stringify(['b/one', 'b/two'])),
-    );
+    vi.stubGlobal('fetch', async () => new Response(tile));
 
     const loaded = await fetchBand(MANIFEST, 1);
 
     expect(loaded.idOffset).toBe(1);
     expect(loaded.tile.count).toBe(2);
-    expect(allNames()[1]).toBe('b/one');
-    expect(allNames()[2]).toBe('b/two');
+  });
+
+  it('puts projects in the same place in steps as in one go', async () => {
+    const clusters = [{ id: 0, label: '', domain: 0, theta: 1, phi: 1, kappa: 1 }, { id: 1, label: '', domain: 0, theta: 2, phi: 4, kappa: 1 }];
+    const points = Array.from({ length: 9000 }, (_, i) => ({ theta: 0.5 + (i % 211) / 100, phi: (i % 613) / 100, size: 0, domain: 0, repoId: i + 1 }));
+    const tile = encodeTile(points, { layoutVersion: 2, lodBand: 0 });
+    vi.stubGlobal('fetch', async () => new Response(tile.slice(0)));
+    const world = { ...MANIFEST, clusters };
+
+    const [atOnce, inSteps] = [await fetchBand(world, 0, { isOpening: true }), await fetchBand(world, 0)];
+
+    expect(inSteps.cluster).toEqual(atOnce.cluster);
+    expect(inSteps.tile.thetaQ).toEqual(atOnce.tile.thetaQ);
+    expect(inSteps.tile.phiQ).toEqual(atOnce.tile.phiQ);
   });
 });
 
-describe('fetchUndrawnNames', () => {
-  let requested: string[];
-
+describe('fetchNames', () => {
   beforeEach(() => {
     clearNames();
-    requested = [];
-    vi.stubGlobal('fetch', async (url: string) => {
-      const file = url.slice(url.lastIndexOf('/') + 1);
-      requested.push(file);
-      return new Response(JSON.stringify(FILES[file]));
-    });
+    vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(FILES[url.slice(url.lastIndexOf('/') + 1)])));
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -71,24 +75,17 @@ describe('fetchUndrawnNames', () => {
     vi.useRealTimers();
   });
 
-  it('names every repository in the bands a weak device skips, at the right ordinals', async () => {
-    await fetchUndrawnNames(MANIFEST, 0);
-    expect(requested.sort()).toEqual(['names-1.json', 'names-2.json']);
-    expect(allNames()[1]).toBe('b/one');
-    expect(allNames()[2]).toBe('b/two');
-    expect(allNames()[3]).toBe('c/three');
-  });
-
-  it('requests nothing when every band is drawn', async () => {
-    await fetchUndrawnNames(MANIFEST, 2);
-    expect(requested).toEqual([]);
+  it('puts the names of a band after those of every lower band', async () => {
+    await fetchNames(MANIFEST, 2);
+    await fetchNames(MANIFEST, 1);
+    expect([...allNames()]).toEqual([undefined, 'b/one', 'b/two', 'c/three']);
   });
 
   it('leaves a band unnamed when its file fails, without rejecting', async () => {
     vi.useFakeTimers();
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.stubGlobal('fetch', async () => new Response('', { status: 503 }));
-    const done = fetchUndrawnNames(MANIFEST, 1);
+    const done = fetchNames(MANIFEST, 2);
     await vi.advanceTimersByTimeAsync(10_000);
     await done;
     expect(allNames()[3]).toBeUndefined();
@@ -118,7 +115,10 @@ describe('the files of a load', () => {
     });
   };
 
-  beforeEach(clearNames);
+  beforeEach(() => {
+    clearNames();
+    clearScores();
+  });
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
@@ -129,29 +129,38 @@ describe('the files of a load', () => {
   it('are plain tiles on the dev server and packed ones in production', async () => {
     serve();
     await fetchBand(world, 0);
-    expect(urls.sort()).toEqual(['band-0.bin', 'meta-0.json', 'names-0.json']);
+    expect(urls).toEqual(['band-0.bin']);
     vi.stubEnv('PROD', true);
     serve();
     expect((await fetchBand(world, 0)).tile.count).toBe(1);
-    expect(urls.sort()).toEqual(['band-0.bin.gz', 'meta-0.json', 'names-0.json']);
+    expect(urls).toEqual(['band-0.bin.gz']);
   });
 
-  it('all count toward the progress', async () => {
+  it('count toward the progress only if the opening waits for them', async () => {
     serve();
     const seen: number[] = [];
-    // 28 bytes of tile, and an estimate of 26 + 19 for the name and the score.
-    expectBytes(world, 0, (share) => seen.push(share));
+    // 28 bytes of tile, and an estimate of 26 for the name.
+    expectBytes(world, 0, true, (share) => seen.push(share));
     await fetchBand(world, 0);
-    // 28 + 10 + 15 bytes came.
-    expect(seen.at(-1)).toBeCloseTo(53 / 73, 6);
+    await fetchNames(world, 0);
+    await fetchScores(world, 0);
+    expect(seen).toEqual([]);
+    await fetchBand(world, 0, { isOpening: true });
+    expect(seen.at(-1)).toBeCloseTo(28 / 54, 6);
+    await fetchNames(world, 0, { isOpening: true });
+    expect(seen.at(-1)).toBeCloseTo(38 / 54, 6);
   });
 
-  it('still draw the band when its scores fail', async () => {
+  it('leave the projects without a score when that file fails, and nobody says that they have none', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     serve((file) => (file === 'meta-0.json' ? new Response('', { status: 404 }) : null));
-    expect((await fetchBand(world, 0)).tile.count).toBe(1);
-    expect(allNames()[0]).toBe('a/zero');
+    await fetchScores(world, 0);
     expect(warn).toHaveBeenCalledTimes(1);
+    expect(scoresArrived(0)).toBe(false);
+    serve();
+    await fetchScores(world, 0);
+    expect(scoresArrived(0)).toBe(true);
+    expect(scoresFor(0).score).toBe(0.5);
   });
 
   it('fail the band when the tile itself is missing', async () => {
@@ -170,9 +179,11 @@ describe('the files of a load', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.stubGlobal('fetch', () => new Promise(() => {}));
     const ac = new AbortController();
-    const loading = fetchBand(world, 0, ac.signal);
+    const loading = fetchBand(world, 0, { signal: ac.signal });
+    const names = fetchNames(world, 0, { signal: ac.signal });
     ac.abort();
     await expect(loading).rejects.toMatchObject({ name: 'AbortError' });
+    await names;
     expect(warn).not.toHaveBeenCalled();
   });
 });

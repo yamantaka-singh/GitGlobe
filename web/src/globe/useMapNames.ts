@@ -95,11 +95,21 @@ function indexPlaces() {
       go: () => goToCluster(i),
     }));
 
-  // Ids run from the most important project down, band after band.
+  // Ids run from the most important project down, band after band. The bands that were
+  // here before are kept: this runs while the map is open.
+  const kept = projects;
   projects = new Float32Array(sceneIndex.bands.reduce((n, b) => n + b.tile.count, 0) * 3);
+  projects.set(kept.subarray(0, projects.length));
   for (const { tile, idOffset } of sceneIndex.bands) {
+    if ((idOffset + tile.count) * 3 <= kept.length) continue;
     for (let i = 0; i < tile.count; i++) {
-      unit(dequantiseTheta(tile.thetaQ[i]), dequantisePhi(tile.phiQ[i])).toArray(projects, (idOffset + i) * 3);
+      const theta = dequantiseTheta(tile.thetaQ[i]);
+      const phi = dequantisePhi(tile.phiQ[i]);
+      const s = Math.sin(theta);
+      const at = (idOffset + i) * 3;
+      projects[at] = s * Math.cos(phi);
+      projects[at + 1] = Math.cos(theta);
+      projects[at + 2] = s * Math.sin(phi);
     }
   }
 }
@@ -223,6 +233,7 @@ export function useMapNames() {
           at.fromArray(projects, id * 3);
           if (facing(at) < FACING_MIN) continue;
           const text = identityOf(id).name;
+          if (!text) continue; // it has not arrived yet
           const place: Place = {
             key: `p${id}`,
             kind: 'project',

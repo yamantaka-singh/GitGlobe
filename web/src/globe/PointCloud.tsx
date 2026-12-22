@@ -9,6 +9,8 @@ import { PICK_LAYER } from './layers';
 import { live } from './motion';
 import { useGlobeStore } from '../store/useGlobeStore';
 
+const ARRIVE_SECONDS = 1.6;
+
 export interface PointCloudHandle {
   points: THREE.Points;
   pickMaterial: THREE.ShaderMaterial;
@@ -57,7 +59,7 @@ export function PointCloud({ band, radius, onReady, onDispose }: Props) {
     geo.setAttribute('position', new THREE.Uint16BufferAttribute(packed, 3));
     geo.setAttribute('aDomain', new THREE.Uint8BufferAttribute(tile.domain, 1));
     geo.setAttribute('aFlags', new THREE.Uint8BufferAttribute(tile.flags, 1));
-    geo.setAttribute('aCluster', new THREE.Float32BufferAttribute(Float32Array.from(band.cluster), 1));
+    geo.setAttribute('aCluster', new THREE.Float32BufferAttribute(new Float32Array(band.cluster), 1));
     geo.setAttribute('aIndex', new THREE.Float32BufferAttribute(index, 1));
 
     // `position` holds quantised angles, not coordinates, so a computed bounding
@@ -86,6 +88,8 @@ export function PointCloud({ band, radius, onReady, onDispose }: Props) {
         uQuiet: live.uQuiet,
         uNear: live.uNear,
         uDomainFilter: { value: -1 },
+        // Dots that come after the map has opened fade in.
+        uArrive: { value: useGlobeStore.getState().shattered ? 0 : 1 },
         uMark: { value: new THREE.Vector3(...rgbOf(MARK)) },
       },
       vertexShader: POINTS_VERT,
@@ -158,8 +162,10 @@ export function PointCloud({ band, radius, onReady, onDispose }: Props) {
     return () => onDispose?.(band.idOffset);
   }, [band, displayMaterial, pickMaterial, onReady, onDispose]);
 
-  useFrame(() => {
-    const { hoveredId, selectedId, sizeScale, activeDomain } = useGlobeStore.getState();
+  useFrame((_, delta) => {
+    const { hoveredId, selectedId, sizeScale, activeDomain, reducedMotion } = useGlobeStore.getState();
+    const { uArrive } = displayMaterial.uniforms;
+    if (uArrive.value < 1) uArrive.value = reducedMotion ? 1 : Math.min(1, uArrive.value + Math.min(delta, 0.05) / ARRIVE_SECONDS);
     const focusId = selectedId >= 0 ? selectedId : hoveredId;
     const local = focusId >= 0 ? focusId - band.idOffset : -1;
     const inThisBand = local >= 0 && local < band.tile.count;

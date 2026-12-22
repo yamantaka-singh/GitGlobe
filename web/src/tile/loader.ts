@@ -1,8 +1,9 @@
 import { download, downloadJson, HttpError } from '../data/download';
+import { inSteps, parseStrings } from '../data/steps';
 import { registerNames } from '../repo/names';
 import { registerScores } from '../repo/scores';
 import { decodeTile, type Tile } from './format';
-import { gather, prepareCentres, type Centres } from './gather';
+import { type Centres, gather, gatherPart, prepareCentres } from './gather';
 import { byteCounter } from './progress';
 
 export interface GraphManifest {
@@ -76,71 +77,26 @@ function idOffsetOf(manifest: TileManifest, band: number): number {
     .reduce((sum, b) => sum + b.count, 0);
 }
 
-/**
- * A band whose names fail
- * to load still renders — it falls back to procedural labels, which is strictly
- * better than an empty globe.
- */
-async function loadNames(
-  entry: TileManifest['bands'][number],
-  idOffset: number,
-  signal?: AbortSignal,
-): Promise<void> {
-  if (!entry.names) return;
-  try {
-    const names = await downloadJson<string[]>(`${TILE_ROOT}${entry.names}`, { signal, onBytes: byteCounter() });
-    if (names.length !== entry.count) {
-      console.warn(
-        `${entry.names} has ${names.length} names for ${entry.count} points — ` +
-          `names and tiles are out of sync. Rebuild.`,
-      );
-    }
-    registerNames(idOffset, names);
-  } catch (err) {
-    if ((err as Error)?.name !== 'AbortError') {
-      console.warn(`Could not load ${entry.names}; falling back to generated names.`, err);
-    }
-  }
+/** Projects put in their place at a time: about 5 ms on a phone. */
+const GATHER_STEP = 8000;
+
+export interface FetchOptions {
+  signal?: AbortSignal;
+  /** The loading screen waits for this file, so its bytes count, and nobody sees the page stop for it. */
+  isOpening?: boolean;
 }
 
-/**
- * Names of the bands a weaker device does not draw. Search and the dependency
- * lists reach the whole corpus, and an unnamed repository there would be shown
- * under a made-up name.
- */
-export async function fetchUndrawnNames(
-  manifest: TileManifest,
-  maxBand: number,
-  signal?: AbortSignal,
-): Promise<void> {
-  const undrawn = manifest.bands.filter((b) => b.band > maxBand);
-  await Promise.all(undrawn.map((b) => loadNames(b, idOffsetOf(manifest, b.band), signal)));
-}
+const countFor = (isOpening?: boolean) => (isOpening ? byteCounter() : undefined);
 
-export async function fetchBand(
-  manifest: TileManifest,
-  band: number,
-  signal?: AbortSignal,
-): Promise<LoadedBand> {
+/** A band's dots, without names or scores. */
+export async function fetchBand(manifest: TileManifest, band: number, { signal, isOpening }: FetchOptions = {}): Promise<LoadedBand> {
   const entry = manifest.bands.find((b) => b.band === band);
   if (!entry) throw new Error(`Manifest has no band ${band}`);
 
   const t0 = performance.now();
-  const idOffset = idOffsetOf(manifest, band);
-  // All three files at once. One after another, each waited a full round trip.
-  const names = loadNames(entry, idOffset, signal);
-  const meta = entry.meta
-    ? downloadJson<Parameters<typeof registerScores>[2]>(`${TILE_ROOT}${entry.meta}`, {
-        signal,
-        onBytes: byteCounter(),
-      })
-    : null;
-  // Handled below, once the tile is in. This only stops an early failure from
-  // being reported as unhandled.
-  meta?.catch(() => {});
   const buf = await download(`${TILE_ROOT}${entry.file}`, {
     signal,
-    onBytes: byteCounter(),
+    onBytes: countFor(isOpening),
     // The build writes the packed copies, so the dev server has none.
     packed: import.meta.env.PROD,
   });
@@ -153,28 +109,55 @@ export async function fetchBand(
     );
   }
 
-  const cluster = gather(tile, centresOf(manifest));
-  await names;
-
-  // Same contract as names: a failure degrades to "not scored" rather than to an empty globe.
-  if (meta) {
-    try {
-      const columns = await meta;
-      const length = columns.score?.length ?? columns.starRank?.length ?? 0;
-      if (length && length !== tile.count) {
-        console.warn(
-          `${entry.meta} has ${length} rows for ${tile.count} points — ` +
-            `scores and tiles are out of sync. Rebuild.`,
-        );
-      } else {
-        registerScores(idOffset, tile.count, columns);
-      }
-    } catch (err) {
-      if ((err as Error)?.name !== 'AbortError') {
-        console.warn(`Could not load ${entry.meta}; scores will show as unranked.`, err);
-      }
-    }
+  const centres = centresOf(manifest);
+  let cluster: Uint16Array;
+  if (isOpening) cluster = gather(tile, centres);
+  else {
+    const slowly = new Uint16Array(tile.count);
+    await inSteps(tile.count, GATHER_STEP, (from, to) => gatherPart(tile, centres, slowly, from, to));
+    cluster = slowly;
   }
+  return { band, tile, idOffset: idOffsetOf(manifest, band), bytes: buf.byteLength, loadMs: performance.now() - t0, cluster };
+}
 
-  return { band, tile, idOffset, bytes: buf.byteLength, loadMs: performance.now() - t0, cluster };
+/**
+ * The names of a band. Search and the dependency lists reach every project, so a device
+ * needs them for the bands that it does not draw as well. If they fail to load, the map
+ * works without them and says so.
+ */
+export async function fetchNames(manifest: TileManifest, band: number, { signal, isOpening }: FetchOptions = {}): Promise<void> {
+  const entry = manifest.bands.find((b) => b.band === band);
+  if (!entry?.names) return;
+  try {
+    const bytes = await download(`${TILE_ROOT}${entry.names}`, { signal, onBytes: countFor(isOpening) });
+    const names = await parseStrings(new TextDecoder().decode(bytes));
+    if (names.length !== entry.count) {
+      console.warn(
+        `${entry.names} has ${names.length} names for ${entry.count} points — ` +
+          `names and tiles are out of sync. Rebuild.`,
+      );
+    }
+    registerNames(idOffsetOf(manifest, band), names);
+  } catch (err) {
+    if ((err as Error)?.name !== 'AbortError') console.warn(`Could not load ${entry.names}.`, err);
+  }
+}
+
+/** The scores of a band. Without them its projects show as not scored. */
+export async function fetchScores(manifest: TileManifest, band: number, { signal }: FetchOptions = {}): Promise<void> {
+  const entry = manifest.bands.find((b) => b.band === band);
+  if (!entry?.meta) return;
+  try {
+    const columns = await downloadJson<Parameters<typeof registerScores>[2]>(`${TILE_ROOT}${entry.meta}`, { signal });
+    const length = columns.score?.length ?? columns.starRank?.length ?? 0;
+    if (length && length !== entry.count) {
+      console.warn(
+        `${entry.meta} has ${length} rows for ${entry.count} points — ` + `scores and tiles are out of sync. Rebuild.`,
+      );
+      return;
+    }
+    registerScores(idOffsetOf(manifest, band), entry.count, columns);
+  } catch (err) {
+    if ((err as Error)?.name !== 'AbortError') console.warn(`Could not load ${entry.meta}; scores will show as unranked.`, err);
+  }
 }

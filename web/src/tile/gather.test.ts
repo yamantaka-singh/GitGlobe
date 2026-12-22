@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Tile } from './format';
+import { seeded } from '../globe/seeded';
 import { gather, prepareCentres } from './gather';
 
 const tileOf = (points: Array<[number, number]>) =>
@@ -55,5 +56,22 @@ describe('gather', () => {
       return dots.indexOf(Math.max(...dots));
     });
     expect([...gather(tileOf(points), prepareCentres(many))]).toEqual(expected);
+  });
+});
+
+describe('prepareCentres', () => {
+  it('keeps the nearest centre among those near each cell, for every point', () => {
+    const random = seeded(5);
+    const clusters = Array.from({ length: 60 }, () => ({ theta: Math.acos(2 * random() - 1), phi: 2 * Math.PI * random() }));
+    const points = Array.from({ length: 3000 }, (): [number, number] => [Math.acos(2 * random() - 1), 2 * Math.PI * random()]);
+    const unit = ({ theta, phi }: { theta: number; phi: number }) => [Math.sin(theta) * Math.cos(phi), Math.cos(theta), Math.sin(theta) * Math.sin(phi)];
+    const nearest = points.map(([theta, phi]) => {
+      const p = unit({ theta, phi });
+      const dots = clusters.map((c) => unit(c).reduce((sum, v, i) => sum + v * p[i]!, 0));
+      return dots.indexOf(Math.max(...dots));
+    });
+    const found = [...gather(tileOf(points), prepareCentres(clusters))];
+    // Angles are stored in steps, so a point on a border may go either way.
+    expect(found.filter((c, i) => c !== nearest[i]).length).toBeLessThan(5);
   });
 });
