@@ -42,6 +42,8 @@ interface GlobeState {
   loadError: string | null;
   /** 0-1, by bytes. Drives the loading screen. */
   loadProgress: number;
+  /** Goes up by one for each "Try again", and starts the load over. */
+  loadAttempt: number;
 
   // --- interaction ---
   hoveredId: number;
@@ -80,6 +82,7 @@ interface GlobeState {
   setFocusArcCount: (count: number) => void;
   setLoadError: (message: string | null) => void;
   setLoadProgress: (share: number) => void;
+  retryLoad: () => void;
   setHovered: (id: number) => void;
   setSelected: (id: number) => void;
   setCameraBusy: (busy: boolean) => void;
@@ -110,6 +113,7 @@ export const useGlobeStore = create<GlobeState>((set) => ({
   focusArcCount: 0,
   loadError: null,
   loadProgress: 0,
+  loadAttempt: 0,
 
   hoveredId: -1,
   selectedId: -1,
@@ -142,6 +146,7 @@ export const useGlobeStore = create<GlobeState>((set) => ({
       const loadProgress = Math.round(share * 100) / 100;
       return s.loadProgress === loadProgress ? s : { loadProgress };
     }),
+  retryLoad: () => set((s) => ({ loadError: null, loadProgress: 0, loadAttempt: s.loadAttempt + 1 })),
   // Guarded so a 30Hz pick loop doesn't publish an identical value and wake
   // every subscriber for nothing.
   setHovered: (id) => set((s) => (s.hoveredId === id ? s : { hoveredId: id })),

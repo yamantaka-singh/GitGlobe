@@ -1,0 +1,193 @@
+/**
+ * Downloads one file, and asks again when nothing arrives.
+ *
+ * A connection can stay open and send nothing. The browser waits for minutes,
+ * so this keeps its own clock. All downloads share it: a host may send files one
+ * after another, and a file that waits for its turn is not a broken one.
+ */
+
+export interface DownloadOptions {
+  signal?: AbortSignal;
+  /** Unpacked bytes as they arrive; negative when an attempt is dropped. */
+  onBytes?: (delta: number) => void;
+  /** Try `<url>.gz` first. */
+  packed?: boolean;
+}
+
+/** How long nothing may arrive, for any file, before a file is asked for again. */
+const STALL_MS = 8000;
+const ATTEMPTS = 3;
+/** The wait before the second attempt. The one before the third is twice as long. */
+const RETRY_MS = 500;
+
+const fileOf = (url: string) => url.slice(url.lastIndexOf('/') + 1);
+
+export class HttpError extends Error {
+  override readonly name = 'HttpError';
+  constructor(url: string, readonly status: number) {
+    super(`Could not load ${fileOf(url)}: HTTP ${status}.`);
+  }
+}
+
+/** Not an AbortError: the callers take that name to mean that nobody is waiting. */
+class StallError extends Error {
+  override readonly name = 'StallError';
+  constructor(url: string) {
+    super(`Could not load ${fileOf(url)}: nothing arrived for ${STALL_MS / 1000} seconds.`);
+  }
+}
+
+const abortError = () => new DOMException('The download was aborted.', 'AbortError');
+
+/** When something last arrived, for any download. */
+let lastArrival = 0;
+
+/** The body, unpacked when it is a gzip file. `signal` cancels the reader. */
+async function unpacked(body: ReadableStream<Uint8Array<ArrayBuffer>>, signal: AbortSignal) {
+  const reader = body.getReader();
+  signal.addEventListener('abort', () => void reader.cancel().catch(() => {}), { once: true });
+
+  const read = async () => {
+    const { value } = await reader.read();
+    if (value) lastArrival = performance.now();
+    return value;
+  };
+
+  // A host may unpack a `.gz` by itself, so the first two bytes decide.
+  const head: Uint8Array<ArrayBuffer>[] = [];
+  const start: number[] = [];
+  while (start.length < 2) {
+    const chunk = await read();
+    if (!chunk) break;
+    head.push(chunk);
+    start.push(...chunk.subarray(0, 2));
+  }
+  const raw = new ReadableStream<Uint8Array<ArrayBuffer>>({
+    async pull(controller) {
+      const chunk = head.shift() ?? (await read());
+      if (chunk) controller.enqueue(chunk);
+      else controller.close();
+    },
+  });
+  const isGzip = start[0] === 0x1f && start[1] === 0x8b;
+  return isGzip ? raw.pipeThrough(new DecompressionStream('gzip')) : raw;
+}
+
+function join(parts: readonly Uint8Array[]): ArrayBuffer {
+  const whole = new Uint8Array(parts.reduce((length, part) => length + part.length, 0));
+  let at = 0;
+  for (const part of parts) {
+    whole.set(part, at);
+    at += part.length;
+  }
+  return whole.buffer;
+}
+
+async function receive(url: string, signal: AbortSignal, count: (bytes: number) => void): Promise<ArrayBuffer> {
+  const response = await fetch(url, { signal });
+  if (signal.aborted || !response.ok) {
+    void response.body?.cancel().catch(() => {});
+    throw signal.aborted ? abortError() : new HttpError(url, response.status);
+  }
+  lastArrival = performance.now();
+  if (!response.body) return new ArrayBuffer(0);
+
+  const reader = (await unpacked(response.body, signal)).getReader();
+  const parts: Uint8Array[] = [];
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return join(parts);
+    parts.push(value);
+    count(value.length);
+  }
+}
+
+/** One attempt. However it ends, it leaves no timer, listener, reader or count. */
+async function attempt(url: string, { signal, onBytes }: DownloadOptions): Promise<ArrayBuffer> {
+  const own = new AbortController();
+  const startedAt = performance.now();
+  let counted = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let drop!: (reason: Error) => void;
+  const dropped = new Promise<never>((_, reject) => {
+    drop = reject;
+  });
+
+  const watch = () => {
+    const left = Math.max(startedAt, lastArrival) + STALL_MS - performance.now();
+    if (left > 0) timer = setTimeout(watch, left);
+    else drop(new StallError(url));
+  };
+  const onAbort = () => drop(abortError());
+  const count = (bytes: number) => {
+    if (own.signal.aborted) return;
+    counted += bytes;
+    onBytes?.(bytes);
+  };
+
+  signal?.addEventListener('abort', onAbort);
+  watch();
+  try {
+    return await Promise.race([receive(url, own.signal, count), dropped]);
+  } catch (error) {
+    if (counted > 0) onBytes?.(-counted);
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
+    own.abort();
+  }
+}
+
+/** Waits, or rejects as soon as the caller aborts. */
+function pause(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      reject(abortError());
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort);
+  });
+}
+
+const isWorthRetrying = (error: unknown) =>
+  !(error instanceof HttpError) || error.status === 408 || error.status === 429 || error.status >= 500;
+
+export async function download(url: string, options: DownloadOptions = {}): Promise<ArrayBuffer> {
+  const { signal, packed } = options;
+  let source = packed && typeof DecompressionStream !== 'undefined' ? `${url}.gz` : url;
+
+  for (let tries = 1; ; ) {
+    if (signal?.aborted) throw abortError();
+    try {
+      return await attempt(source, options);
+    } catch (error) {
+      if (signal?.aborted) throw abortError();
+      if (source !== url && error instanceof HttpError && error.status === 404) {
+        source = url;
+        continue;
+      }
+      if (!isWorthRetrying(error) || tries === ATTEMPTS) {
+        if (error instanceof HttpError || error instanceof StallError) throw error;
+        throw new Error(`Could not load ${fileOf(url)}: the connection failed.`, { cause: error });
+      }
+    }
+    await pause(RETRY_MS * tries, signal);
+    tries++;
+  }
+}
+
+export async function downloadJson<T>(url: string, options: DownloadOptions = {}): Promise<T> {
+  const bytes = await download(url, options);
+  try {
+    return JSON.parse(new TextDecoder().decode(bytes)) as T;
+  } catch (cause) {
+    options.onBytes?.(-bytes.byteLength);
+    throw new Error(`Could not load ${fileOf(url)}: the answer is not JSON.`, { cause });
+  }
+}

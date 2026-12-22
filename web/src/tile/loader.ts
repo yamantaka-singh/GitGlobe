@@ -1,8 +1,9 @@
+import { download, downloadJson, HttpError } from '../data/download';
 import { registerNames } from '../repo/names';
 import { registerScores } from '../repo/scores';
 import { decodeTile, type Tile } from './format';
 import { gather, prepareCentres, type Centres } from './gather';
-import { readCounted, readCountedJson } from './progress';
+import { byteCounter } from './progress';
 
 export interface GraphManifest {
   file: string;
@@ -47,13 +48,15 @@ export interface LoadedBand {
 const TILE_ROOT = `${import.meta.env.BASE_URL}tiles/`;
 
 export async function fetchManifest(signal?: AbortSignal): Promise<TileManifest> {
-  const res = await fetch(`${TILE_ROOT}manifest.json`, { signal });
-  if (!res.ok) {
+  try {
+    return await downloadJson<TileManifest>(`${TILE_ROOT}manifest.json`, { signal });
+  } catch (err) {
+    if (!(err instanceof HttpError)) throw err;
     throw new Error(
-      `No tile manifest (HTTP ${res.status}). Run \`npm run gen:tiles\` before starting the dev server.`,
+      `No tile manifest (HTTP ${err.status}). Run \`npm run gen:tiles\` before starting the dev server.`,
+      { cause: err },
     );
   }
-  return res.json();
 }
 
 /** Prepared once: all three bands use it. */
@@ -85,9 +88,7 @@ async function loadNames(
 ): Promise<void> {
   if (!entry.names) return;
   try {
-    const nameRes = await fetch(`${TILE_ROOT}${entry.names}`, { signal });
-    if (!nameRes.ok) return;
-    const names = await readCountedJson<string[]>(nameRes);
+    const names = await downloadJson<string[]>(`${TILE_ROOT}${entry.names}`, { signal, onBytes: byteCounter() });
     if (names.length !== entry.count) {
       console.warn(
         `${entry.names} has ${names.length} names for ${entry.count} points — ` +
@@ -128,13 +129,21 @@ export async function fetchBand(
   const idOffset = idOffsetOf(manifest, band);
   // All three files at once. One after another, each waited a full round trip.
   const names = loadNames(entry, idOffset, signal);
-  const meta = entry.meta ? fetch(`${TILE_ROOT}${entry.meta}`, { signal }) : null;
+  const meta = entry.meta
+    ? downloadJson<Parameters<typeof registerScores>[2]>(`${TILE_ROOT}${entry.meta}`, {
+        signal,
+        onBytes: byteCounter(),
+      })
+    : null;
   // Handled below, once the tile is in. This only stops an early failure from
   // being reported as unhandled.
   meta?.catch(() => {});
-  const res = await fetch(`${TILE_ROOT}${entry.file}`, { signal });
-  if (!res.ok) throw new Error(`Failed to fetch ${entry.file}: HTTP ${res.status}`);
-  const buf = await readCounted(res);
+  const buf = await download(`${TILE_ROOT}${entry.file}`, {
+    signal,
+    onBytes: byteCounter(),
+    // The build writes the packed copies, so the dev server has none.
+    packed: import.meta.env.PROD,
+  });
   const tile = decodeTile(buf);
 
   if (tile.layoutVersion !== manifest.layoutVersion) {
@@ -150,18 +159,15 @@ export async function fetchBand(
   // Same contract as names: a failure degrades to "not scored" rather than to an empty globe.
   if (meta) {
     try {
-      const metaRes = await meta;
-      if (metaRes.ok) {
-        const columns = await readCountedJson<Parameters<typeof registerScores>[2]>(metaRes);
-        const length = columns.score?.length ?? columns.starRank?.length ?? 0;
-        if (length && length !== tile.count) {
-          console.warn(
-            `${entry.meta} has ${length} rows for ${tile.count} points — ` +
-              `scores and tiles are out of sync. Rebuild.`,
-          );
-        } else {
-          registerScores(idOffset, tile.count, columns);
-        }
+      const columns = await meta;
+      const length = columns.score?.length ?? columns.starRank?.length ?? 0;
+      if (length && length !== tile.count) {
+        console.warn(
+          `${entry.meta} has ${length} rows for ${tile.count} points — ` +
+            `scores and tiles are out of sync. Rebuild.`,
+        );
+      } else {
+        registerScores(idOffset, tile.count, columns);
       }
     } catch (err) {
       if ((err as Error)?.name !== 'AbortError') {
