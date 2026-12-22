@@ -4,7 +4,6 @@ import {
   decodeGraph,
   graphByteLength,
   neighboursOf,
-  degreeOf,
   rankPercentile,
   GRAPH_HEADER_BYTES,
   WEIGHT_OUTGOING,
@@ -120,19 +119,10 @@ describe('graph format', () => {
     expect(limited[0].weight).toBe(30);
   });
 
-  it('separates in and out degree', () => {
-    const g = decodeGraph(encodeGraph(fixture()));
-    expect(degreeOf(g, 0)).toEqual({ in: 0, out: 2 });
-    expect(degreeOf(g, 1)).toEqual({ in: 1, out: 1 });
-    expect(degreeOf(g, 2)).toEqual({ in: 2, out: 0 });
-    expect(degreeOf(g, 3)).toEqual({ in: 0, out: 0 });
-  });
-
   it('handles out-of-range nodes without throwing', () => {
     const g = decodeGraph(encodeGraph(fixture()));
     expect(neighboursOf(g, -1)).toEqual([]);
     expect(neighboursOf(g, 999)).toEqual([]);
-    expect(degreeOf(g, 999)).toEqual({ in: 0, out: 0 });
   });
 
   it('rejects corrupt buffers loudly', () => {

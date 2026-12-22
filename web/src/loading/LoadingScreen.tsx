@@ -52,7 +52,7 @@ function Pane({ isFirst }: { isFirst: boolean }) {
           <p role="progressbar" aria-label="Loading the map" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
             Loading the map
           </p>
-          <p role="status">{slow && !broken && 'The connection is slow. The map is still on its way.'}</p>
+          <p role="status">{slow && !broken && 'This is taking longer than usual. The map is still on its way.'}</p>
         </div>
       )}
     </div>

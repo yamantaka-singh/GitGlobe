@@ -7,7 +7,7 @@ import { sceneIndex } from '../globe/Scene';
 import { clearNames, registerNames } from '../repo/names';
 import { useGlobeStore } from '../store/useGlobeStore';
 import type { TileManifest } from '../tile/loader';
-import { readAddress, titleOf, writeAddress, type Place } from './address';
+import { type Place, projectAsked, readAddress, titleOf, writeAddress } from './address';
 import { followAddress } from './followAddress';
 
 // The scene and the camera need a browser. What they are asked to do is enough here.
@@ -291,6 +291,36 @@ describe('followAddress', () => {
     store().setShattered(true);
     expect(store().selectedId).toBe(0);
     expect(entries).toEqual(['/?project=react/react']);
+  });
+
+  it('adds one entry for a project that is opened before its name arrives', () => {
+    visit('');
+    store().setShattered(true);
+    goToProject(0);
+    goToProject(3);
+    expect(entries).toEqual(['/', '/?project=react/react']);
+    registerNames(3, ['denoland/deno']);
+    store().addArrival();
+    expect(entries).toEqual(['/', '/?project=react/react', '/?project=denoland/deno']);
+  });
+
+  it('waits for the name on Back, and does not go home in the meantime', () => {
+    visit('?project=denoland/deno');
+    store().setShattered(true);
+    goToProject(0);
+    travel(-1);
+    expect(store().selectedId).toBe(0);
+    registerNames(3, ['denoland/deno']);
+    store().setNamesSettled();
+    expect(store().selectedId).toBe(3);
+    expect(entries).toEqual(['/?project=denoland/deno', '/?project=react/react']);
+  });
+
+  it('knows which project an address asks for, whether it exists or not', () => {
+    expect(projectAsked('?project=a%2Fb&utm=1')).toBe('a/b');
+    for (const search of ['', '?project=', '?topic=x', '?project=a/b&project=c/d', '?project=a/b&topic=x', `?project=${'a'.repeat(201)}`]) {
+      expect(projectAsked(search)).toBeNull();
+    }
   });
 
   it('shows the first screen for an address it does not know', () => {

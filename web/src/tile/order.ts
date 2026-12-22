@@ -10,7 +10,7 @@ import { expectBytes } from './progress';
 /**
  * What is downloaded, and when.
  *
- * The map opens with the bands up to this one: the 40,000 projects with the most stars,
+ * The map opens with the bands up to this one: the 40,000 projects that rank highest,
  * which is all that can be told apart from far off. Everything else is 5 of the 6 MB, and
  * follows once the map is open.
  */
@@ -34,7 +34,12 @@ export interface Load {
 export async function loadOpening({ manifest, maxBand, known, signal, onBand }: Load, search: string): Promise<number> {
   if (manifest.bands.some((b) => b.names)) expectNames();
   const wanted = projectAsked(search);
-  const report = useGlobeStore.getState().setLoadProgress;
+  // The count starts over when it turns out that more is needed. What a visitor hears of it does not go back.
+  let most = 0;
+  const report = (share: number) => {
+    most = Math.max(most, share);
+    useGlobeStore.getState().setLoadProgress(most);
+  };
   let last = Math.min(maxBand, OPENING_BAND);
 
   const put = async (from: number) => {

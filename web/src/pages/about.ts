@@ -36,7 +36,7 @@ function questions({ repositories, checked }: World): Question[] {
     },
     {
       question: 'What do the lines mean?',
-      answer: 'A line joins two related projects: one depends on the other, or the same people star both. The map does not tell the two kinds apart yet, and most projects have no lines.',
+      answer: 'A line joins two related projects: one depends on the other, or the same people star both. An open project lists the two kinds apart, and most projects have no lines.',
     },
     {
       question: 'Why is my project missing?',
@@ -101,7 +101,7 @@ export function aboutPage(world: World): string {
 <li>Search matches words, not meaning. Use the words a project would use about itself.</li>
 <li>A project’s position is a hint. A sphere cannot hold every kind of likeness, so some projects sit near others they have little to do with.</li>
 <li>New repositories are not added automatically. The map holds ${repositories} repositories, and GitHub no longer has ${group(world.gone)} of them.</li>
-<li>The map does not yet tell a dependency from a shared star, so a project listed as a dependency or a dependent may only be starred by the same people.</li>
+<li>A dependency is there only if deps.dev knows it, so the lists of an open project are not complete.</li>
 <li>Summaries and beginner ratings come from AI and may be wrong. Read the README before you rely on one.</li>
 </ul>
 </div>
