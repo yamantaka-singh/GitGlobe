@@ -9,6 +9,8 @@ export interface Topic {
   label: string;
   slug: string;
   region: string;
+  /** The number of its region, which is also that of its land in `globe/palette.ts`. */
+  land: number;
   /** Most stars first, then by name. Those no longer on GitHub are left out. */
   projects: readonly RepoRow[];
   /** Cluster indexes of the six nearest named topics, nearest first. */
@@ -27,4 +29,6 @@ export interface World {
   gone: number;
   /** The oldest and the newest `checkedAt` of those it still has. */
   checked: { from: string; to: string };
+  /** How many of those were last checked on which day, newest first. */
+  checks: readonly { day: string; projects: number }[];
 }

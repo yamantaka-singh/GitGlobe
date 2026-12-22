@@ -109,6 +109,9 @@ describe('readWorld', () => {
     expect(world.repositories).toBe(65);
     expect(world.gone).toBe(1);
     expect(world.checked).toEqual({ from: '2026-08-17', to: '2026-10-01' });
+    expect(world.checks).toEqual([
+      { day: '2026-10-01', projects: 3 }, { day: '2026-08-31', projects: 60 }, { day: '2026-08-17', projects: 1 },
+    ]);
     expect(world.regions).toEqual(['Compilers', 'Cloud, HTML']);
     expect(world.topics.map((t) => [t.cluster, t.slug, t.projects.length])).toEqual([
       [0, 'go-and-c-sharp', 1], [2, 'kubernetes', 56], [3, 'c-plus-plus-and-compilers', 1], [4, 'resumes', 1],
@@ -119,6 +122,7 @@ describe('readWorld', () => {
   it('orders projects by stars and then by name, and finds the nearest topics', () => {
     const topic = readWorld(dist).topics.find((t) => t.slug === 'kubernetes')!;
     expect(topic.region).toBe('Cloud, HTML');
+    expect(topic.land).toBe(1);
     expect(topic.projects.slice(0, 5).map((p) => p.name)).toEqual([
       'org/alpha', 'org/beta', 'evil/na"me', 'evil/</script><script>', 'org/rtl',
     ]);
@@ -164,6 +168,8 @@ const visible = (out: string) =>
     .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 const structured = (out: string) =>
   [...out.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)].map((m) => JSON.parse(m[1]));
+/** The page's heading as it is read out. */
+const heading = (out: string) => out.match(/<h1>(.*?)<\/h1>/s)![1].replace(/<[^>]*>/g, '');
 const links = (out: string) => [...out.matchAll(/<a [^>]*>/g)].map((m) => m[0]);
 
 describe('a topic whose projects are all gone', () => {
@@ -213,7 +219,7 @@ describe('buildPages', () => {
   it('says what a topic page lists, without claiming every project is about it', () => {
     buildPages(dist);
     const out = page('topics/kubernetes/index.html');
-    expect(out).toContain('<h1>Kubernetes: open-source projects on GitHub</h1>');
+    expect(heading(out)).toBe('Kubernetes: open-source projects on GitHub');
     expect(visible(out)).toContain('so some may be about something other than the name suggests');
     expect(visible(page('topics/rust/index.html'))).toContain('1 GitHub project in this neighbourhood');
   });
@@ -262,7 +268,7 @@ describe('buildPages', () => {
     expect(out).toContain(`<meta property="og:title" content="${inert} neighbourhood: 56 GitHub projects">`);
     expect(out).toContain(`<meta name="description" content="${description}">`);
     expect(out).toContain(`<meta property="og:description" content="${description}">`);
-    expect(out).toContain(`<h1>${inert}: open-source projects on GitHub</h1>`);
+    expect(heading(out)).toBe(`${inert}: open-source projects on GitHub`);
     expect(out).toContain(`<li aria-current="page">${inert}</li>`);
 
     const json = '"name":"K\\" \'8s \\u003c/title\\u003e\\u003cscript\\u003e"';
@@ -318,7 +324,10 @@ describe('buildPages', () => {
       .replace(/<script type="application\/ld\+json">[^<>]*<\/script>/g, '');
     expect(markup.replace(tag, '')).not.toMatch(/[<>]/);
     const tags = [...markup.matchAll(tag)];
-    expect(tags.filter(([, name]) => ['script', 'img', 'iframe'].includes(name))).toEqual([]);
+    expect(tags.filter(([, name]) => ['script', 'iframe'].includes(name))).toEqual([]);
+    const pictures = tags.filter(([, name]) => name === 'img').map(([, , attributes]) => attributes);
+    expect(pictures).toHaveLength(1);
+    expect(pictures[0]).toContain(' src="/pictures/land-1-');
     expect(tags.filter(([, , attributes]) => / on[a-z]+/.test(attributes.replace(/"[^"]*"/g, '')))).toEqual([]);
 
     expect(out).toContain('&lt;img src=x onerror=1&gt;');
@@ -387,14 +396,38 @@ describe('the topic index', () => {
     const sections = [...out.matchAll(/<section id="(region-[a-z0-9-]+)".*?<\/section>/gs)];
     expect(sections.map((m) => m[1])).toEqual(['region-compilers', 'region-cloud-html']);
     expect(visible(sections[0][0]).trim()).toBe(
-      'Compilers .NET 1 project C++ and Compilers 1 project Go and C# 1 project '
+      'Compilers 6 topics, 6 projects All regions .NET 1 project C++ and Compilers 1 project Go and C# 1 project '
         + 'Java 1 project Node.js 1 project Rust 1 project',
     );
-    expect(visible(sections[1][0]).trim()).toBe('Cloud, HTML Kubernetes 56 projects Résumés 1 project');
+    expect(visible(sections[1][0]).trim()).toBe(
+      'Cloud, HTML 2 topics, 57 projects All regions Kubernetes 56 projects Résumés 1 project',
+    );
     expect(out).toContain('href="/topics/kubernetes/"');
     expect(out).not.toContain('(mixed)');
     expect(structured(out).map((block) => block['@type'])).toEqual(['BreadcrumbList']);
     expect(out).toContain(`<link rel="canonical" href="${SITE}/topics/">`);
+  });
+
+  it('gives its counts a date', () => {
+    buildPages(dist);
+    const text = visible(page('topics/index.html'));
+    expect(text).toContain('Topics 8 Regions 2 Projects in these topics 63');
+    expect(text).toContain('Checked on GitHub Between 17 Aug 2026 and 1 Oct 2026');
+  });
+
+  it('leads to each region by the picture of its land', () => {
+    buildPages(dist);
+    const regions = page('topics/index.html').match(/<nav aria-label="Regions".*?<\/nav>/s)![0];
+    expect([...regions.matchAll(/href="#(region-[a-z-]+)"><img class="globe" src="\/pictures\/land-(\d+)-/g)]
+      .map((m) => [m[1], m[2]])).toEqual([['region-compilers', '0'], ['region-cloud-html', '1']]);
+  });
+
+  it('shows a topic with more projects as a bigger light', () => {
+    buildPages(dist);
+    const size = (slug: string) =>
+      Number(page('topics/index.html').match(new RegExp(`/topics/${slug}/" style="[^"]*--size:([\\d.]+)px`))![1]);
+    expect(size('kubernetes')).toBeGreaterThan(size('rust'));
+    expect(size('java')).toBe(size('rust'));
   });
 });
 
@@ -416,6 +449,26 @@ describe('the about page', () => {
     expect(text).toContain('8 named neighbourhoods in 2 regions');
     expect(text).toContain('GitHub no longer has 1 of them');
     expect(text).toContain('between 17 Aug 2026 and 1 Oct 2026');
+    expect(text).toContain('Repositories on the map 65 No longer on GitHub 1 Named neighbourhoods 8 Regions 2');
+    expect(text).toContain('Checked on GitHub Between 17 Aug 2026 and 1 Oct 2026');
+  });
+
+  it('shows how many projects were checked on which day, newest first', () => {
+    buildPages(dist);
+    const chart = page('about/index.html').match(/<ol class="days">.*?<\/ol>/s)![0];
+    expect(visible(chart).trim()).toBe('1 Oct 2026 3 projects 31 Aug 2026 60 projects 17 Aug 2026 1 project');
+    expect([...chart.matchAll(/--part:([\d.]+)%/g)].map((m) => Number(m[1]))).toEqual([5, 100, 1.67]);
+    expect(visible(page('about/index.html'))).toContain('Each bar is a day. 1 Oct 2026');
+  });
+
+  it('adds the days before the newest eight together', () => {
+    const day = (n: number) => `2026-09-${String(n).padStart(2, '0')}`;
+    writeDist(PROJECTS.map(([c, d], i) => [c, 'missing' in d ? d : { ...d, checkedAt: day(1 + (i % 10)) }]));
+    buildPages(dist);
+    const chart = page('about/index.html').match(/<ol class="days">.*?<\/ol>/s)![0];
+    expect(chart.match(/<li/g)).toHaveLength(9);
+    expect(visible(page('about/index.html'))).toContain('Each bar is a day, and the last one adds up all days before. 10 Sep');
+    expect(visible(chart)).toMatch(/10 Sept? 2026 .* 3 Sept? 2026 \d+ projects Before 3 Sept? 2026 \d+ projects $/);
   });
 
   it('states the limits, what is stored and who made it', () => {
@@ -429,7 +482,8 @@ describe('the about page', () => {
       'Summaries and beginner ratings come from AI and may be wrong',
       'No accounts',
       'No analytics',
-      'one note, that you have seen the introduction',
+      'two notes: that you have seen the introduction',
+      'less detail',
       'Fonts come from Google',
       'files come from Cloudflare',
       'Yashasvi Dabas',
@@ -469,7 +523,7 @@ describe('what the pages say of the map', () => {
     buildPages(dist);
     expect(answers()['What do the lines mean?']).toBe(
       'A line joins two related projects: one depends on the other, or the same people star both. '
-        + 'An open project lists the two kinds apart, and most projects have no lines.',
+        + 'An open project lists them apart, and most projects have no lines.',
     );
     const text = visible(page('about/index.html'));
     expect(text).toContain('A dependency is there only if deps.dev knows it, so the lists of an open project are not complete.');
@@ -540,7 +594,10 @@ describe('links between the pages', () => {
     const found = pages();
     expect(found).toHaveLength(11);
     for (const file of found) {
-      const targets = [...page(file).matchAll(/(?:href|src)="(\/[^"]*|#[^"]*)"/g)].map((m) => m[1]);
+      const targets = [
+        ...[...page(file).matchAll(/(?:href|src)="(\/[^"]*|#[^"]*)"/g)].map((m) => m[1]),
+        ...[...page(file).matchAll(/srcset="([^"]*)"/g)].flatMap((m) => m[1].split(', ').map((one) => one.split(' ')[0])),
+      ];
       expect(targets.length, file).toBeGreaterThan(0);
       for (const target of targets) {
         const [address, anchor] = target.split('#');

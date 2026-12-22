@@ -68,10 +68,18 @@ The values live in code. This file records the rules behind them.
 - Three things move on their own: the slow turn of the whole globe, the glow of the rifts, and the drifting rubble. Zoomed in, the globe holds still.
 - With reduced motion nothing eases, turns, glows or drifts. The cracks are just there, and a plain cut follows.
 
+## The generated pages
+
+- They are the same world without the map. The first words lie over the planet as on the first screen: beside it on a wide screen, above its horizon on an upright one, and always clear of the bright ground.
+- A region is shown by its own land, lit alone on the dark globe. The pictures are of the real map.
+- A topic is a town, so in a list it is a light in the colour of its land. The area of the light follows the number of projects.
+- A burning rift runs down beside steps that follow each other, and closes the page above the footer. Use it nowhere else.
+- The pages need no JavaScript. Questions open and close by themselves, with a plus or a minus that says which.
+
 ## Words on the generated pages
 
 - A topic is a neighbourhood. Write "projects in this neighbourhood", never "Kubernetes projects": a place on the map is a hint, not a label.
-- Give figures their dates. A topic page says when its projects were checked on GitHub.
+- Give figures their dates. The topic index, the topic pages and the about page say when the projects were checked on GitHub.
 - Claim nothing that the data cannot back up. The about page says where the map falls short.
 - Say whose words are whose: project owners wrote the descriptions.
 

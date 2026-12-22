@@ -1,11 +1,13 @@
-import { activityLabel, formatDay } from '../data/activity';
+import { activityLabel } from '../data/activity';
 import type { RepoRow } from '../data/repos';
 import { describe } from '../repo/describe';
 import { slugOf } from '../repo/slug';
 import { group } from '../ui/num';
+import { checkedOnly } from './dates';
 import { html, repoUrl, type Html } from './escape';
+import { globeOf, lightOf } from './pictures';
 import { SITE_NAME } from './site';
-import { renderPage } from './template';
+import { renderPage, trail } from './template';
 import type { Topic } from './world';
 
 const MAX_LISTED = 50;
@@ -20,8 +22,17 @@ export const topicPath = ({ slug }: Topic): string => `/topics/${slug}/`;
 export const regionId = (region: string): string => `region-${slugOf(region)}`;
 export const projectCount = (n: number): string => `${group(n)} ${n === 1 ? 'project' : 'projects'}`;
 
-export const topicLink = (topic: Topic): Html =>
-  html`<li><a href="${topicPath(topic)}">${topic.label} <span class="muted">${projectCount(topic.projects.length)}</span></a></li>`;
+export const topicCount = (n: number): string => `${group(n)} ${n === 1 ? 'topic' : 'topics'}`;
+
+/** Across a light, in pixels. Its area follows the number of projects, as far as it stays visible and in its row. */
+const lightSize = (projects: number): number => Math.min(16, Math.max(2, Math.round(Math.sqrt(projects) * 3.8) / 10));
+
+/** `light` is its colour, for a list that holds topics of several regions. */
+export function topicLink(topic: Topic, light?: string): Html {
+  const colour = light ? `--light:${light};` : '';
+  const [count, unit] = projectCount(topic.projects.length).split(' ');
+  return html`<li><a href="${topicPath(topic)}" style="${colour}--size:${lightSize(topic.projects.length)}px"><span>${topic.label}</span> <span class="muted">${count}<span class="sr"> ${unit}</span></span></a></li>`;
+}
 
 function languages(projects: readonly RepoRow[]): string {
   const counts = new Map<string, number>();
@@ -73,42 +84,52 @@ const listData = (topic: Topic, listed: readonly RepoRow[]): object => ({
 
 /** Says "projects in this neighbourhood", never "Kubernetes projects": a place on the map is a hint. */
 export function topicPage(topic: Topic, near: readonly Topic[]): string {
-  const { label, region, slug, projects, checked } = topic;
+  const { label, region, land, slug, projects, checked } = topic;
   const path = topicPath(topic);
   const total = `${group(projects.length)} GitHub ${projects.length === 1 ? 'project' : 'projects'}`;
   const listed = projects.slice(0, MAX_LISTED);
-  const from = formatDay(checked.from);
-  const to = formatDay(checked.to);
   const title = `${label} neighbourhood: ${total}`;
   const titled = `${title} | ${SITE_NAME}`;
+
+  const crumbs = [
+    { name: 'GitGlobe', path: '/' },
+    { name: 'Topics', path: '/topics/' },
+    { name: label, path },
+  ];
 
   return renderPage({
     path,
     title: titled.length > MAX_TITLE ? title : titled,
     description: `${total} in the ${label} neighbourhood of GitGlobe: their most used languages, how many are active, and the ${listed.length} with the most stars.`,
-    crumbs: [
-      { name: 'GitGlobe', path: '/' },
-      { name: 'Topics', path: '/topics/' },
-      { name: label, path },
-    ],
+    crumbs,
     data: [listData(topic, listed)],
     body: html`<main>
-<h1>${label}: open-source projects on GitHub</h1>
+<div class="hero hero--land">
+${globeOf(land, 'large')}
+<div class="words-in">
+${trail(crumbs)}
+<h1>${label}<span class="sr">: </span><span class="rest">open-source projects on GitHub</span></h1>
 <p>${total} in this neighbourhood of the map, in the region ${region}. Projects are placed by what their READMEs and descriptions say, so some may be about something other than the name suggests.</p>
 <p class="actions"><a class="btn btn--primary" href="/?topic=${slug}" rel="nofollow">See it on the map</a></p>
-<dl class="facts">
-<div><dt>Most used languages</dt><dd>${languages(projects)}</dd></div>
-<div><dt>Activity</dt><dd>${percent(projects.filter(isActive).length, projects.length)} had a push in the 60 days before we checked</dd></div>
-<div><dt>Checked on GitHub</dt><dd>${from === to ? `On ${to}` : `Between ${from} and ${to}`}</dd></div>
-<div><dt>Region</dt><dd><a href="/topics/#${regionId(region)}">${region}</a></dd></div>
+</div>
+</div>
+<dl class="card figures">
+<div class="words"><dt>Most used languages</dt><dd>${languages(projects)}</dd></div>
+<div class="words"><dt>Activity</dt><dd>${percent(projects.filter(isActive).length, projects.length)} had a push in the 60 days before we checked</dd></div>
+<div class="words"><dt>Checked on GitHub</dt><dd>${checkedOnly(checked)}</dd></div>
+<div class="words"><dt>Region</dt><dd><a href="/topics/#${regionId(region)}">${region}</a></dd></div>
 </dl>
+<section>
 <h2>Projects with the most stars</h2>
 <p class="muted">Project owners wrote the descriptions.</p>
-<ol class="projects">
+<ol class="card projects">
 ${listed.map(projectItem)}</ol>
+</section>
+<section>
 <h2>Nearby topics</h2>
 <p class="muted">The closest neighbourhoods on the map.</p>
-<ul class="links">${near.map(topicLink)}</ul>
+<ul class="topics">${near.map((other) => topicLink(other, lightOf(other.land)))}</ul>
+</section>
 </main>`,
   });
 }

@@ -29,13 +29,13 @@ export function notFoundPage(): string {
     description: '',
     crumbs: [],
     data: [],
-    body: html`<main class="lost">
+    body: html`<main><div class="lost">
 <div>
 <h1>This piece broke off the map</h1>
 <p>There is no page at this address. It may have moved, or the link may have a typing mistake. The rest of the planet is still here.</p>
 <p class="actions"><a class="btn btn--primary" href="/">Open the map</a><a class="btn" href="/topics/">Browse the topics</a></p>
 </div>
 ${BROKEN_PLANET}
-</main>`,
+</div></main>`,
   });
 }

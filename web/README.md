@@ -174,7 +174,9 @@ topic's slug comes from its cluster's name, so renaming the clusters can change 
 each named topic, the topic index, the about page, `404.html`, `sitemap.xml`,
 `robots.txt` and `llms.txt`, from the templates in `src/pages/`. It reads the tiles
 and the project details, so run `npm run build:data` first. The pages need no
-JavaScript.
+JavaScript. Their pictures, in `public/pictures/`, are photographs of the map: two
+sides of the first screen, and a globe for each region with only its land lit. Take
+new ones when the look of the planet or the order of the regions changes.
 `src/pages/escape.ts` stands between the text of project owners and the pages.
 
 The topic pages, the about page and the 404 page exist only in a build, so
@@ -246,7 +248,11 @@ src/                tests sit beside what they test
     followAddress.ts  keeps the address bar and the map together
   pages/
     topicPage.ts, topicIndex.ts, about.ts, notFound.ts  one kind of page each
-    template.ts     the frame and the style of every page
+    template.ts     the frame of every page: head, bar, footer
+    style.ts        the look of every page
+    pictures.ts     the planet and the lands, from public/pictures
+    rift.ts         the burning rift, drawn for CSS
+    dates.ts        says when projects were checked
     crawlers.ts     sitemap, robots.txt, llms.txt
     escape.ts       makes owners' text safe
     world.ts        types of what the pages are made from

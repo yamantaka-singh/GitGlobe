@@ -85,6 +85,12 @@ function checkedRange(projects: readonly RepoRow[]): World['checked'] {
   return { from: days[0], to: days[days.length - 1] };
 }
 
+function checksByDay(projects: readonly RepoRow[]): World['checks'] {
+  const counts = new Map<string, number>();
+  for (const { checkedAt } of projects) counts.set(checkedAt, (counts.get(checkedAt) ?? 0) + 1);
+  return [...counts].sort(([a], [b]) => (a < b ? 1 : -1)).map(([day, count]) => ({ day, projects: count }));
+}
+
 export function readWorld(dist: string): World {
   const tiles = join(dist, 'tiles');
   const manifest = readJson(join(tiles, 'manifest.json')) as TileManifest;
@@ -114,6 +120,7 @@ export function readWorld(dist: string): World {
       label: plain(here.label),
       slug,
       region: regions[here.domain],
+      land: here.domain,
       projects: own,
       near: named
         .filter((other) => other !== cluster)
@@ -129,6 +136,7 @@ export function readWorld(dist: string): World {
     repositories: rows.length,
     gone: rows.length - present.length,
     checked: checkedRange(present),
+    checks: checksByDay(present),
   };
 }
 
