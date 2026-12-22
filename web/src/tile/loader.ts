@@ -54,7 +54,7 @@ export async function fetchManifest(signal?: AbortSignal): Promise<TileManifest>
   } catch (err) {
     if (!(err instanceof HttpError)) throw err;
     throw new Error(
-      `No tile manifest (HTTP ${err.status}). Run \`npm run gen:tiles\` before starting the dev server.`,
+      `No tile manifest (HTTP ${err.status}). Run \`npm run gen:world\` before starting the dev server.`,
       { cause: err },
     );
   }

@@ -317,7 +317,7 @@ Detailed tasks and exit criteria per phase: [docs/IMPLEMENTATION_PLAN.md](docs/I
 Worth stating up front, because they shape the product.
 
 - **A sphere's surface is two-dimensional.** Projecting a high-dimensional capability space onto it loses real structure. Some repos will land near neighbours they have little to do with. The globe is a navigational metaphor with strong local fidelity, not a faithful map — treat cluster membership as a hint, not a claim.
-- **UMAP is not incremental.** A newly indexed repo can't be placed without either refitting or a parametric encoder against a frozen reference layout, so daily additions can land in stable positions between refits. Coordinates therefore drift between refits. A shared address names a project or a topic, not a position, so it does not depend on them.
+- **UMAP is not incremental.** A new repository can't be placed without fitting the whole layout again, so none are added between rebuilds, and a rebuild moves the ones already there. A shared address names a project or a topic, not a position, so it does not depend on them.
 - **README quality is uneven.** Many repos have a title and a badge. Those embed poorly and cluster in a low-signal blob. Filtering on a minimum cleaned-README length is a quality lever, not a bug.
 - **Popularity bias is real.** Any star-derived size or ranking amplifies the already-visible. The criticality-score blend mitigates it; it does not remove it.
 - **Search recall is 0.365@10, not the 0.7 target.** Search matches words, not meaning. The corpus ceiling is 0.709 — 34 of 117 eval-set repos aren't in the corpus at all — so 0.7 isn't reachable without ingesting more of them.

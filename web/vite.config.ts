@@ -40,7 +40,7 @@ export default defineConfig({
   server: {
     headers: {
       // Tiles are versioned by layout, but during dev we just want the browser
-      // to re-fetch after `npm run gen:tiles`.
+      // to re-fetch after `npm run gen:world`.
       'Cache-Control': 'no-store',
     },
   },

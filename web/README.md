@@ -111,7 +111,7 @@ now:
 
 Headroom is the number that matters, because vsync hides everything above the
 line. Without it you cannot tell "comfortable" from "barely coping" — both report
-60fps. **3× headroom at 100k is what predicts that 1M will hold.**
+60fps. **Aim for 2× or more at the node count you want to ship.**
 
 Test on a laptop integrated GPU, not just a discrete one.
 

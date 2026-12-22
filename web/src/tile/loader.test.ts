@@ -172,7 +172,7 @@ describe('the files of a load', () => {
     serve();
     expect((await fetchManifest()).bands).toHaveLength(1);
     serve(() => new Response('', { status: 404 }));
-    await expect(fetchManifest()).rejects.toThrow('No tile manifest (HTTP 404). Run `npm run gen:tiles`');
+    await expect(fetchManifest()).rejects.toThrow('No tile manifest (HTTP 404). Run `npm run gen:world`');
   });
 
   it('end without a warning when the page moves on', async () => {
