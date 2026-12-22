@@ -218,15 +218,37 @@ uv run gitglobe snapshot   # writes web/data/snapshot.jsonl.gz for the site
 
 ## Deploying
 
-`.github/workflows/site.yml` builds, tests and publishes on every push to `main`. The deploy is the last step, so a failure leaves the live site as it was. Set up once:
+`.github/workflows/site.yml` does everything, and nothing in it costs money: standard GitHub Actions runners are free for public repositories, and Cloudflare serves static files for free. Keep the repository public, because a private one has a monthly limit on Actions minutes.
 
-1. Upload the snapshot: `gh release create data-snapshot web/data/snapshot.jsonl.gz --repo yamantaka-singh/GitGlobe --title "Data snapshot" --notes "Read by the site build." --latest=false`
+**What is automatic**
+
+- Every push to `main` builds, tests and deploys the site.
+- Every day at 21:43 UTC, `gitglobe refresh` asks GitHub about the seventh of the repositories that was checked longest ago, so each one is rechecked about once a week. It updates stars, last push, description, language, topics, license and archived state, and marks repositories that are gone. If the tests pass, the new snapshot is published to the `data-snapshot` release and the site is deployed. You can also start this by hand: run the **Site** workflow on `main`.
+- The snapshot from before the last refresh stays in the release as `snapshot.prev.jsonl.gz`. The build uses it when the current one is missing or damaged.
+- Once a week the job commits `.github/data-status.json`. GitHub turns off a schedule after 60 days without a commit, and this prevents that.
+- When a daily or manual run on `main` fails and the snapshot is missing or more than 3 days old, it opens a GitHub issue. A run that fails only at the deploy, with fresh data, opens no issue and shows as failed in the **Actions** tab.
+
+The deploy is the last step, so a failure leaves the live site as it was. A push during a refresh deploys after the refresh ends. A manual run on another branch builds and tests the site without refreshing or deploying.
+
+**Set up once**
+
+1. Upload the first snapshot: `gh release create data-snapshot web/data/snapshot.jsonl.gz --repo yamantaka-singh/GitGlobe --title "Data snapshot" --notes "Read by the site build." --latest=false`
 2. In Cloudflare, open **Workers & Pages** once and register the account's `workers.dev` subdomain. Without it the first deploy fails.
 3. Under **Account API tokens**, create a token from the **Edit Cloudflare Workers** template, limited to this one account.
 4. In the GitHub repository settings, under **Secrets and variables > Actions**, add the token as the secret `CLOUDFLARE_API_TOKEN` and your account ID as the variable `CLOUDFLARE_ACCOUNT_ID`.
-5. Enable Actions on the repository, which GitHub turns off for forks, then run the **Site** workflow by hand.
+5. In the repository settings, under **General > Features**, turn on **Issues**. They are off on a fork, and without them the job cannot report old data.
+6. In the **Actions** tab, enable workflows, which GitHub turns off for forks. Then select **Site** and, if it says the schedule is disabled, enable the workflow.
+7. Run the **Site** workflow by hand on `main`. That run does the first refresh and deploy.
 
-To refresh the data, run `gitglobe snapshot`, then `gh release upload data-snapshot web/data/snapshot.jsonl.gz --repo yamantaka-singh/GitGlobe --clobber`, and run the workflow.
+The refresh uses the token GitHub gives each run, so there is no key to create or renew for it. If you protect `main`, let GitHub Actions push to it, or the weekly commit fails and stops that day's deploy.
+
+**What never updates by itself**
+
+- Which repositories are on the globe, and their names. New repositories are not added, and a renamed one keeps its old name, which GitHub redirects.
+- Positions, point sizes, regions, connections, quality scores and global rank. They are part of the tiles.
+- Summaries and beginner-friendly ratings, which are kept as they are.
+
+To change those, follow [Rebuilding the corpus](#rebuilding-the-corpus) and commit the new tiles without pushing yet. Then run `gh release upload data-snapshot web/data/snapshot.jsonl.gz --repo yamantaka-singh/GitGlobe --clobber` and push: the build refuses a snapshot that does not match the tiles.
 
 ---
 
