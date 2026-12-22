@@ -4,10 +4,20 @@ import { CameraControls } from '@react-three/drei';
 import CameraControlsImpl from 'camera-controls';
 import * as THREE from 'three';
 
-import { groundUnderPointer } from '../globe/Marker';
 import { live } from '../globe/motion';
 import { useGlobeStore } from '../store/useGlobeStore';
-import { FARTHEST, NEAREST, PINCH_SPEED, WHEEL_SPEED, zoomScale } from './zoom';
+import {
+  DRAG_SPEED,
+  FARTHEST,
+  NEAREST,
+  PINCH_SPEED,
+  aimZoom,
+  holdTurn,
+  stepZoom,
+  wheelPixels,
+  zoomDone,
+  zoomScale,
+} from './zoom';
 
 /**
  * The one place that touches the camera, per web3d-scene-architect's Rule 5.
@@ -22,14 +32,10 @@ const _eye = new THREE.Vector3();
 const _target = new THREE.Vector3();
 const _p = new THREE.Vector3();
 
-/** How long after a turn of the wheel the spot under the cursor is held. */
-const HOLD_MS = 500;
-/** The cursor has moved to somewhere else once it is this far from that spot, in
-    radians. */
-const HOLD_SLIP = 0.05;
-/** Longitude means little near a pole, so nothing is held there. */
-const NEAR_POLE = 0.97;
-const _ground = new THREE.Vector3();
+/** Wheel events further apart than this, in milliseconds, are separate turns of it. */
+const WHEEL_GAP = 120;
+const _ray = new THREE.Vector3();
+const _end = new THREE.Spherical();
 
 /** Zoomed in further than this, on the scale of `live.uNear`, the globe holds still. */
 const STILL_ABOVE = 0.15;
@@ -71,6 +77,8 @@ export interface FlyToOptions {
 class GlobeCamera {
   controls: CameraControlsImpl | null = null;
   radius = 1;
+  /** When the last flight set off. Wheel events from before it must not bend it. */
+  flownAt = -Infinity;
 
   get ready() {
     return this.controls !== null;
@@ -121,6 +129,7 @@ class GlobeCamera {
     _target.set(0, 0, 0);
 
     const store = useGlobeStore.getState();
+    this.flownAt = performance.now();
     store.setCameraBusy(true);
     try {
       await this.controls.setLookAt(
@@ -148,6 +157,7 @@ class GlobeCamera {
     if (!this.controls) return;
     // Far enough that the whole globe shows, with some space around it.
     const d = this.fit(this.radius * 3.15);
+    this.flownAt = performance.now();
     useGlobeStore.getState().setCameraBusy(true);
     try {
       await this.controls.setLookAt(0, d * 0.28, d, 0, 0, 0, !instant);
@@ -205,6 +215,7 @@ class GlobeCamera {
     const { eye, target } = this.saved;
     this.saved = null;
     const store = useGlobeStore.getState();
+    this.flownAt = performance.now();
     store.setCameraBusy(true);
     try {
       await this.controls.setLookAt(
@@ -225,7 +236,6 @@ export function Rig({ radius }: { radius: number }) {
   const invalidate = useThree((s) => s.invalidate);
   const gl = useThree((s) => s.gl);
   const camera = useThree((s) => s.camera);
-  const size = useThree((s) => s.size);
 
   // Throw state. Refs, not store state: this updates every frame and no React
   // subtree needs to re-render because the globe is coasting.
@@ -241,30 +251,43 @@ export function Rig({ radius }: { radius: number }) {
     globeCamera.radius = radius;
   }, [radius]);
 
-  // Zoom goes where the cursor is. The ground under it is remembered at each turn
-  // of the wheel, and the globe is turned to keep that spot there while the zoom
-  // settles. The centre never moves, so nothing else about the camera changes.
-  const baseDolly = useRef(WHEEL_SPEED);
-  const hold = useRef({ at: new THREE.Vector3(), until: 0 });
+  // The wheel is handled here and not by the library, which eases the distance and
+  // not the height, and reads a trackpad pinch as a change of lens.
+  const baseDolly = useRef(DRAG_SPEED);
+  const wheel = useRef({
+    /** Where the zoom is heading, as `aimZoom` gives it, or null at rest. */
+    goal: null as number | null,
+    /** The distance last asked for. Anything else means something else moved the camera. */
+    set: 0,
+    /** The cursor, from -1 to 1. */
+    x: 0,
+    y: 0,
+    /** When this turn of the wheel began, and when its last event came. */
+    began: 0,
+    last: -Infinity,
+  });
   useEffect(() => {
     const el = gl.domElement;
-    const onWheel = () => {
-      const h = hold.current;
-      const now = performance.now();
-      const under = groundUnderPointer(camera, size.width, size.height, _ground);
-      // A run of notches keeps its first spot, or each would drift from the last.
-      if (now > h.until || !under || h.at.angleTo(_ground) > HOLD_SLIP) {
-        if (!under) {
-          h.until = 0;
-          return;
-        }
-        h.at.copy(_ground);
-      }
-      h.until = now + HOLD_MS;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const c = ref.current;
+      if (!c || e.deltaY === 0) return;
+      const w = wheel.current;
+      if (e.timeStamp - w.last > WHEEL_GAP) w.began = e.timeStamp;
+      w.last = e.timeStamp;
+      // A trackpad coasts on after the fingers lift. Those events must not bend a
+      // flight that set off since, or undo it. A new turn of the wheel may.
+      if (w.began < globeCamera.flownAt) return;
+      const box = el.getBoundingClientRect();
+      w.x = ((e.clientX - box.left) / box.width) * 2 - 1;
+      w.y = 1 - ((e.clientY - box.top) / box.height) * 2;
+      if (w.goal === null) w.set = c.getSpherical(_end, true).radius;
+      w.goal = aimZoom(w.goal, c.distance / radius, wheelPixels(e));
+      spin.current.vAzimuth = spin.current.vPolar = 0;
     };
-    el.addEventListener('wheel', onWheel, { passive: true });
+    el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-  }, [gl, camera, size]);
+  }, [gl, radius]);
 
   useEffect(() => {
     if (!ref.current) return;
@@ -273,17 +296,15 @@ export function Rig({ radius }: { radius: number }) {
 
     c.minDistance = radius * NEAREST;
     c.maxDistance = radius * FARTHEST;
-    // A wheel notch delivers far more dolly per event than a pinch does, so one
-    // speed cannot serve both: 0.9 that feels right on a trackpad makes pinch
-    // feel like it barely responds. Coarse pointers only, so the desktop feel
-    // is unchanged.
+    // A drag with the middle button delivers far more dolly per event than two
+    // fingers do, so one speed cannot serve both.
     const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
     // 2.4 was an overcorrection. Pinch genuinely does deliver less dolly per
-    // event than a wheel notch, so touch still needs more than the trackpad
+    // event than a mouse does, so touch still needs more than the mouse
     // value — but at 2.4 a normal pinch crossed most of the zoom range at once,
     // which reads as the zoom animation being too fast rather than as the
     // gesture being responsive.
-    baseDolly.current = coarse ? PINCH_SPEED : WHEEL_SPEED;
+    baseDolly.current = coarse ? PINCH_SPEED : DRAG_SPEED;
     c.truckSpeed = 0;
     // Governs programmatic transitions (fly-to on select, reset, domain focus)
     // and the settle after a gesture. 0.32 arrives almost immediately, so a
@@ -298,7 +319,7 @@ export function Rig({ radius }: { radius: number }) {
     c.mouseButtons.left = CameraControlsImpl.ACTION.ROTATE;
     c.mouseButtons.right = CameraControlsImpl.ACTION.NONE;
     c.mouseButtons.middle = CameraControlsImpl.ACTION.DOLLY;
-    c.mouseButtons.wheel = CameraControlsImpl.ACTION.DOLLY;
+    c.mouseButtons.wheel = CameraControlsImpl.ACTION.NONE; // see `wheel` above
     c.touches.one = CameraControlsImpl.ACTION.TOUCH_ROTATE;
     c.touches.two = CameraControlsImpl.ACTION.TOUCH_DOLLY;
     c.touches.three = CameraControlsImpl.ACTION.NONE;
@@ -310,7 +331,6 @@ export function Rig({ radius }: { radius: number }) {
     const onStart = () => {
       const st = spin.current;
       st.dragging = true;
-      hold.current.until = 0;
       st.vAzimuth = 0;
       st.vPolar = 0;
       st.lastAzimuth = c.azimuthAngle;
@@ -392,19 +412,29 @@ export function Rig({ radius }: { radius: number }) {
     const scale = THREE.MathUtils.clamp(ratio, 0.02, 1);
     c.azimuthRotateSpeed = BASE_ROTATE_SPEED * scale;
     c.polarRotateSpeed = BASE_ROTATE_SPEED * scale;
-    c.dollySpeed = baseDolly.current * zoomScale(c.distance / radius);
+    // From the distance being travelled to, or a fast pinch runs on an old speed.
+    const end = c.getSpherical(_end, true).radius;
+    c.dollySpeed = baseDolly.current * zoomScale(end / radius);
 
-    const h = hold.current;
-    if (
-      performance.now() < h.until &&
-      !useGlobeStore.getState().cameraBusy &&
-      Math.abs(h.at.y) < NEAR_POLE &&
-      groundUnderPointer(camera, size.width, size.height, _ground)
-    ) {
-      const turn = Math.atan2(h.at.x, h.at.z) - Math.atan2(_ground.x, _ground.z);
-      const tilt = Math.acos(h.at.y) - Math.acos(THREE.MathUtils.clamp(_ground.y, -1, 1));
-      c.rotate(Math.atan2(Math.sin(turn), Math.cos(turn)), tilt, false);
-      return; // the wheel has the camera
+    const w = wheel.current;
+    if (w.goal !== null && Math.abs(end - w.set) > 1e-9) w.goal = null; // a flight or a pinch took over
+    if (w.goal !== null) {
+      const from = c.distance / radius;
+      const to = stepZoom(from, w.goal, Math.min(delta, 0.1));
+      // A hand is turning the globe, or just threw it.
+      const { dragging, vAzimuth, vPolar } = spin.current;
+      const thrown = dragging || Math.hypot(vAzimuth, vPolar) > SPIN_REST;
+      // Zooming in goes where the cursor is. Zooming out only backs away: the globe
+      // shrinks from under the cursor, and holding on to a spot would swing it round.
+      if (to < from && !thrown && !useGlobeStore.getState().cameraBusy) {
+        _ray.set(w.x, w.y, 0.5).applyMatrix4(camera.projectionMatrixInverse).normalize();
+        const turn = holdTurn(_ray, from, to, c.azimuthAngle, c.polarAngle);
+        if (turn) void c.rotateTo(c.azimuthAngle + turn.azimuth, c.polarAngle + turn.polar, false);
+      }
+      void c.dollyTo(to * radius, false);
+      w.set = c.getSpherical(_end, true).radius;
+      if (zoomDone(to, w.goal)) w.goal = null;
+      if (!thrown) return; // the wheel has the camera
     }
 
     const { autoRotate, cameraBusy, reducedMotion, hoveredId, selectedId, activeDomain, entered } =

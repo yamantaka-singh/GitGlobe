@@ -136,6 +136,7 @@ src/
     usePicking.ts   1×1 scissored GPU pick pass, layer-isolated, 30Hz
     useAnchor.ts    projects the hovered node to screen space for the reticle
   camera/Rig.tsx    the single owner of the camera
+  camera/zoom.ts    how the wheel, a pinch and the cursor change the height
   repo/names.ts     procedural repository names
   ui/Reticle.tsx    hover card
 ```
@@ -186,6 +187,22 @@ Four things made the picture flicker, and each is easy to bring back:
 An older version baked a planet surface into a texture. `usePlanetTexture.ts`,
 `planetShaders.ts`, `planetPalette.ts`, `lighting.ts`, `sun.ts` and
 `npm run preview:planet` belong to it. Nothing on the site uses them now.
+
+### Zooming
+
+`camera/zoom.ts` has the maths and `Rig.tsx` applies it. The wheel does not go through
+the control library, for three reasons that only show on a fast flick:
+
+- **It eases the distance.** Near the ground that lurches. Here the logarithm of the
+  height eases toward a goal, and the goal may run only a little ahead of the picture,
+  so a flick becomes a glide.
+- **It reads a trackpad pinch as a change of lens**, which nothing puts back.
+- **It cannot zoom to the cursor and keep the globe centred.** `holdTurn` works out the
+  turn that does. Do not replace it with a correction measured from the camera: that
+  reads the frame before, and the globe spins.
+
+Zooming out never turns the globe. A flight ignores wheel events left over from before
+it, because a trackpad goes on sending them after the fingers lift.
 
 ## Idle rotation
 

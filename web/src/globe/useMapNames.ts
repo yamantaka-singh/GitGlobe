@@ -115,7 +115,14 @@ function makeElement(place: Place, canvas: HTMLElement) {
   el.className = `map-name map-name--${place.kind}`;
   el.textContent = place.text;
   // A name lies over the globe, so the wheel and a drag pass through it.
-  el.addEventListener('wheel', (e) => canvas.dispatchEvent(new WheelEvent('wheel', e)), { passive: true });
+  el.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault(); // or a trackpad pinch over a name zooms the page
+      canvas.dispatchEvent(new WheelEvent('wheel', e));
+    },
+    { passive: false },
+  );
   const down = { x: 0, y: 0 };
   el.addEventListener('pointerdown', (e) => {
     down.x = e.clientX;
