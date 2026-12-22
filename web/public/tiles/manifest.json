@@ -31,18 +31,18 @@
     }
   ],
   "domains": [
-    "machine learning",
-    "web frontend",
-    "data and storage",
-    "infrastructure",
-    "languages and compilers",
-    "systems and embedded",
-    "data engineering",
-    "security",
-    "graphics and games",
-    "mobile",
-    "automation and tooling",
-    "science and numerics"
+    "Android and Kotlin",
+    "Game development",
+    "iOS and macOS",
+    "Cloud and databases",
+    "Data science, HTML (mixed)",
+    "Security and blockchain",
+    "PHP and Node.js",
+    "Rust, Linux and CLI",
+    "Ruby, R and Julia",
+    "Deep learning",
+    "React, Flutter, AI agents (mixed)",
+    "Editors and desktops"
   ],
   "graph": {
     "file": "graph.bin",

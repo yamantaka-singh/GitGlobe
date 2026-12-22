@@ -51,13 +51,17 @@ from .tiles.build import WorldInput, build_world, cluster_manifest_entries
 
 log = logging.getLogger(__name__)
 
-#: Palette slot names. Order is the Uint8 `domain` field in the tile, so
-#: reordering this repaints the globe.
+#: Region names, in palette order. The position is the Uint8 `domain` field in
+#: the tile, so reordering this repaints the globe.
+#:
+#: Clustering decides what each region holds, so these describe the topics
+#: measured in the current layout. Measure them again after a re-cluster.
 DOMAIN_NAMES = [
-    "machine learning", "web frontend", "data and storage", "infrastructure",
-    "languages and compilers", "systems and embedded", "data engineering",
-    "security", "graphics and games", "mobile", "automation and tooling",
-    "science and numerics",
+    "Android and Kotlin", "Game development", "iOS and macOS",
+    "Cloud and databases", "Data science, HTML (mixed)",
+    "Security and blockchain", "PHP and Node.js", "Rust, Linux and CLI",
+    "Ruby, R and Julia", "Deep learning", "React, Flutter, AI agents (mixed)",
+    "Editors and desktops",
 ]
 
 
