@@ -4,7 +4,7 @@ import { CameraControls } from '@react-three/drei';
 import CameraControlsImpl from 'camera-controls';
 import * as THREE from 'three';
 
-import { drift, live } from '../globe/motion';
+import { drift, isOpening, live, startOpening, stopOpening } from '../globe/motion';
 import { useGlobeStore } from '../store/useGlobeStore';
 import { fly } from './fly';
 import {
@@ -60,6 +60,8 @@ const BASE_ROTATE_SPEED = 0.55;
  * re-apply `azimuthRotateSpeed`; the coast is already distance-scaled because
  * the velocity is sampled from the angles the globe visibly reached.
  */
+/** How fast the globe turns by itself on the map, in radians a second. */
+const MAP_DRIFT = 0.014;
 /** Velocity decays to ~5% over 3 time constants, so a flick coasts ~1.4s. */
 const SPIN_DECAY_TAU = 0.47;
 /** Below this the motion is invisible; stopping avoids an endless tail. */
@@ -77,6 +79,8 @@ export interface FlyToOptions {
 class GlobeCamera {
   controls: CameraControlsImpl | null = null;
   radius = 1;
+  /** The canvas, in CSS pixels. */
+  screen = { width: 1, height: 1 };
   /** When the last flight set off. Wheel events from before it must not bend it. */
   flownAt = -Infinity;
 
@@ -128,6 +132,7 @@ class GlobeCamera {
     _eye.copy(_centroid).multiplyScalar(altitude);
 
     const store = useGlobeStore.getState();
+    stopOpening();
     this.flownAt = performance.now();
     store.setCameraBusy(true);
     try {
@@ -144,10 +149,34 @@ class GlobeCamera {
     await this.flyToDirections([_p.clone()], opts);
   }
 
+  /** Far enough that the whole globe shows, with some space around it. */
+  private get home() {
+    return this.fit(this.radius * 3.15);
+  }
+
+  /**
+   * From the first screen to the map. The visitor sees the same globe, from the same
+   * side, move back into its place.
+   */
+  open(instant = false) {
+    const c = this.controls;
+    if (!c) return;
+    const camera = c.camera as THREE.PerspectiveCamera;
+    const from = c.distance;
+    const to = Math.hypot(0.28, 1) * this.home;
+    this.flownAt = performance.now();
+    if (instant) {
+      void c.dollyTo(to, false);
+      return;
+    }
+    const { width, height } = this.screen;
+    startOpening(to, camera, { width, height }, (eased) => void c.dollyTo(from + (to - from) * eased, false));
+  }
+
   async reset(instant = false) {
     if (!this.controls) return;
-    // Far enough that the whole globe shows, with some space around it.
-    const d = this.fit(this.radius * 3.15);
+    stopOpening();
+    const d = this.home;
     this.flownAt = performance.now();
     useGlobeStore.getState().setCameraBusy(true);
     try {
@@ -158,8 +187,7 @@ class GlobeCamera {
   }
 
   /**
-   * The pre-entry framing: far out, slightly above, so `reset()` has somewhere
-   * to travel from when the user presses Start. Instant — this is where the
+   * The pre-entry framing: far out, slightly above. Instant — this is where the
    * globe already is, not a move the user should see.
    */
   async establish() {
@@ -230,9 +258,11 @@ export function Rig({ radius }: { radius: number }) {
     vPolar: 0,
   });
 
+  const size = useThree((s) => s.size);
   useEffect(() => {
     globeCamera.radius = radius;
-  }, [radius]);
+    globeCamera.screen = size;
+  }, [radius, size]);
 
   // The wheel is handled here and not by the library, which eases the distance and
   // not the height, and reads a trackpad pinch as a change of lens.
@@ -400,6 +430,12 @@ export function Rig({ radius }: { radius: number }) {
     c.dollySpeed = baseDolly.current * zoomScale(end / radius);
 
     const w = wheel.current;
+    if (isOpening()) {
+      w.goal = null; // the zoom starts when the globe is in its place
+      const { autoRotate, reducedMotion } = useGlobeStore.getState();
+      if (autoRotate && !reducedMotion) c.rotate(Math.min(delta, 0.1) * MAP_DRIFT * drift.value, 0, false);
+      return;
+    }
     if (w.goal !== null && Math.abs(end - w.set) > 1e-9) w.goal = null; // a flight or a pinch took over
     if (w.goal !== null) {
       const from = c.distance / radius;
@@ -471,7 +507,7 @@ export function Rig({ radius }: { radius: number }) {
     // Only while the whole globe is in view. Close up, or with one region chosen,
     // turning would carry off what the visitor came to look at.
     if (entered && (activeDomain >= 0 || live.uNear.value > STILL_ABOVE)) return;
-    c.rotate(Math.min(delta, 0.1) * (entered ? 0.014 : 0.035) * drift.value, 0, false);
+    c.rotate(Math.min(delta, 0.1) * (entered ? MAP_DRIFT : 0.035) * drift.value, 0, false);
   });
 
   return <CameraControls ref={ref} makeDefault />;

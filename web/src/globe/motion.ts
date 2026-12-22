@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import * as THREE from 'three';
 
 import { useGlobeStore } from '../store/useGlobeStore';
+import { OPENING_SECONDS, openingEase, type View, viewBetween } from './opening';
 
 /**
  * Values that move, shared by every material on the globe.
@@ -95,6 +96,36 @@ export const frame = {
   seen: 0,
 };
 
+/** The move from the first screen to the map, while it lasts. */
+let opening: { from: View; to: View; share: number; dolly: (eased: number) => void } | null = null;
+
+/** How large the globe is on the screen at scale 1, seen from `distance`: its radius as a share of the short side. */
+function sizeFrom(distance: number, fov: number, w: number, h: number) {
+  return h / 2 / Math.tan((fov * Math.PI) / 360) / Math.sqrt(Math.max(distance * distance - 1, 1e-6)) / Math.min(w, h);
+}
+
+/**
+ * Backs the globe away from where the first screen has it. `dolly` moves the camera with
+ * it, so that the map ends up seen from `distance`. The size on the screen makes up for
+ * the camera, which on its own would bring the globe nearer.
+ */
+export function startOpening(distance: number, camera: THREE.PerspectiveCamera, size: { width: number; height: number }, dolly: (eased: number) => void) {
+  const { width: w, height: h } = size;
+  opening = {
+    from: { cx: cur.cx, cy: cur.cy, size: cur.scale * sizeFrom(camera.position.length(), camera.fov, w, h) },
+    to: { cx: 0.5, cy: 0.5, size: sizeFrom(distance, camera.fov, w, h) },
+    share: 0,
+    dolly,
+  };
+}
+
+/** Anything else that moves the camera ends the move. The globe then goes on from where it is. */
+export function stopOpening() {
+  opening = null;
+}
+
+export const isOpening = () => opening !== null;
+
 /** Where the globe's centre is now, as a share of the screen, on its way to the target. */
 const cur = { cx: 0.5, cy: 0.5, scale: 1 };
 
@@ -149,11 +180,28 @@ export function useFraming() {
 
   useFrame((_, delta) => {
     const { width: w, height: h } = size;
-    const t = targetFrame(w, h);
-    const k = useGlobeStore.getState().reducedMotion ? 1 : 1 - Math.exp(-4.5 * Math.min(delta, 0.1));
-    cur.cx += (t.cx - cur.cx) * k;
-    cur.cy += (t.cy - cur.cy) * k;
-    cur.scale += (t.scale - cur.scale) * k;
+    // The globe's radius on screen, as a share of the short side.
+    const d = camera.position.length();
+    const seen = sizeFrom(d, camera.fov, w, h);
+    if (opening) {
+      // The camera is where the last frame sent it, so the size goes with that.
+      const { from, to } = opening;
+      const view = viewBetween(from, to, openingEase(opening.share));
+      cur.cx = view.cx;
+      cur.cy = view.cy;
+      cur.scale = view.size / seen;
+      if (opening.share >= 1) opening = null;
+      else {
+        opening.share = Math.min(1, opening.share + Math.min(delta, 0.05) / OPENING_SECONDS);
+        opening.dolly(openingEase(opening.share));
+      }
+    } else {
+      const t = targetFrame(w, h);
+      const k = useGlobeStore.getState().reducedMotion ? 1 : 1 - Math.exp(-4.5 * Math.min(delta, 0.1));
+      cur.cx += (t.cx - cur.cx) * k;
+      cur.cy += (t.cy - cur.cy) * k;
+      cur.scale += (t.scale - cur.scale) * k;
+    }
     frame.scale = cur.scale;
     frame.x = w / 2 - (cur.cx * w) / cur.scale;
     frame.y = h / 2 - (cur.cy * h) / cur.scale;
@@ -162,9 +210,6 @@ export function useFraming() {
     // Depth precision goes with the near plane. A fixed near of 0.0001, needed
     // to zoom right up to the dots, left errors larger than the gap between the
     // dots and the ball at every other distance, and the two flickered.
-    const d = camera.position.length();
-    // The globe's radius on screen, as a share of the short side.
-    const seen = (h / 2 / Math.tan((camera.fov * Math.PI) / 360) / Math.sqrt(Math.max(d * d - 1, 1e-6))) / Math.min(w, h);
     frame.seen = seen;
     live.uNear.value = THREE.MathUtils.smoothstep(seen, 0.6, 1.4);
     camera.near = Math.max(0.0001, (d - 1) * 0.1);

@@ -13,8 +13,7 @@ export function Intro() {
   const shattered = useGlobeStore((s) => s.shattered);
   const loadError = useGlobeStore((s) => s.loadError);
 
-  // Hold the globe far out until the user commits, so opening the map has
-  // somewhere to travel from.
+  // Hold the globe far out until the user commits.
   useEffect(() => {
     if (entered) return;
     useGlobeStore.getState().setAutoRotate(true);
@@ -24,7 +23,7 @@ export function Intro() {
   const start = () => {
     const store = useGlobeStore.getState();
     store.setEntered(true);
-    void globeCamera.reset(store.reducedMotion);
+    globeCamera.open(store.reducedMotion);
   };
 
   if (!shattered && !loadError) return null;
