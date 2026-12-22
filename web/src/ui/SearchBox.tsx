@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { Search } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useGlobeStore } from '../store/useGlobeStore';
 import { sceneIndex } from '../globe/Scene';
@@ -85,7 +86,8 @@ export function SearchBox() {
     }
   };
 
-  const open = isOpen && debouncedQuery.trim().length > 0;
+  const typed = debouncedQuery.trim().length > 0;
+  const open = isOpen && typed;
   const rows = results ?? [];
 
   // Arrow keys move the highlight, Enter commits it, Escape closes. Without
@@ -114,10 +116,11 @@ export function SearchBox() {
 
   return (
     <div className="search-box" ref={containerRef}>
+      <Search className="search-box__icon" size={18} strokeWidth={1.75} aria-hidden="true" />
       <input
         type="search"
         className="search-box__input"
-        placeholder="Search projects"
+        placeholder={approachable ? 'Search beginner-friendly projects' : 'Search projects'}
         aria-label="Search projects"
         value={query}
         role="combobox"
@@ -133,36 +136,35 @@ export function SearchBox() {
         }}
         onFocus={() => setIsOpen(true)}
       />
-      <button
-        type="button"
-        className="btn"
-        aria-pressed={approachable}
-        title="Only show beginner-friendly, licensed, actively maintained projects"
-        onClick={() => setApproachable((v) => !v)}
-      >
-        Beginner friendly
-      </button>
 
-      {open && (
+      {isOpen && (
         <div
           className="search-box__results card"
           onPointerDown={(e) => e.stopPropagation()}
         >
+          <label
+            className="control control--check"
+            title="Only show beginner-friendly, licensed, actively maintained projects"
+          >
+            <input type="checkbox" checked={approachable} onChange={(e) => setApproachable(e.target.checked)} />
+            Beginner friendly only
+          </label>
+          {!typed && <p className="search-box__msg muted">Type a name, or what a project does</p>}
           {isLoading && <div className="search-box__msg" role="status">Searching…</div>}
           {/* A failed request is not an empty result. This used to render "No
               results found" whether the API returned zero rows or the fetch was
               blocked by CORS, refused, or 500'd — which makes a broken
               deployment indistinguishable from an unlucky query, for the user
               and for anyone debugging it. */}
-          {!isLoading && isError && (
+          {typed && !isLoading && isError && (
             <div className="search-box__msg is-bad" role="alert">
               Search is unavailable. {(error as Error)?.message || 'Request failed'}
             </div>
           )}
-          {!isLoading && !isError && rows.length === 0 && (
+          {typed && !isLoading && !isError && rows.length === 0 && (
             <div className="search-box__msg" role="status">No projects match</div>
           )}
-          {!isLoading && !isError && rows.length > 0 && (
+          {typed && !isLoading && !isError && rows.length > 0 && (
             <ul className="search-box__list" id="search-results" role="listbox">
               {rows.map((r, i) => (
                 <li key={r.id} role="presentation">

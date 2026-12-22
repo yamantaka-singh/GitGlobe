@@ -131,7 +131,8 @@ class GlobeCamera {
 
   async reset(instant = false) {
     if (!this.controls) return;
-    const d = this.fit(this.radius * 2.6);
+    // Far enough that the whole globe shows, with some space around it.
+    const d = this.fit(this.radius * 3.15);
     useGlobeStore.getState().setCameraBusy(true);
     try {
       await this.controls.setLookAt(0, d * 0.28, d, 0, 0, 0, !instant);
@@ -348,7 +349,7 @@ export function Rig({ radius }: { radius: number }) {
     c.azimuthRotateSpeed = BASE_ROTATE_SPEED * scale;
     c.polarRotateSpeed = BASE_ROTATE_SPEED * scale;
 
-    const { autoRotate, cameraBusy, reducedMotion, hoveredId, selectedId } = useGlobeStore.getState();
+    const { autoRotate, cameraBusy, reducedMotion, hoveredId, selectedId, entered } = useGlobeStore.getState();
     const st = spin.current;
 
     if (st.dragging) {
@@ -395,8 +396,9 @@ export function Rig({ radius }: { radius: number }) {
 
     if (!autoRotate || cameraBusy || reducedMotion || hoveredId >= 0 || selectedId >= 0) return;
 
-    // Decreased rotation speed as requested
-    c.rotate(delta * 0.0035, 0, false);
+    // Slow on the map, where it must not get in the way of pointing at things.
+    // On the first screen the turn is there to be seen.
+    c.rotate(delta * (entered ? 0.0035 : 0.035), 0, false);
   });
 
   return <CameraControls ref={ref} makeDefault />;

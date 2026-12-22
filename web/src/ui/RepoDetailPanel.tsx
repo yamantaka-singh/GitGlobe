@@ -8,8 +8,9 @@ import { describeRank, scoresFor } from '../repo/scores';
 import { ARC_KIND_COLOR, DOMAIN_PALETTE } from '../globe/palette';
 import { globeCamera } from '../camera/Rig';
 import { useQuery } from '@tanstack/react-query';
-import { Fragment, useState, useEffect, useMemo } from 'react';
-import { X } from 'lucide-react';
+import { useState, useEffect, useMemo } from 'react';
+import { CloseButton } from './CloseButton';
+import { MAX_LINES } from '../globe/Scene';
 import { group } from './num';
 
 /** Hubs have thousands of links; the list is for browsing, the count is exact. */
@@ -131,9 +132,7 @@ export function RepoDetailPanel() {
       role="dialog"
       aria-label="Project details"
     >
-      <button className="btn detail-panel__close" onClick={() => setSelected(-1)} aria-label="Close details">
-        <X size={18} strokeWidth={1.5} aria-hidden="true" />
-      </button>
+      <CloseButton label="Close details" onClick={() => setSelected(-1)} />
 
       <header>
         <h2>{identity.name}</h2>
@@ -164,7 +163,7 @@ export function RepoDetailPanel() {
           <p>{summary ?? description}</p>
           {summary && (
             <p className="note">
-              AI-generated from the README, so it may be inaccurate.{' '}
+              AI summary, may be wrong.{' '}
               <a href={`${url}#readme`} target="_blank" rel="noopener noreferrer">
                 Read the README
               </a>
@@ -182,7 +181,6 @@ export function RepoDetailPanel() {
             </p>
           )}
           <p>{facts.join(' · ')}</p>
-          <p className="note">Checked {formatDay(repo.checkedAt)}</p>
         </div>
       )}
 
@@ -201,8 +199,44 @@ export function RepoDetailPanel() {
         </button>
       </div>
 
+      <div className="links">
+        {LISTS.map(({ key, label, line }) => (
+          <button
+            key={key}
+            className="btn"
+            aria-expanded={showList === key}
+            aria-pressed={showList === key}
+            aria-label={`${label}: ${graph ? group(links[key].length) : 'loading'}`}
+            onClick={() => setShowList(showList === key ? null : key)}
+          >
+            <strong>{graph ? group(links[key].length) : '…'}</strong>
+            <span>
+              <span className="line-key" style={{ background: line }} />
+              {label}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      {showList && (
+        <div className="detail-panel__list">
+          <h3>{LISTS.find((l) => l.key === showList)?.label}</h3>
+          {links.dependents.length + links.dependencies.length > MAX_LINES && (
+            <p className="note">The globe draws the {MAX_LINES} strongest links.</p>
+          )}
+          {activeList.length === 0 && <p className="note">{graph ? 'None on this map' : 'Loading…'}</p>}
+          <ul>
+            {activeList.map((id) => (
+              <li key={id}>
+                <button onClick={() => onSelectNode(id)}>{identityOf(id).fullName}</button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <dl className="facts">
-        <dt>Rank by stars</dt>
+        <dt>Stars rank</dt>
         {/* Ranks load with the band, so an undrawn repository's is unknown, not absent. */}
         <dd>{ref ? describeRank(scores.starRank) : '—'}</dd>
         {scores.score !== undefined && (
@@ -217,38 +251,13 @@ export function RepoDetailPanel() {
             <dd>{scores.brain.toFixed(1)} of 100</dd>
           </>
         )}
-        {LISTS.map(({ key, label, line }) => (
-          <Fragment key={key}>
-            <dt>
-              {label} <span className="line-key" style={{ background: line }} />
-            </dt>
-            <dd>
-              <button
-                className="link"
-                aria-expanded={showList === key}
-                aria-label={`${label}: ${graph ? group(links[key].length) : 'loading'}`}
-                onClick={() => setShowList(showList === key ? null : key)}
-              >
-                {graph ? group(links[key].length) : '…'}
-              </button>
-            </dd>
-          </Fragment>
-        ))}
+        {repo && (
+          <>
+            <dt>Checked</dt>
+            <dd>{formatDay(repo.checkedAt)}</dd>
+          </>
+        )}
       </dl>
-
-      {showList && (
-        <div className="detail-panel__list">
-          <h3>{LISTS.find((l) => l.key === showList)?.label}</h3>
-          {activeList.length === 0 && <p className="note">{graph ? 'None on this map' : 'Loading…'}</p>}
-          <ul>
-            {activeList.map((id) => (
-              <li key={id}>
-                <button onClick={() => onSelectNode(id)}>{identityOf(id).fullName}</button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
     </div>
   );
 }

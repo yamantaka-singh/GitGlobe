@@ -4,9 +4,22 @@ import * as THREE from 'three';
 
 import type { PointCloudHandle } from './PointCloud';
 import { PICK_LAYER } from './layers';
+import { applyFrame } from './motion';
 import { useGlobeStore } from '../store/useGlobeStore';
 
 const PICK_INTERVAL_MS = 33; // ~30Hz, per the architecture's picking budget
+
+/**
+ * The map counts as moving when its surface slides or grows faster than this
+ * share of the camera's height above it, per second. While it moves, dots stream
+ * under a still cursor, and marking each one made cards flash on every zoom. The
+ * slow idle turn is well below it.
+ */
+const MOVING = 0.3;
+const _last = new THREE.Vector3();
+
+/** The mouse over the canvas in CSS pixels, or -1 when it is elsewhere. */
+export const pointer = { x: -1, y: -1 };
 
 /**
  * Half-width of the pick window, in CSS pixels.
@@ -41,7 +54,6 @@ export function usePicking(clouds: readonly PointCloudHandle[], enabled: boolean
   const { gl, camera, scene, size } = useThree();
   const setHovered = useGlobeStore((s) => s.setHovered);
 
-  const pointer = useRef({ x: -1, y: -1, dirty: false });
   const lastPick = useRef(0);
 
   const target = useMemo(
@@ -76,9 +88,8 @@ export function usePicking(clouds: readonly PointCloudHandle[], enabled: boolean
   useEffect(() => () => target.dispose(), [target]);
 
   const onPointerMove = useCallback((e: PointerEvent) => {
-    pointer.current.x = e.clientX;
-    pointer.current.y = e.clientY;
-    pointer.current.dirty = true;
+    pointer.x = e.clientX;
+    pointer.y = e.clientY;
   }, []);
 
   /**
@@ -95,15 +106,13 @@ export function usePicking(clouds: readonly PointCloudHandle[], enabled: boolean
    * without it the 30Hz gate can swallow the one pick that the tap depends on.
    */
   const onPointerDown = useCallback((e: PointerEvent) => {
-    pointer.current.x = e.clientX;
-    pointer.current.y = e.clientY;
-    pointer.current.dirty = true;
+    pointer.x = e.clientX;
+    pointer.y = e.clientY;
     lastPick.current = 0;
   }, []);
 
   const onPointerLeave = useCallback(() => {
-    pointer.current.dirty = false;
-    pointer.current.x = -1;
+    pointer.x = -1;
     useGlobeStore.getState().setHovered(-1);
   }, []);
 
@@ -119,9 +128,18 @@ export function usePicking(clouds: readonly PointCloudHandle[], enabled: boolean
     };
   }, [gl, onPointerMove, onPointerDown, onPointerLeave]);
 
-  useFrame(() => {
+  useFrame((_, delta) => {
+    const height = Math.max(camera.position.length() - 1, 0.001);
+    const moving = _last.distanceTo(camera.position) / height / Math.max(delta, 0.001) > MOVING;
+    _last.copy(camera.position);
+
     if (!enabled || clouds.length === 0) return;
-    if (pointer.current.x < 0 || pointer.current.y < 0) return;
+    if (pointer.x < 0 || pointer.y < 0) return;
+    // A press resets the throttle, and a tap must land even on a turning globe.
+    if (moving && lastPick.current !== 0) {
+      setHovered(-1);
+      return;
+    }
     // Picking during a fly-to is wasted work and adds a readback stall to the
     // one moment the frame budget is tightest.
     if (useGlobeStore.getState().cameraBusy) return;
@@ -129,11 +147,9 @@ export function usePicking(clouds: readonly PointCloudHandle[], enabled: boolean
     const now = performance.now();
     if (now - lastPick.current < PICK_INTERVAL_MS) return;
     lastPick.current = now;
-    pointer.current.dirty = false;
-
     const rect = gl.domElement.getBoundingClientRect();
-    const x = Math.floor(pointer.current.x - rect.left);
-    const y = Math.floor(pointer.current.y - rect.top);
+    const x = Math.floor(pointer.x - rect.left);
+    const y = Math.floor(pointer.y - rect.top);
     if (x < 0 || y < 0 || x >= rect.width || y >= rect.height) return;
 
     const cam = camera as THREE.PerspectiveCamera;
@@ -148,7 +164,7 @@ export function usePicking(clouds: readonly PointCloudHandle[], enabled: boolean
     // it. Clamped so the window never starts off-canvas near an edge.
     const ox = Math.max(0, Math.min(Math.round(rect.width) - PICK_SIZE, x - PICK_RADIUS));
     const oy = Math.max(0, Math.min(Math.round(rect.height) - PICK_SIZE, y - PICK_RADIUS));
-    cam.setViewOffset(Math.round(rect.width), Math.round(rect.height), ox, oy, PICK_SIZE, PICK_SIZE);
+    applyFrame(cam, Math.round(rect.width), Math.round(rect.height), ox, oy, PICK_SIZE, PICK_SIZE);
     cam.layers.set(PICK_LAYER);
 
     gl.getClearColor(savedClear);
@@ -162,7 +178,7 @@ export function usePicking(clouds: readonly PointCloudHandle[], enabled: boolean
 
     gl.setRenderTarget(prevTarget);
     gl.setClearColor(savedClear, prevClearAlpha);
-    cam.clearViewOffset();
+    applyFrame(cam, size.width, size.height);
     cam.layers.mask = prevLayerMask;
     for (const c of clouds) c.points.material = c.displayMaterial;
 
@@ -174,6 +190,7 @@ export function usePicking(clouds: readonly PointCloudHandle[], enabled: boolean
       if (v !== 0) { id = v; break; }
     }
     setHovered(id === 0 ? -1 : id - 1);
+    gl.domElement.classList.toggle('is-over-project', id !== 0);
   });
 
   // Keep the pick pass's pixel ratio pinned to 1 — the target is 1x1 regardless

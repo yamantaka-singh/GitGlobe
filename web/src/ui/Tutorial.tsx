@@ -37,7 +37,7 @@ export function hasSeenTutorial() {
 const STEPS = [
   {
     title: 'Neighbours do similar work',
-    body: 'Every dot is a repository, placed by what it does and not by its name. A crowded area means many projects solve the same problem.',
+    body: 'Every dot is a project, placed by what it does. Projects that solve the same problem sit together.',
   },
   {
     title: 'Move around',
@@ -45,11 +45,11 @@ const STEPS = [
   },
   {
     title: 'Open a project',
-    body: 'Pick a dot to see what the project does, its stars and language, and which projects depend on it. Pick one of those to travel there.',
+    body: 'Pick a dot to read what it does and see which projects depend on it. Pick one of those to travel there.',
   },
   {
     title: 'Narrow it down',
-    body: 'Choose a region to see only its projects, or search by name or topic. "Beginner friendly" limits search to projects that are easier to start on.',
+    body: 'Pick a region by its name on the globe or in the menu. In search, "Beginner friendly only" keeps projects that are easier to start on.',
   },
 ];
 

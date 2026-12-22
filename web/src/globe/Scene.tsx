@@ -1,10 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 // Narrow import: drei is large and its barrel file pulls in far more than this.
 import { PerformanceMonitor } from '@react-three/drei/core/PerformanceMonitor';
 
 import { Planet } from './Backdrop';
+import { Marker } from './Marker';
+import { Rubble } from './Rubble';
+import { Sky } from './Sky';
+import { useFraming, useGlobeMotion } from './motion';
+import { useRegionLabels } from './useRegionLabels';
 import { PointCloud, type PointCloudHandle } from './PointCloud';
 import { ArcLayer, ArcPool, AMBIENT_STYLE, FOCUS_STYLE, type ArcEndpoints } from './ArcLayer';
 import { usePicking } from './usePicking';
@@ -12,6 +17,7 @@ import { useAnchor } from './useAnchor';
 import { Rig, globeCamera } from '../camera/Rig';
 import { Benchmark } from '../bench/Benchmark';
 import { useDeviceTier, TIER_BUDGET } from '../perf/useDeviceTier';
+import { expectBytes } from '../tile/progress';
 import { fetchBand, fetchManifest, fetchUndrawnNames, type LoadedBand, type TileManifest } from '../tile/loader';
 import { fetchGraph, sortedRanks } from '../graph/loader';
 import { neighboursOf, type RepoGraph, EDGE_SIMILAR_TO } from '../graph/format';
@@ -19,7 +25,12 @@ import { dequantisePhi, dequantiseTheta } from '../tile/format';
 import { useGlobeStore } from '../store/useGlobeStore';
 
 export const GLOBE_RADIUS = 1;
-const FOCUS_ARC_CAPACITY = 256;
+/** Lines drawn for one project. A hub has over a thousand links, and all of them
+    at once hide the map. */
+export const MAX_LINES = 64;
+/** What a project uses gets a fair share, however many projects use it. */
+const MAX_OUTGOING = 32;
+const NO_BANDS: readonly LoadedBand[] = [];
 
 export interface PointRef {
   id: number;
@@ -87,13 +98,18 @@ export function Scene() {
   const cloudMap = useRef(new Map<number, PointCloudHandle>());
 
   useDeviceTier();
+  // Regions are measured from every project, so they wait for the last band.
+  const complete = bands.length > TIER_BUDGET(tier).maxBand;
+  useFraming();
+  useGlobeMotion(complete);
   useAnchor(GLOBE_RADIUS);
+  useRegionLabels();
 
   const ambientPool = useMemo(
     () => new ArcPool(TIER_BUDGET(tier).ambientArcs, GLOBE_RADIUS, AMBIENT_STYLE),
     [tier],
   );
-  const focusPool = useMemo(() => new ArcPool(FOCUS_ARC_CAPACITY, GLOBE_RADIUS, FOCUS_STYLE), []);
+  const focusPool = useMemo(() => new ArcPool(MAX_LINES, GLOBE_RADIUS, FOCUS_STYLE), []);
 
   useEffect(() => () => ambientPool.dispose(), [ambientPool]);
   useEffect(() => () => focusPool.dispose(), [focusPool]);
@@ -109,11 +125,25 @@ export function Scene() {
         if (cancelled) return;
         sceneIndex.manifest = manifest;
 
+        expectBytes(manifest, useGlobeStore.getState().setLoadProgress);
+
         const maxBand = TIER_BUDGET(tier).maxBand;
+        // Everything is asked for at once, then put in place in order.
+        const wanted = Array.from({ length: maxBand + 1 }, (_, b) => {
+          const existing = sceneIndex.bands.find((x) => x.band === b);
+          return existing ?? fetchBand(manifest, b, ac.signal);
+        });
+        const wantedGraph =
+          !sceneIndex.graph && manifest.graph
+            ? fetchGraph(manifest.graph.file, manifest.layoutVersion, ac.signal)
+            : null;
+        const wantedNames = fetchUndrawnNames(manifest, maxBand, ac.signal);
+        // A failure is reported when its turn comes, below.
+        for (const p of [...wanted, wantedGraph, wantedNames]) Promise.resolve(p).catch(() => {});
+
         const loaded: LoadedBand[] = [];
         for (let b = 0; b <= maxBand; b++) {
-          const existing = sceneIndex.bands.find((x) => x.band === b);
-          const band = existing ?? (await fetchBand(manifest, b, ac.signal));
+          const band = await wanted[b];
           if (cancelled) return;
           loaded.push(band);
           sceneIndex.bands = [...loaded];
@@ -122,13 +152,11 @@ export function Scene() {
           useGlobeStore.getState().setLoaded(loaded.map((x) => x.band), total);
         }
 
-        await fetchUndrawnNames(manifest, maxBand, ac.signal);
+        await wantedNames;
         if (cancelled) return;
 
-        // Graph last: it is the largest single file and the globe is already
-        // interactive without it.
-        if (!sceneIndex.graph && manifest.graph) {
-          const graph = await fetchGraph(manifest.graph.file, manifest.layoutVersion, ac.signal);
+        if (wantedGraph) {
+          const graph = await wantedGraph;
           if (cancelled) return;
           sceneIndex.graph = graph;
           sceneIndex.sortedRanks = sortedRanks(graph);
@@ -184,17 +212,17 @@ export function Scene() {
     useGlobeStore.getState().setGraphReady(true, arcs.length);
   }, [graphVersion, bands, showAmbientArcs, ambientPool]);
 
-  // ---- focus arcs on hover --------------------------------------------------
+  // ---- lines of the open project --------------------------------------------
   useEffect(() => {
     const a = new THREE.Vector3();
     const b = new THREE.Vector3();
 
     const unsubscribe = useGlobeStore.subscribe((state, prev) => {
-      if (state.hoveredId === prev.hoveredId && state.selectedId === prev.selectedId) return;
+      if (state.selectedId === prev.selectedId) return;
 
-      // Selection pins the web; hover previews it. Pinning matters because the
-      // arcs vanish the moment you move the cursor toward them otherwise.
-      const focus = state.selectedId >= 0 ? state.selectedId : state.hoveredId;
+      // Only an open project draws lines. Drawing them on hover too made the
+      // whole map flash as the cursor crossed it.
+      const focus = state.selectedId;
       ambientPool.setFocus(focus);
 
       const graph = sceneIndex.graph;
@@ -204,11 +232,14 @@ export function Scene() {
         return;
       }
 
-      const neighbours = neighboursOf(graph, focus, FOCUS_ARC_CAPACITY);
+      const linked = neighboursOf(graph, focus, Infinity)
+        .filter((n) => n.kind !== EDGE_SIMILAR_TO)
+        .sort((p, q) => q.weight - p.weight);
+      const outgoing = linked.filter((n) => n.outgoing).slice(0, MAX_OUTGOING);
+      const incoming = linked.filter((n) => !n.outgoing).slice(0, MAX_LINES - outgoing.length);
       const arcs: ArcEndpoints[] = [];
       const origin = a.clone();
-      for (const n of neighbours) {
-        if (n.kind === EDGE_SIMILAR_TO) continue;
+      for (const n of [...outgoing, ...incoming]) {
         if (!sceneIndex.directionInto(n.node, b)) continue;
 
         arcs.push({
@@ -220,7 +251,6 @@ export function Scene() {
           kind: (n.kind === 0 && !n.outgoing) ? 3 : n.kind,
         });
       }
-      console.log('Focus arcs generated:', arcs.length);
       focusPool.setArcs(arcs);
       useGlobeStore.getState().setFocusArcCount(arcs.length);
     });
@@ -296,11 +326,15 @@ export function Scene() {
   // rate falls even though nothing was added. Scaling the pixel ratio is the
   // cheapest lever (quadratic in fragments) and, unlike dropping a tier, it
   // costs a little sharpness rather than 155,000 repositories.
-  const dprCap = useMemo(() => TIER_BUDGET(tier).dprCap, [tier]);
-  const dprScale = useGlobeStore((s) => s.dprScale);
-  useEffect(() => {
-    gl.setPixelRatio(Math.min(window.devicePixelRatio, dprCap) * dprScale);
-  }, [gl, dprCap, dprScale]);
+  // The ratio itself is set on the canvas, in App. Two owners fought over it: a
+  // phone's address bar sliding away put it back to full, then this lowered it.
+  //
+  // A resized buffer starts blank. Drawing at once keeps that off the screen.
+  const size = useThree((s) => s.size);
+  const dpr = useThree((s) => s.viewport.dpr);
+  useLayoutEffect(() => {
+    gl.render(scene, camera);
+  }, [gl, scene, camera, size, dpr]);
 
   return (
     <>
@@ -331,7 +365,8 @@ export function Scene() {
       />
 
       {/* STATIC — never changes */}
-      <Planet radius={GLOBE_RADIUS} />
+      <Sky />
+      <Planet radius={GLOBE_RADIUS} bands={complete ? bands : NO_BANDS} />
 
       {/* DRIVEN — the single owner of the camera */}
       <Rig radius={GLOBE_RADIUS} />
@@ -348,6 +383,10 @@ export function Scene() {
       ))}
       <ArcLayer pool={ambientPool} radius={GLOBE_RADIUS} />
       <ArcLayer pool={focusPool} radius={GLOBE_RADIUS} />
+
+      <Marker kind="cursor" />
+      <Marker kind="selected" />
+      <Rubble />
 
       <Benchmark />
     </>

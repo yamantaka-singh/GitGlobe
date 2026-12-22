@@ -1,3 +1,4 @@
+import { readCounted } from '../tile/progress';
 import { decodeGraph, type RepoGraph } from './format';
 
 const TILE_ROOT = `${import.meta.env.BASE_URL}tiles/`;
@@ -7,7 +8,7 @@ export async function fetchGraph(file: string, layoutVersion: number, signal?: A
   if (!res.ok) {
     throw new Error(`Failed to fetch ${file}: HTTP ${res.status}. Run \`npm run gen:world\`.`);
   }
-  const graph = decodeGraph(await res.arrayBuffer());
+  const graph = decodeGraph(await readCounted(res));
   if (graph.layoutVersion !== layoutVersion) {
     throw new Error(
       `${file} is layout v${graph.layoutVersion} but the manifest is v${layoutVersion}. Regenerate the world.`,

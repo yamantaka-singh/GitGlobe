@@ -4,6 +4,7 @@ import * as THREE from 'three';
 
 import { ARC_FRAG, ARC_VERT } from './arcShaders';
 import { ARC_KIND_COLOR, MARK, rgbOf } from './palette';
+import { live } from './motion';
 import { useGlobeStore } from '../store/useGlobeStore';
 
 const SEGMENTS = 20;
@@ -126,6 +127,7 @@ export class ArcPool {
           value: ARC_KIND_COLOR.map((hex) => new THREE.Vector3(...rgbOf(hex))),
         },
         uBaseAlpha: { value: style.baseAlpha },
+        uGrow: live.uGrow,
       },
       vertexShader: ARC_VERT,
       fragmentShader: ARC_FRAG,
@@ -216,9 +218,9 @@ export const AMBIENT_STYLE: ArcStyle = {
 
 export const FOCUS_STYLE: ArcStyle = {
   color: mark,
-  baseAlpha: 0.42,
+  baseAlpha: 0.7,
   pulseSpeed: 0.2,
-  widthPx: 7,
+  widthPx: 6,
   liftBase: 0.02,
   liftScale: 0.34,
   focusBoost: 0,

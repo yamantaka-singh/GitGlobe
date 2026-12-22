@@ -1,0 +1,156 @@
+import { useFrame, useThree } from '@react-three/fiber';
+import { useEffect } from 'react';
+import * as THREE from 'three';
+
+import { isReady, useGlobeStore } from '../store/useGlobeStore';
+
+/**
+ * Values that move, shared by every material on the globe.
+ *
+ * Each is one uniform object handed to several materials, so easing it here
+ * moves the planet, the dots and the lines together.
+ */
+export const live = {
+  /** 0-1: rifts open across a bare ball and the lands come up between them. */
+  uReveal: { value: 0 },
+  /** 0-1: one region is chosen and the others step back. */
+  uRegion: { value: 0 },
+  /** 0-1: a project is open and the other dots step back. */
+  uQuiet: { value: 0 },
+  /** 0-1: lines grow out of the open project. */
+  uGrow: { value: 1 },
+  /** 0-1: the ring closes onto a newly marked dot. */
+  uPop: { value: 1 },
+  /** Dot scale: the framing below magnifies the globe, a short window shrinks it. */
+  uView: { value: 1 },
+  /** 0 with the whole globe in view, 1 down among the projects. */
+  uNear: { value: 0 },
+};
+
+const REVEAL_SECONDS = 3.4;
+const GROW_SECONDS = 0.9;
+const POP_SECONDS = 0.45;
+
+const ease = (u: { value: number }, target: number, rate: number, dt: number) => {
+  u.value += (target - u.value) * (1 - Math.exp(-rate * dt));
+};
+
+export function useGlobeMotion(ready: boolean) {
+  useEffect(
+    () =>
+      useGlobeStore.subscribe((s, prev) => {
+        if (s.selectedId !== prev.selectedId) {
+          live.uGrow.value = 0;
+          live.uPop.value = 0;
+        } else if (s.hoveredId !== prev.hoveredId && s.selectedId < 0) {
+          live.uPop.value = 0;
+        }
+      }),
+    [],
+  );
+
+  useFrame((_, delta) => {
+    const dt = Math.min(delta, 0.1); // a tab coming back must not skip the motion
+    const { reducedMotion, activeDomain, selectedId } = useGlobeStore.getState();
+    if (reducedMotion) {
+      live.uReveal.value = ready ? 1 : 0;
+      live.uRegion.value = activeDomain >= 0 ? 1 : 0;
+      live.uQuiet.value = selectedId >= 0 ? 1 : 0;
+      live.uGrow.value = live.uPop.value = 1;
+      return;
+    }
+    if (ready) live.uReveal.value = Math.min(1, live.uReveal.value + dt / REVEAL_SECONDS);
+    ease(live.uRegion, activeDomain >= 0 ? 1 : 0, 6, dt);
+    ease(live.uQuiet, selectedId >= 0 ? 1 : 0, 6, dt);
+    live.uGrow.value = Math.min(1, live.uGrow.value + dt / GROW_SECONDS);
+    live.uPop.value = Math.min(1, live.uPop.value + dt / POP_SECONDS);
+  });
+}
+
+// ---------------------------------------------------------------- framing
+
+/**
+ * The part of the camera's image that reaches the screen.
+ *
+ * The first screen sets the globe beside the text, and an open project on a
+ * phone sits above its sheet. Both slide and scale the image, not the camera, so
+ * every flight and drag still works around the globe's centre.
+ */
+export const frame = { x: 0, y: 0, scale: 1 };
+
+/** Where the globe's centre is now, as a share of the screen, on its way to the target. */
+const cur = { cx: 0.5, cy: 0.5, scale: 1 };
+
+/** Globe radius on the first screen at scale 1, as a share of the short side. */
+const INTRO_RADIUS = 0.235;
+const NARROW = 860;
+
+/** Below this height the globe is drawn small, and its dots shrink with it. */
+const FULL_HEIGHT = 850;
+
+function targetFrame(w: number, h: number) {
+  const store = useGlobeStore.getState();
+  if (store.entered) {
+    if (store.selectedId < 0) return { cx: 0.5, cy: 0.5, scale: 1 };
+    // Keep the open project in the middle of the space its panel leaves.
+    if (h > w && w <= NARROW) return { cx: 0.5, cy: 0.36, scale: 1 };
+    return { cx: 0.5 + Math.min(0.23, 192 / w), cy: 0.5, scale: 1 };
+  }
+  const base = INTRO_RADIUS * Math.min(w, h);
+  // While loading: a bare ball inside the progress ring. Matches `.loading` in
+  // the stylesheet.
+  if (!isReady(store) && !store.loadError) return { cx: 0.5, cy: 0.44, scale: (0.19 * Math.min(w, h)) / base };
+  if (h > w) {
+    // A horizon under the words, running off the bottom. The words need about
+    // 290px however short the screen is.
+    const r = Math.min(0.72 * w, 0.37 * h);
+    return { cx: 0.5, cy: Math.max(0.4, 290 / h) + r / h, scale: r / base };
+  }
+  // Beside the words, running off the right. Past 1600px the words stop moving
+  // outward, so the globe does too.
+  const r = Math.min(0.6 * h, 0.42 * w);
+  return { cx: 0.5 + 0.33 * Math.min(1, 1600 / w), cy: 0.58, scale: r / base };
+}
+
+/** Points the camera at `frame`, or at a small window inside it for picking. */
+export function applyFrame(cam: THREE.PerspectiveCamera, w: number, h: number, px = 0, py = 0, pw = w, ph = h) {
+  const k = 1 / frame.scale;
+  cam.setViewOffset(w, h, frame.x + px * k, frame.y + py * k, pw * k, ph * k);
+}
+
+export function useFraming() {
+  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
+  const size = useThree((s) => s.size);
+
+  useEffect(() => {
+    // Start in place: only opening the map and opening a project travel.
+    const t = targetFrame(size.width, size.height);
+    cur.cx = t.cx;
+    cur.cy = t.cy;
+    cur.scale = t.scale;
+  }, [size]);
+
+  useFrame((_, delta) => {
+    const { width: w, height: h } = size;
+    const t = targetFrame(w, h);
+    const k = useGlobeStore.getState().reducedMotion ? 1 : 1 - Math.exp(-4.5 * Math.min(delta, 0.1));
+    cur.cx += (t.cx - cur.cx) * k;
+    cur.cy += (t.cy - cur.cy) * k;
+    cur.scale += (t.scale - cur.scale) * k;
+    frame.scale = cur.scale;
+    frame.x = w / 2 - (cur.cx * w) / cur.scale;
+    frame.y = h / 2 - (cur.cy * h) / cur.scale;
+    live.uView.value = cur.scale * Math.min(1, h / FULL_HEIGHT);
+
+    // Depth precision goes with the near plane. A fixed near of 0.0001, needed
+    // to zoom right up to the dots, left errors larger than the gap between the
+    // dots and the ball at every other distance, and the two flickered.
+    const d = camera.position.length();
+    // The globe's radius on screen, as a share of the short side.
+    const seen = (h / 2 / Math.tan((camera.fov * Math.PI) / 360) / Math.sqrt(Math.max(d * d - 1, 1e-6))) / Math.min(w, h);
+    live.uNear.value = THREE.MathUtils.smoothstep(seen, 0.62, 1.5);
+    camera.near = Math.max(0.0001, (d - 1) * 0.1);
+    camera.far = d + 2;
+    applyFrame(camera, w, h); // also rebuilds the projection
+  }, -1);
+}

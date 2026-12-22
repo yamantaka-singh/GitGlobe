@@ -1,34 +1,53 @@
 @import url('https://fonts.googleapis.com/css2?family=Lora:wght@400;500&family=Poppins:wght@400;500&display=swap');
 
-/* One dark material. Page, panels, controls and globe share its colour, and only
-   light and shade separate them: raised can be pressed, sunken is held down or
-   takes input. Region colours live in `globe/palette.ts`. See
-   design-system/gitglobe/MASTER.md. */
+/* Forged iron controls over space. One material for every surface: raised can be
+   pressed, sunken is on or takes input. Colours of the planet and the sky live in
+   `globe/palette.ts`. See design-system/gitglobe/MASTER.md. */
 :root {
-  --base: #262624; /* equal to BASE in globe/palette.ts */
-  --text: #faf9f5; /* 14.4:1 on base */
-  --text-2: #b0aea5; /* secondary text, 6.8:1 on base */
-  --edge: #87857a; /* outlines where shade is not enough, 4.1:1 on base */
-  --accent: #d97757; /* main button, and whatever is switched on; 4.9:1 on base */
-  --accent-press: #e38a6c;
-  --on-accent: #141413;
-  --good: #9bb07c;
-  --bad: #ef8e86;
+  --space: #050706; /* equal to SPACE in globe/palette.ts */
+  --base: #1b1f1e;
+  --text: #f6f2ea; /* 14.9:1 on base */
+  --text-2: #b3bab6; /* 8.4:1 on base */
+  --edge: #7f8985; /* outlines where shade is not enough */
+  --accent: #ff9152; /* main button, and whatever is switched on; 7.4:1 on base */
+  --accent-press: #ffa873;
+  --on-accent: #1e0f06;
+  --good: #7fe0a4;
+  --bad: #ff9d94;
 
-  /* The light sits above the top left corner, for every surface and the globe. */
-  --lit: #3b3b37;
-  --shade: #141413;
+  /* The light sits above the top left corner, for every surface and the planet. */
+  --lit: #2d3331;
+  --shade: #0b0d0c;
   --raised: 4px 4px 10px var(--shade), -3px -3px 8px var(--lit);
-  --raised-lg: 10px 10px 28px var(--shade), -6px -6px 18px var(--lit);
-  --sunken: inset 3px 3px 7px var(--shade), inset -3px -3px 7px var(--lit);
+  --sunken: inset 3px 3px 7px var(--shade), inset -2px -2px 6px var(--lit);
+  /* Over the sky there is no surface to catch the light, so only the rim does. */
+  --float: inset 1px 1px 1px rgb(255 255 255 / 0.1), inset -1px -1px 2px rgb(0 0 0 / 0.4),
+    0 10px 30px rgb(0 0 0 / 0.5);
 
   --head: Poppins, Arial, sans-serif; /* names, labels, controls */
   --body: Lora, Georgia, serif; /* sentences */
 
-  --bar: 64px; /* height of the top bar */
-  --gap: 24px; /* page edge */
+  /* Page edge, clear of a notch or a rounded corner. */
+  --gap: 12px;
+  --top: max(var(--gap), env(safe-area-inset-top));
+  --right: max(var(--gap), env(safe-area-inset-right));
+  --bottom: max(var(--gap), env(safe-area-inset-bottom));
+  --left: max(var(--gap), env(safe-area-inset-left));
+  --control: 48px;
+
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Runs a little past the end and settles. */
+  --spring: linear(
+    0, 0.18 6%, 0.52 15%, 0.8 24%, 0.96 33%, 1.02 42%, 1.035 51%, 1.02 65%, 1.004 82%, 1
+  );
   color-scheme: dark;
+}
+
+@media (min-width: 861px) and (min-height: 521px) {
+  :root {
+    --gap: 24px;
+    --control: 44px;
+  }
 }
 
 * {
@@ -40,9 +59,12 @@ body,
 #root {
   margin: 0;
   height: 100%;
-  background: var(--base);
+  background: var(--space);
   color: var(--text);
   font: 400 16px/1.5 var(--body);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
   overflow: hidden;
 }
 
@@ -66,6 +88,11 @@ h2,
 h3 {
   font-family: var(--head);
   font-weight: 500;
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
 }
 
 strong {
@@ -106,8 +133,7 @@ button {
 
 /* ------------------------------------------------------------ shared parts */
 
-/* Shade is all that marks these edges, and forced-colours mode removes shade.
-   The clear border is what it draws instead. */
+/* Forced-colours mode removes shade. The clear border is what it draws instead. */
 .btn,
 .card,
 .search-box__input {
@@ -119,22 +145,23 @@ button {
   flex: none;
   align-items: center;
   justify-content: center;
-  min-height: 36px;
-  padding: 0 14px;
-  font: 400 14px/20px var(--head);
+  min-height: var(--control);
+  padding: 0 18px;
+  font: 400 15px/20px var(--head);
   white-space: nowrap;
   text-decoration: none;
   background: var(--base);
-  border-radius: 12px;
+  border-radius: 16px;
   box-shadow: var(--raised);
   transition:
     color 150ms var(--ease),
     background-color 150ms var(--ease),
-    box-shadow 150ms var(--ease);
+    box-shadow 150ms var(--ease),
+    scale 150ms var(--ease);
 }
 
-.btn:hover {
-  color: var(--accent);
+.btn:active {
+  scale: 0.97;
 }
 
 .btn:active,
@@ -144,23 +171,17 @@ button {
 }
 
 .btn--primary {
-  padding: 0 18px;
   font-weight: 500;
 }
 
 .btn--primary,
-.btn--primary:hover,
 .btn--primary:active {
   color: var(--on-accent);
   background: var(--accent);
 }
 
-.btn--primary:hover {
-  background: var(--accent-press);
-}
-
 .btn--primary:active {
-  box-shadow: inset 3px 3px 7px rgba(20, 20, 19, 0.45);
+  box-shadow: inset 3px 3px 7px rgb(30 15 6 / 0.45);
 }
 
 .btn:disabled {
@@ -170,19 +191,50 @@ button {
   cursor: default;
 }
 
+.btn--float {
+  width: 48px;
+  min-height: 48px;
+  padding: 0;
+  border-radius: 50%;
+  box-shadow: var(--float);
+}
+
+@media (hover: hover) {
+  .btn:not(:disabled, .btn--primary):hover {
+    color: var(--accent);
+  }
+  .btn--primary:not(:disabled):hover {
+    background: var(--accent-press);
+  }
+}
+
 .card {
   background: var(--base);
-  border-radius: 20px;
-  box-shadow: var(--raised-lg);
+  border-radius: 24px;
+  box-shadow: var(--float);
   pointer-events: auto;
 }
 
-/* A region's colour, drawn as its dots are. */
+.close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 1;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 50%;
+}
+
 .swatch {
   flex: none;
   width: 12px;
   height: 12px;
   border-radius: 50%;
+}
+
+.swatch--all {
+  background: var(--text);
 }
 
 .region {
@@ -196,8 +248,8 @@ button {
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 4px 16px;
-  font-size: 15px;
-  line-height: 24px;
+  font-size: 14px;
+  line-height: 22px;
   font-variant-numeric: lining-nums;
 }
 
@@ -216,14 +268,15 @@ button {
 }
 
 .alert {
-  padding: 12px;
+  padding: 12px 16px;
   font-size: 15px;
   color: var(--bad);
-  border-radius: 12px;
+  background: var(--base);
+  border-radius: 16px;
   box-shadow: var(--sunken);
 }
 
-/* ------------------------------------------------------------------- globe */
+/* ------------------------------------------------------------------- frame */
 
 .app {
   position: relative;
@@ -231,19 +284,25 @@ button {
   overflow: hidden;
 }
 
+/* A point of light. The ring on the ground around it is `globe/Marker.tsx`. */
 .app canvas {
   display: block;
   touch-action: none;
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Ccircle cx='12' cy='12' r='3.5' fill='%23f6f2ea' stroke='%23050706' stroke-width='1.5'/%3E%3C/svg%3E")
+      12 12,
+    crosshair;
 }
 
-.stage {
-  transition: transform 900ms var(--ease);
+.app canvas.is-over-project {
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M12 6l6 6-6 6-6-6z' fill='%23ff9152' stroke='%23050706' stroke-width='1.5'/%3E%3C/svg%3E")
+      12 12,
+    pointer;
 }
 
-/* The first screen sets the globe beside the text. This moves the canvas, not
-   the camera. */
-.app--intro .stage {
-  transform: translateX(23%) scale(1.5);
+.app canvas:active {
+  cursor: grabbing;
 }
 
 .hud {
@@ -261,8 +320,8 @@ button {
   margin: auto;
   padding: 24px;
   background: var(--base);
-  border-radius: 20px;
-  box-shadow: var(--raised-lg);
+  border-radius: 24px;
+  box-shadow: var(--float);
 }
 
 .app__fallback h1 {
@@ -275,24 +334,84 @@ button {
   margin-top: 12px;
 }
 
+.wordmark {
+  font: 500 18px/48px var(--head);
+  letter-spacing: -0.01em;
+}
+
+/* ----------------------------------------------------------------- loading */
+
+/* The ring goes round the bare planet. `motion.ts` puts that at 44% of the
+   height with a radius of 19vmin. */
+.loading {
+  position: absolute;
+  inset: 0;
+  z-index: 11;
+}
+
+.loading svg {
+  position: absolute;
+  top: 44%;
+  left: 50%;
+  width: 52vmin;
+  height: 52vmin;
+  fill: none;
+  stroke: rgb(246 242 234 / 0.14);
+  stroke-width: 0.7;
+  transform: translate(-50%, -50%) rotate(-90deg);
+}
+
+.loading circle + circle {
+  stroke: var(--accent);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  transition: stroke-dasharray 300ms var(--ease);
+}
+
+.loading p {
+  position: absolute;
+  top: calc(44% + 26vmin + 24px);
+  right: 0;
+  left: 0;
+  font-size: 16px;
+  text-align: center;
+  color: var(--text-2);
+}
+
+.loading strong {
+  display: block;
+  font: 500 32px/40px var(--head);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
 /* ------------------------------------------------------------ first screen */
 
+/* Upright: words at the top, the planet's horizon under them, the button within
+   reach of a thumb. `motion.ts` places the planet. */
 .intro {
   position: absolute;
   inset: 0;
   z-index: 11;
-  display: flex;
-  /* `body` does not scroll, so a short window needs this box to. `auto` margins
-     on the inner block centre it and still let it grow past the viewport. */
+  display: grid;
+  grid-template-rows: auto auto minmax(24px, 1fr) auto auto;
+  grid-template-areas: 'mark' 'pitch' '.' 'go' 'team';
+  /* `body` does not scroll, so a short window needs this box to. */
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: max(24px, env(safe-area-inset-top)) clamp(24px, 7vw, 120px)
-    max(24px, env(safe-area-inset-bottom));
+  padding: var(--top) max(24px, var(--right)) max(16px, var(--bottom)) max(24px, var(--left));
   visibility: hidden;
   opacity: 0;
+  /* Clears stars and ground from behind the words. */
+  background: linear-gradient(
+    rgb(5 7 6 / 0.8) 24%,
+    transparent 46%,
+    transparent 60%,
+    rgb(5 7 6 / 0.9) 90%
+  );
   transition:
-    opacity 300ms var(--ease),
-    visibility 300ms;
+    opacity 350ms var(--ease),
+    visibility 350ms;
 }
 
 .app--intro .intro {
@@ -301,160 +420,191 @@ button {
   pointer-events: auto;
 }
 
-.intro__inner {
-  width: clamp(320px, 40vw, 520px);
-  margin: auto 0;
-  /* Plain ground under the text, feathered, for windows where the globe reaches it. */
-  background: var(--base);
-  box-shadow: 0 0 24px 24px var(--base);
+.intro .wordmark {
+  grid-area: mark;
 }
 
-.intro__headline {
-  font-size: clamp(34px, 4.2vw, 60px);
+.intro__pitch {
+  grid-area: pitch;
+  max-width: 620px;
+  margin-top: clamp(4px, 2vh, 24px);
+}
+
+.intro h1 {
+  font-size: clamp(27px, 8.6vw, 60px);
+  max-width: 9em; /* three lines on any screen, clear of the planet */
   line-height: 1.08;
-  letter-spacing: -0.02em;
-  text-wrap: balance;
+  letter-spacing: -0.025em;
 }
 
-.intro__body {
-  max-width: 44ch;
-  margin: 24px 0 32px;
-  font-size: 19px;
-  line-height: 30px;
+.intro__pitch p {
+  max-width: 40ch;
+  margin-top: 14px;
+  font-size: clamp(16px, 2.6vw, 20px);
+  line-height: 1.5;
   color: var(--text-2);
 }
 
-.intro__start {
-  min-height: 48px;
-  padding: 0 24px;
-  font-size: 16px;
-  border-radius: 16px;
+.intro__go {
+  grid-area: go;
+}
+
+.intro__go .btn {
+  width: 100%;
+  max-width: 420px;
+  min-height: 56px;
+  padding: 0 36px;
+  font-size: 17px;
+  border-radius: 20px;
+  box-shadow: var(--float);
 }
 
 .intro__team {
+  grid-area: team;
   display: flex;
   flex-wrap: wrap;
-  gap: 16px 40px;
-  margin-top: 64px;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 20px;
 }
 
 .intro__team li {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 
 .intro__team img {
   display: block;
   object-fit: cover;
-  border: 4px solid var(--base);
   border-radius: 50%;
-  box-shadow: var(--raised);
+  outline: 1px solid rgb(255 255 255 / 0.14);
+  outline-offset: -1px;
 }
 
 .intro__team a {
-  margin-right: 12px;
-  font-size: 15px;
+  display: inline-block;
+  padding: 12px 0;
+  margin: -12px 8px -12px 0;
+  font-size: 13px;
+  line-height: 20px;
   color: var(--text-2);
-}
-
-.intro__team a:hover {
-  color: var(--text);
 }
 
 .intro__name {
   display: block;
-  font: 500 14px/20px var(--head);
+  font: 500 13px/20px var(--head);
+}
+
+/* Wide: words on the left, the planet filling the right and running off it. */
+@media (orientation: landscape) {
+  .intro {
+    grid-template-rows: auto 1fr auto auto 1.2fr auto;
+    grid-template-areas: 'mark' '.' 'pitch' 'go' '.' 'team';
+    padding-inline: max(24px, env(safe-area-inset-left), 6vw, 50vw - 760px) 24px;
+    background: linear-gradient(90deg, rgb(5 7 6 / 0.92) 26%, transparent 60%);
+  }
+  .intro__pitch {
+    max-width: 46vw;
+    margin-top: 0;
+  }
+  .intro h1 {
+    font-size: clamp(26px, min(4.5vw, 9vh), 80px);
+    line-height: 1.02;
+  }
+  .intro__pitch p {
+    max-width: 36ch;
+    margin-top: clamp(8px, 2.6vh, 28px);
+    font-size: clamp(15px, 1.5vw, 22px);
+  }
+  .intro__go {
+    margin-top: clamp(12px, 4vh, 40px);
+  }
+  .intro__go .btn {
+    width: auto;
+    min-height: clamp(48px, 7vh, 60px);
+  }
+  .intro__team {
+    justify-content: flex-start;
+    gap: 12px 40px;
+    margin-top: 0;
+  }
+}
+
+/* Everything arrives once, in reading order, while the lands come up. */
+.intro > * {
+  animation: rise 900ms var(--ease) backwards;
+}
+
+.intro__pitch {
+  animation-delay: 250ms;
+}
+
+.intro__go {
+  animation-delay: 450ms;
+}
+
+.intro__team {
+  animation-delay: 650ms;
 }
 
 /* ----------------------------------------------------------------- top bar */
 
 .topbar {
   position: absolute;
-  inset: 0 0 auto;
+  top: var(--top);
+  right: var(--right);
+  left: var(--left);
   z-index: 10;
   display: flex;
   align-items: center;
-  gap: 16px;
-  min-height: var(--bar);
-  padding: 0 var(--gap);
-  background: var(--base);
-  /* Only below: the globe passes under this edge when it is zoomed in. */
-  box-shadow: 0 6px 16px var(--shade);
+  gap: 12px;
+  animation: drop 600ms 250ms var(--ease) backwards;
+}
+
+.topbar > * {
   pointer-events: auto;
-  transition:
-    opacity 300ms var(--ease),
-    visibility 300ms;
 }
 
-.topbar--hidden {
-  visibility: hidden;
-  opacity: 0;
-}
-
-.wordmark {
-  margin-right: auto;
-  font: 500 18px/36px var(--head);
-}
-
-/* The legend. A column beside the globe on a wide window, a strip under the
-   bar on anything narrower. */
-.tabs {
-  position: absolute;
-  top: calc(100% + 16px);
-  left: var(--gap);
-  display: flex;
-  flex-direction: column;
-  max-height: calc(100vh - var(--bar) - 32px);
-  padding: 8px;
-  overflow: auto;
+.topbar .wordmark {
+  display: none;
+  padding: 0 20px;
   background: var(--base);
-  border-radius: 20px;
-  box-shadow: var(--raised-lg);
+  border-radius: 24px;
+  box-shadow: var(--float);
 }
 
-.tabs button {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  padding: 0 12px 0 8px;
-  font: 400 13px/20px var(--head);
-  white-space: nowrap;
-  border-radius: 12px;
-  transition:
-    color 150ms var(--ease),
-    box-shadow 150ms var(--ease);
-}
-
-.tabs button:hover {
-  color: var(--accent);
+.topbar > .btn--float {
+  margin-left: auto;
 }
 
 /* ------------------------------------------------------------------ search */
 
 .search-box {
   position: relative;
-  z-index: 1; /* results cover the region strip */
-  display: flex;
-  gap: 16px;
+  flex: 1;
+  max-width: 440px;
+}
+
+.search-box__icon {
+  position: absolute;
+  top: 15px;
+  left: 18px;
+  color: var(--text-2);
+  pointer-events: none;
 }
 
 .search-box__input {
-  width: 280px;
-  min-width: 0;
-  height: 36px;
-  padding: 0 14px;
-  font: 400 14px/20px var(--head);
+  width: 100%;
+  height: 48px;
+  padding: 0 16px 0 46px;
+  /* 16px stops iOS from zooming the page when the field takes focus. */
+  font: 400 16px/24px var(--head);
   color: inherit;
+  text-overflow: ellipsis;
   background: var(--base);
-  border-radius: 12px;
-  box-shadow: var(--sunken);
-}
-
-.search-box__input:focus-visible {
-  outline-offset: -2px;
+  border-radius: 24px;
+  box-shadow: var(--float);
 }
 
 .search-box__input::placeholder {
@@ -468,12 +618,19 @@ button {
 
 .search-box__results {
   position: absolute;
-  top: calc(100% + 8px);
+  top: calc(100% + 10px);
   left: 0;
-  width: 320px;
-  max-height: min(320px, 50vh);
-  padding: 8px;
+  width: 100%;
+  max-height: min(400px, 60dvh);
+  padding: 10px;
   overflow-y: auto;
+  transform-origin: 50% 0;
+  animation: open 220ms var(--ease);
+}
+
+.search-box__results .control {
+  min-height: 44px;
+  padding: 0 8px;
 }
 
 .search-box__msg {
@@ -483,60 +640,161 @@ button {
 
 .search-box__list button {
   width: 100%;
-  min-height: 36px;
-  padding: 8px;
-  font: 400 14px/20px var(--head);
+  min-height: 44px;
+  padding: 10px 12px;
+  font: 400 15px/22px var(--head);
   overflow-wrap: anywhere;
-  border-radius: 12px;
+  border-radius: 14px;
 }
 
 /* Arrowing through the list looks identical to hovering it. */
-.search-box__list button:hover,
 .search-box__list button.is-active {
   box-shadow: var(--sunken);
 }
 
+/* -------------------------------------------------------------------- menu */
+
+.menu {
+  position: fixed;
+  inset: auto var(--right) var(--bottom) var(--left);
+  width: auto;
+  max-height: 80dvh;
+  padding: 20px 16px 16px;
+  margin: 0;
+  overflow-y: auto;
+  color: inherit;
+  opacity: 0;
+  translate: 0 32px;
+  transition:
+    opacity 180ms var(--ease),
+    translate 180ms var(--ease),
+    display 180ms allow-discrete,
+    overlay 180ms allow-discrete;
+}
+
+.menu:popover-open {
+  opacity: 1;
+  translate: 0 0;
+  transition-duration: 200ms, 500ms, 200ms, 200ms;
+  transition-timing-function: var(--ease), var(--spring);
+}
+
+@starting-style {
+  .menu:popover-open {
+    opacity: 0;
+    translate: 0 32px;
+  }
+}
+
+.menu::backdrop {
+  background: none;
+}
+
+.menu h2,
+.telemetry h2 {
+  padding: 0 8px;
+  font-size: 18px;
+  line-height: 24px;
+}
+
+.regions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 8px;
+  margin: 12px 0 16px;
+}
+
+.regions button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 10px;
+  font: 400 14px/18px var(--head);
+  border-radius: 14px;
+  transition:
+    color 150ms var(--ease),
+    box-shadow 150ms var(--ease);
+}
+
+@media (hover: hover) {
+  .regions button:hover {
+    color: var(--accent);
+  }
+}
+
+.menu__more {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  padding: 0 4px 4px;
+}
+
+/* ---------------------------------------------------------- names on globe */
+
+.region-names button {
+  position: absolute;
+  top: 0;
+  left: 0;
+  font: 500 13px/16px var(--head);
+  white-space: nowrap;
+  /* A soft tag, dark enough to read over ice as well as over lava. */
+  padding: 4px 10px;
+  background: rgb(8 10 9 / 0.68);
+  border-radius: 12px;
+  box-shadow: 0 0 8px 2px rgb(8 10 9 / 0.4);
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 250ms var(--ease),
+    visibility 250ms;
+}
+
+.region-names button.is-shown {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+}
+
 /* ------------------------------------------------------------ project panel */
 
+/* A sheet from the bottom edge. It opens as a peek, and `motion.ts` lifts the
+   globe so the chosen project stays in view above it. */
 .detail-panel {
   position: absolute;
-  top: calc(var(--bar) + 16px);
-  right: var(--gap);
-  z-index: 5;
+  right: var(--right);
+  bottom: var(--bottom);
+  left: var(--left);
+  z-index: 8;
   display: flex;
   flex-direction: column;
   gap: 16px;
-  width: 352px;
-  max-height: calc(100vh - var(--bar) - 32px);
+  max-height: 68dvh;
   padding: 20px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  animation: rise 300ms var(--ease);
+  animation: sheet 520ms var(--spring);
 }
 
 .detail-panel header {
   display: grid;
-  gap: 4px;
-  padding-right: 40px;
+  gap: 2px;
+  padding-right: 48px;
 }
 
 .detail-panel h2 {
   font-size: 22px;
   line-height: 28px;
+  letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
 
-.detail-panel__close {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  width: 36px;
-  padding: 0;
-  border-radius: 50%;
+.detail-panel header .region {
+  margin-top: 4px;
 }
 
 .detail-panel__desc .note {
-  margin-top: 8px;
+  margin-top: 6px;
 }
 
 .detail-panel__flags {
@@ -547,30 +805,44 @@ button {
 
 .detail-panel__actions {
   display: flex;
-  gap: 16px;
+  gap: 14px;
 }
 
 .detail-panel__actions .btn--primary {
   flex: 1;
-  min-height: 40px;
 }
 
-.detail-panel__expand {
+.detail-panel--peek :is(.detail-panel__desc, .links, .facts, .detail-panel__list) {
   display: none;
+}
+
+.links {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.links .btn {
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 10px 14px;
+  font-size: 13px;
+}
+
+.links strong {
+  font-size: 20px;
+  line-height: 26px;
+  font-variant-numeric: tabular-nums;
 }
 
 /* The colour this list's lines have on the globe. */
 .line-key {
   display: inline-block;
-  width: 16px;
-  height: 2px;
-  margin-left: 4px;
+  width: 14px;
+  height: 3px;
+  margin-right: 6px;
   vertical-align: middle;
-}
-
-.link {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  border-radius: 2px;
 }
 
 .detail-panel__list h3 {
@@ -579,85 +851,83 @@ button {
 }
 
 .detail-panel__list ul {
-  max-height: 180px;
-  padding: 8px 14px;
+  max-height: 188px;
+  padding: 6px 14px;
   margin-top: 8px;
   overflow-y: auto;
-  border-radius: 12px;
+  border-radius: 16px;
   box-shadow: var(--sunken);
 }
 
-.detail-panel__list button {
+.detail-panel__list li button {
   width: 100%;
-  padding: 4px 0;
+  min-height: 44px;
+  padding: 8px 0;
   font-size: 15px;
   overflow-wrap: anywhere;
 }
 
-.detail-panel__list button:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .detail-panel__list li button:hover {
+    color: var(--accent);
+  }
 }
 
 /* -------------------------------------------------------------- hover card */
 
-.reticle,
-.reticle svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.reticle line {
-  stroke: var(--text);
+/* A finger has no hover, so a touch screen never shows this. */
+@media (hover: none) {
+  .reticle {
+    display: none;
+  }
 }
 
 .reticle__card {
   position: absolute;
+  z-index: 6;
   display: grid;
-  gap: 4px;
-  padding: 12px 16px;
+  gap: 2px;
+  padding: 12px 16px 14px;
   line-height: 20px;
   pointer-events: none;
+  border-radius: 18px;
+  animation: fade 160ms var(--ease);
 }
 
 .reticle__card strong {
-  font: 500 16px/24px var(--head);
+  font: 500 16px/22px var(--head);
   overflow-wrap: anywhere;
 }
 
-.reticle__card .facts {
-  gap: 0 16px;
+.reticle__card .region {
   margin-top: 4px;
-  font-size: 14px;
 }
 
 /* ----------------------------------------------------- hint, help and stats */
 
-.readout {
+.hint {
   position: absolute;
-  bottom: 24px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 8px 16px;
+  right: 0;
+  bottom: calc(var(--bottom) + 8px);
+  left: 0;
   font-size: 15px;
   line-height: 20px;
-  white-space: nowrap;
-  background: var(--base);
-  border-radius: 12px;
-  box-shadow: var(--raised);
+  text-align: center;
+  color: var(--text-2);
+  text-shadow: 0 0 8px var(--space);
+  animation: rise 700ms 900ms var(--ease) backwards;
 }
 
-/* Coarse-pointer devices get the touch wording even at tablet widths. */
-.readout__touch {
+/* Touch devices get the touch wording even at tablet widths. */
+.hint__touch {
   display: none;
 }
 
 @media (hover: none) {
-  .readout__pointer {
+  .hint__pointer {
     display: none;
   }
-  .readout__touch {
+  .hint__touch {
     display: inline;
   }
 }
@@ -665,12 +935,14 @@ button {
 /* A card and not a modal: it explains the globe, so the globe stays usable. */
 .tutorial {
   position: absolute;
-  inset: auto 0 24px;
-  z-index: 5;
-  width: min(440px, 100% - 32px);
-  margin: 0 auto;
+  right: var(--right);
+  bottom: var(--bottom);
+  left: var(--left);
+  z-index: 8;
+  max-width: 440px;
   padding: 20px;
-  animation: rise 300ms var(--ease);
+  margin: 0 auto;
+  animation: sheet 520ms 500ms var(--spring) backwards;
 }
 
 .tutorial h2 {
@@ -679,13 +951,14 @@ button {
 }
 
 .tutorial p {
-  margin: 8px 0 20px;
+  min-height: 48px;
+  margin: 6px 0 16px;
 }
 
 .tutorial__actions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
 }
 
 .tutorial__actions .muted {
@@ -695,16 +968,20 @@ button {
 
 .telemetry {
   position: absolute;
-  top: calc(var(--bar) + 16px);
-  left: calc(var(--gap) + 280px);
-  z-index: 4;
+  right: var(--right);
+  bottom: var(--bottom);
+  left: var(--left);
+  z-index: 9;
   display: grid;
-  gap: 12px;
-  width: 288px;
-  max-height: calc(100vh - var(--bar) - 32px);
-  padding: 16px;
+  gap: 14px;
+  max-height: 64dvh;
+  padding: 20px;
   overflow-y: auto;
-  animation: rise 300ms var(--ease);
+  animation: sheet 520ms var(--spring);
+}
+
+.telemetry h2 {
+  padding: 0;
 }
 
 .telemetry .facts {
@@ -723,7 +1000,7 @@ button {
   grid-column: 1 / -1;
   width: 100%;
   height: 12px;
-  margin: 12px 0 8px;
+  margin: 14px 0 10px;
   appearance: none;
   background: none;
   border-radius: 6px;
@@ -731,21 +1008,21 @@ button {
 }
 
 .control input::-webkit-slider-thumb {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   appearance: none;
   background: var(--accent);
-  border: 6px solid var(--base);
+  border: 8px solid var(--base);
   border-radius: 50%;
   box-shadow: var(--raised);
 }
 
 .control input::-moz-range-thumb {
   box-sizing: border-box;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   background: var(--accent);
-  border: 6px solid var(--base);
+  border: 8px solid var(--base);
   border-radius: 50%;
   box-shadow: var(--raised);
 }
@@ -754,6 +1031,8 @@ button {
   grid-template-columns: 44px 1fr;
   gap: 12px;
   align-items: center;
+  min-height: 32px;
+  cursor: pointer;
 }
 
 /* A switch: the knob slides, and is lit when on. */
@@ -763,6 +1042,7 @@ button {
   padding: 4px;
   margin: 0;
   appearance: none;
+  cursor: inherit;
   border: 1px solid transparent;
   border-radius: 12px;
   box-shadow: var(--sunken);
@@ -776,7 +1056,7 @@ button {
   background: var(--edge);
   border-radius: 50%;
   transition:
-    transform 150ms var(--ease),
+    transform 300ms var(--spring),
     background-color 150ms var(--ease);
 }
 
@@ -785,196 +1065,122 @@ button {
   transform: translateX(20px);
 }
 
+/* ------------------------------------------------------------------ motion */
+
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(16px);
   }
 }
 
-/* -------------------------------------------------------------- responsive */
-
-@media (max-width: 1024px) {
-  :root {
-    --bar: 120px;
-    --gap: 16px;
-  }
-  .topbar {
-    flex-wrap: wrap;
-    align-content: space-between;
-    gap: 0 8px;
-    padding-top: 12px;
-  }
-  .tabs {
-    position: static;
-    order: 2;
-    flex: 1 0 100%;
-    flex-direction: row;
-    gap: 4px;
-    margin: 0 calc(-1 * var(--gap));
-    /* Room for the focus ring above, and for the last region to scroll clear
-       of the fade at the end. */
-    padding: 4px 48px 8px var(--gap);
-    /* A sideways swipe belongs to the strip, not to the globe under it. */
-    touch-action: pan-x;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
-    border-radius: 0;
-    box-shadow: none;
-    mask-image: linear-gradient(90deg, #000 calc(100% - 48px), transparent);
-  }
-  .tabs button:first-child {
-    padding-left: 12px;
-  }
-  .telemetry {
-    left: var(--gap);
-  }
-  /* The field gives way first, so the bar never wraps to a third row. */
-  .search-box {
-    flex: 1 1 0;
-    min-width: 0;
-    max-width: 440px;
-  }
-  .search-box__input {
-    flex: 1;
-    width: 0;
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translateY(-16px);
   }
 }
 
-/* The panel becomes a bottom sheet. It opens as a peek, because the chosen
-   project flies to the centre of the screen and a tall sheet would cover it. */
-@media (max-width: 860px) {
+@keyframes sheet {
+  from {
+    opacity: 0;
+    transform: translateY(48px);
+  }
+}
+
+@keyframes side {
+  from {
+    opacity: 0;
+    transform: translateX(-32px);
+  }
+}
+
+@keyframes open {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* -------------------------------------------------------------- wide or low */
+
+/* Room beside the globe: panels leave the bottom edge and take the sides. */
+@media (min-width: 861px), (orientation: landscape) and (max-height: 520px) {
   .detail-panel {
-    inset: auto 12px max(12px, env(safe-area-inset-bottom));
-    width: auto;
-    max-height: 56vh;
-    padding: 16px;
+    top: calc(var(--top) + 64px);
+    right: auto;
+    bottom: auto;
+    width: min(360px, 46vw);
+    max-height: calc(100dvh - var(--top) - var(--bottom) - 64px);
+    animation-name: side;
+  }
+  .menu,
+  .telemetry {
+    top: calc(var(--top) + 64px);
+    bottom: auto;
+    left: auto;
+    width: min(320px, 46vw);
+    max-height: calc(100dvh - var(--top) - var(--bottom) - 64px);
+  }
+  .menu {
+    translate: 0 -12px;
+  }
+  .regions {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (min-width: 861px) {
+  .topbar .wordmark {
+    display: block;
+  }
+  .search-box {
+    flex: 0 1 320px;
   }
   .detail-panel__expand {
-    display: inline-flex;
-  }
-  .detail-panel--peek :is(.detail-panel__desc, .facts, .detail-panel__list) {
     display: none;
   }
-  .reticle {
-    display: none;
+  .regions button {
+    min-height: 36px;
   }
-  .telemetry {
-    top: auto;
-    right: var(--gap);
-    bottom: 80px;
-    width: auto;
-    max-height: 48vh;
+  .region-names button {
+    font-size: 14px;
+    line-height: 18px;
   }
-}
-
-/* Text first, then the globe rising from the bottom edge. Its top sits where
-   the text ends, about 540px down; at this scale its radius is about 47vw. */
-@media (max-width: 860px) and (orientation: portrait) {
-  .app--intro .stage {
-    transform: translateY(calc(540px + 47vw - 50%)) scale(2);
-  }
-  .intro__inner {
-    width: min(520px, 100%);
-    margin: 24px 0 auto;
+  @starting-style {
+    .menu:popover-open {
+      translate: 0 -12px;
+    }
   }
 }
 
-/* 44px touch targets */
-@media (max-width: 860px), (pointer: coarse) {
-  .btn,
-  .wordmark,
-  .tabs button,
-  .search-box__input,
-  .search-box__list button,
-  .detail-panel__actions .btn--primary {
-    min-height: 44px;
-  }
-  .detail-panel__close {
-    top: 8px;
-    right: 8px;
-    width: 44px;
-  }
-  .intro__team a,
-  .facts .link {
-    display: inline-block;
-    padding: 12px 0;
-    margin-block: -12px;
-  }
-  .detail-panel__list button {
-    padding: 12px 0;
-  }
-  .control--check {
-    min-height: 44px;
-  }
-}
-
-@media (max-width: 560px) {
-  :root {
-    --bar: 168px;
-  }
-  .topbar {
-    padding-top: 8px;
-  }
+@media (orientation: landscape) and (max-height: 520px) {
   .search-box {
-    order: 1;
-    flex: 1 0 100%;
-    max-width: none;
+    flex: 0 1 min(360px, 46vw);
   }
-  .search-box__input {
-    /* 16px stops iOS from zooming the page when the field takes focus. */
-    font-size: 16px;
-  }
-  .search-box__results {
-    width: 100%;
-  }
-  .readout {
-    right: 16px;
-    left: 16px;
-    transform: none;
-    text-align: center;
-    white-space: normal;
-  }
-  .intro__body {
-    margin: 16px 0 24px;
-    font-size: 17px;
-    line-height: 26px;
-  }
-  .intro__start {
-    width: 100%;
-  }
-  .intro__team {
-    gap: 16px;
-    margin-top: 32px;
-  }
-}
-
-/* A phone held sideways: height is scarce, so the text shrinks and the sheet
-   goes to the side. */
-@media (max-height: 520px) and (min-width: 561px) and (max-width: 860px) {
-  .intro__headline {
-    font-size: 28px;
-  }
-  .intro__body {
-    margin: 12px 0 16px;
-    font-size: 16px;
-    line-height: 24px;
-  }
-  .intro__team {
-    margin-top: 32px;
+  .detail-panel,
+  .telemetry,
+  .menu,
+  .tutorial {
+    padding: 14px;
   }
   .detail-panel {
-    inset: calc(var(--bar) + 8px) 8px auto auto;
-    width: 320px;
-    max-height: calc(100vh - var(--bar) - 16px);
+    gap: 10px;
   }
 }
+
+/* -------------------------------------------------------------- preferences */
 
 /* Asked for more contrast: outline what shade alone was marking. */
 @media (prefers-contrast: more) {
   .btn,
   .card,
-  .tabs,
   .search-box__input,
   .control--check input {
     border: 1px solid var(--edge);

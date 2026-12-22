@@ -114,6 +114,7 @@ scripts/
   preview-planet.ts CPU render of the old planet surface, no longer used
 src/
   tile/format.ts    12 bytes per node — docs/ARCHITECTURE.md §2.6
+  tile/progress.ts  counts bytes for the loading screen
   graph/
     pagerank.ts     pure CSR power iteration, tested to known answers
     format.ts       graph.bin encode/decode, CSR neighbour queries
@@ -122,25 +123,49 @@ src/
     arcShaders.ts   slerped ribbon arcs with moving arrowheads
     ArcLayer.tsx    fixed-capacity GPU-resident arc pool
     PointCloud.tsx  one THREE.Points per LOD band
-    Backdrop.tsx    the globe's body and the shadows around it
-    palette.ts      every colour on the globe
+    plates.ts       which region owns each patch of ground, from the projects
+    terrain.ts      draws the twelve lands once into cube maps
+    Backdrop.tsx    the planet: ground, rifts, light and air
+    Sky.tsx         the galaxy and the stars
+    Rubble.tsx      rocks drifting round the planet
+    Marker.tsx      the ring that lies on the ground under the cursor
+    motion.ts       everything that eases, and where the globe sits on screen
+    useRegionLabels.ts  keeps each region's name on its region
+    palette.ts      every colour in the scene, and what each land is made of
     usePicking.ts   1×1 scissored GPU pick pass, layer-isolated, 30Hz
     useAnchor.ts    projects the hovered node to screen space for the reticle
   camera/Rig.tsx    the single owner of the camera
   repo/names.ts     procedural repository names
-  ui/Reticle.tsx    hover card and the line to its dot
+  ui/Reticle.tsx    hover card
 ```
 
 ---
 
 ## The look
 
-The interface is dark and neumorphic: page, panels, controls and globe share one
-material, and paired light and dark shadows separate them. The globe is a ball
-moulded from the page, lit from the top left like every control, with one colour
-per region. Nothing blends additively, so a colour in `palette.ts` is the colour
-on screen. The rules are in
+A broken world in deep space: twelve lands stitched together, each with its own
+ground, with fire in the rifts between them. The controls over it are forged from
+one dark material and separated only by light and shade. The rules are in
 [the design record](../design-system/gitglobe/MASTER.md).
+
+The lands follow the data. `plates.ts` gives every patch of ground to the region
+with the most projects around it, and `terrain.ts` draws the ground once into two
+cube maps, because its noise is far too slow to run every frame. To change what a
+land looks like, edit its entry in `LANDS` in `palette.ts`.
+
+### Keeping it from flickering
+
+Four things made the picture flicker, and each is easy to bring back:
+
+- **The near plane.** It moves with the camera (`useFraming`). Fixed at the 0.0001
+  that zooming right in needs, depth errors at a distance were larger than the gap
+  between the dots and the ground.
+- **Dots under three pixels.** They blink as they cross the pixel grid. `MIN_PX` in
+  `shaders.ts` keeps them at three and takes the difference out of their opacity.
+- **Hover while the map moves.** Dots stream under a still cursor, so
+  `usePicking.ts` marks nothing until the map slows down.
+- **Two owners of the pixel ratio.** Only the `dpr` on the canvas in `App.tsx` sets
+  it. A resized buffer starts blank, so `Scene.tsx` draws into it at once.
 
 An older version baked a planet surface into a texture. `usePlanetTexture.ts`,
 `planetShaders.ts`, `planetPalette.ts`, `lighting.ts`, `sun.ts` and
@@ -148,8 +173,7 @@ An older version baked a planet surface into a texture. `usePlanetTexture.ts`,
 
 ## Idle rotation
 
-The globe turns slowly on the first screen and stands still once the map is
-open. "Turn the globe slowly" in Stats switches it back on. Hovering or selecting
+The globe turns on the first screen and stands still once the map is open. "Turn the globe slowly" in Stats switches it back on. Hovering or selecting
 a project pauses it, and reduced motion turns it off.
 
 ## Design decisions worth knowing before you edit

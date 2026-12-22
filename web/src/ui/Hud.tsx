@@ -2,10 +2,14 @@ import { useEffect, useState } from 'react';
 import * as THREE from 'three';
 import { useShallow } from 'zustand/react/shallow';
 
+import { Menu as MenuIcon } from 'lucide-react';
+
 import { useGlobeStore } from '../store/useGlobeStore';
 import { globeCamera } from '../camera/Rig';
 import { sceneIndex } from '../globe/Scene';
 import { DOMAIN_PALETTE } from '../globe/palette';
+import { regionLabels } from '../globe/useRegionLabels';
+import { CloseButton } from './CloseButton';
 import { Reticle } from './Reticle';
 import { Intro } from './Intro';
 import { RepoDetailPanel } from './RepoDetailPanel';
@@ -35,35 +39,37 @@ function useFps() {
   return fps;
 }
 
-/**
- * Chrome is deliberately thin: a bar for finding things, and the map's legend.
- * Diagnostics live behind a toggle.
- */
-export function Hud() {
-  const resetView = () => void globeCamera.reset(useGlobeStore.getState().reducedMotion);
+const MENU_ID = 'menu';
+const closeMenu = () => document.getElementById(MENU_ID)?.hidePopover();
 
-  const entered = useGlobeStore((s) => s.entered);
-  const activeDomain = useGlobeStore((s) => s.activeDomain);
-  const showTelemetry = useGlobeStore((s) => s.showTelemetry);
+const resetView = () => void globeCamera.reset(useGlobeStore.getState().reducedMotion);
 
-  const domains = sceneIndex.manifest?.domains ?? [];
-
-  const flyToDomain = (index: number) => {
-    const store = useGlobeStore.getState();
-    if (index === store.activeDomain) {
-      store.setActiveDomain(-1);
-      resetView();
-      return;
-    }
-    store.setActiveDomain(index);
-    const clusters = (sceneIndex.manifest?.clusters ?? []).filter((c) => c.domain === index);
-    if (clusters.length === 0) return;
-    const dirs = clusters.map((c) => {
+function showRegion(index: number) {
+  const store = useGlobeStore.getState();
+  closeMenu();
+  store.setSelected(-1);
+  if (index < 0 || index === store.activeDomain) {
+    store.setActiveDomain(-1);
+    resetView();
+    return;
+  }
+  store.setActiveDomain(index);
+  const dirs = (sceneIndex.manifest?.clusters ?? [])
+    .filter((c) => c.domain === index)
+    .map((c) => {
       const st = Math.sin(c.theta);
       return new THREE.Vector3(st * Math.cos(c.phi), Math.cos(c.theta), st * Math.sin(c.phi));
     });
-    void globeCamera.flyToDirections(dirs, { padding: 0.12 });
-  };
+  if (dirs.length > 0) void globeCamera.flyToDirections(dirs, { padding: 0.35 });
+}
+
+/**
+ * The globe has the screen. Over it sit a search field and one menu button, and
+ * everything else is a step behind those two.
+ */
+export function Hud() {
+  const entered = useGlobeStore((s) => s.entered);
+  const showTelemetry = useGlobeStore((s) => s.showTelemetry);
 
   return (
     // `main` rather than `div`: with the canvas hidden from assistive tech, this
@@ -71,83 +77,122 @@ export function Hud() {
     // page's main landmark rather than an anonymous container.
     <main className="hud">
       <Intro />
-      {entered && <Reticle />}
-
-      <header className={`topbar${entered ? '' : ' topbar--hidden'}`}>
-        <button
-          className="wordmark"
-          onClick={() => {
-            useGlobeStore.getState().setActiveDomain(-1);
-            useGlobeStore.getState().setSelected(-1);
-            resetView();
-          }}
-        >
-          GitGlobe
-        </button>
-
-        <SearchBox />
-
-        <button className="btn" onClick={() => useGlobeStore.getState().setTutorialOpen(true)}>
-          Help
-        </button>
-
-        <button
-          className="btn"
-          onClick={() => useGlobeStore.getState().setShowTelemetry(!showTelemetry)}
-          aria-pressed={showTelemetry}
-        >
-          Stats
-        </button>
-
-        {/* The map's legend: each region's colour, and a filter for it. */}
-        <nav className="tabs" aria-label="Regions">
-          <button
-            aria-pressed={activeDomain === -1}
-            onClick={() => {
-              useGlobeStore.getState().setActiveDomain(-1);
-              resetView();
-            }}
-          >
-            All regions
-          </button>
-          {domains.map((d, i) => (
-            <button key={d} aria-pressed={activeDomain === i} onClick={() => flyToDomain(i)}>
-              <span className="swatch" style={{ background: DOMAIN_PALETTE[i] }} />
-              {d}
+      {entered && (
+        <>
+          <RegionNames />
+          <Reticle />
+          <header className="topbar">
+            <button className="wordmark" onClick={() => showRegion(-1)}>
+              GitGlobe
             </button>
-          ))}
-        </nav>
-      </header>
-
-      {entered && showTelemetry && <Telemetry />}
-      {entered && <RepoDetailPanel />}
-      {entered && <Tutorial />}
-      {entered && <CursorReadout />}
+            <SearchBox />
+            <button className="btn btn--float" popoverTarget={MENU_ID} aria-label="Menu">
+              <MenuIcon size={20} strokeWidth={1.75} aria-hidden="true" />
+            </button>
+          </header>
+          <Menu />
+          {showTelemetry && <Telemetry />}
+          <RepoDetailPanel />
+          <Tutorial />
+          <Hint />
+        </>
+      )}
     </main>
   );
 }
 
-function CursorReadout() {
-  const selectedId = useGlobeStore((s) => s.selectedId);
-  const hoveredId = useGlobeStore((s) => s.hoveredId);
-  const tutorialOpen = useGlobeStore((s) => s.tutorialOpen);
-
-  // The walkthrough says the same thing at more length.
-  if (selectedId !== -1 || tutorialOpen) return null;
-
-  // Two hints, one per input model, switched in CSS on `(hover: none)`. A phone
-  // has no scroll wheel and no hover, so the desktop copy was instructing touch
-  // users to do two things their device cannot do.
+/** Region names on the globe. The menu has the same list for the keyboard and
+    screen readers, so these stay out of their way. */
+function RegionNames() {
+  const domains = sceneIndex.manifest?.domains ?? [];
   return (
-    <p className="readout">
-      {hoveredId >= 0 ? (
-        'Click to open this project'
-      ) : (
-        <>
-          <span className="readout__pointer">Drag to turn, scroll to zoom, click to open</span>
-          <span className="readout__touch">Drag to turn, pinch to zoom, tap to open</span>
-        </>
-      )}
+    <div className="region-names" aria-hidden="true">
+      {domains.map((d, i) => (
+        <button
+          key={d}
+          tabIndex={-1}
+          ref={(el) => {
+            regionLabels[i] = el;
+          }}
+          onClick={() => showRegion(i)}
+        >
+          {d.replace(' (mixed)', '')}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Menu() {
+  const activeDomain = useGlobeStore((s) => s.activeDomain);
+  const showTelemetry = useGlobeStore((s) => s.showTelemetry);
+  const domains = sceneIndex.manifest?.domains ?? [];
+
+  return (
+    <div id={MENU_ID} popover="auto" className="menu card" role="dialog" aria-label="Menu">
+      <h2>Regions</h2>
+      <nav className="regions" aria-label="Regions">
+        <button aria-pressed={activeDomain === -1} onClick={() => showRegion(-1)}>
+          <span className="swatch swatch--all" />
+          All regions
+        </button>
+        {domains.map((d, i) => (
+          <button key={d} aria-pressed={activeDomain === i} onClick={() => showRegion(i)}>
+            <span className="swatch" style={{ background: DOMAIN_PALETTE[i] }} />
+            {d}
+          </button>
+        ))}
+      </nav>
+      <div className="menu__more">
+        <button
+          className="btn"
+          onClick={() => {
+            closeMenu();
+            useGlobeStore.getState().setTutorialOpen(true);
+          }}
+        >
+          Help
+        </button>
+        <button
+          className="btn"
+          aria-pressed={showTelemetry}
+          onClick={() => {
+            closeMenu();
+            useGlobeStore.getState().setSelected(-1);
+            useGlobeStore.getState().setShowTelemetry(!showTelemetry);
+          }}
+        >
+          Stats
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** One line on how to move, gone for good at the first touch of the globe. */
+function Hint() {
+  const [done, setDone] = useState(false);
+  const covered = useGlobeStore((s) => s.selectedId !== -1 || s.tutorialOpen || s.showTelemetry);
+
+  useEffect(() => {
+    if (done) return;
+    const onUse = (e: Event) => {
+      if (e.target instanceof HTMLCanvasElement) setDone(true);
+    };
+    window.addEventListener('pointerdown', onUse);
+    window.addEventListener('wheel', onUse, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', onUse);
+      window.removeEventListener('wheel', onUse);
+    };
+  }, [done]);
+
+  if (done || covered) return null;
+  // Two hints, one per input model, switched in CSS on `(hover: none)`.
+  return (
+    <p className="hint">
+      <span className="hint__pointer">Drag to turn, scroll to zoom</span>
+      <span className="hint__touch">Drag to turn, pinch to zoom</span>
     </p>
   );
 }
@@ -190,6 +235,8 @@ function Telemetry() {
 
   return (
     <section className="telemetry card" aria-label="Stats">
+      <CloseButton label="Close stats" onClick={() => useGlobeStore.getState().setShowTelemetry(false)} />
+      <h2>Stats</h2>
       <dl className="facts">
         <dt>Repositories</dt>
         <dd>{group(totalPoints)}</dd>

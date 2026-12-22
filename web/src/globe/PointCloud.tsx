@@ -6,6 +6,8 @@ import type { LoadedBand } from '../tile/loader';
 import { DOMAIN_PALETTE, MARK, rgbOf } from './palette';
 import { PICK_FRAG, PICK_VERT, POINTS_FRAG, POINTS_VERT } from './shaders';
 import { PICK_LAYER } from './layers';
+import { LIGHT } from './Backdrop';
+import { live } from './motion';
 import { useGlobeStore } from '../store/useGlobeStore';
 
 export interface PointCloudHandle {
@@ -70,6 +72,7 @@ export function PointCloud({ band, radius, onReady, onDispose }: Props) {
       uPixelRatio: { value: Math.min(gl.getPixelRatio(), 2) },
       // Slightly past the true limb so points fade out rather than vanish.
       uCullBias: { value: -0.06 },
+      uView: live.uView,
     };
 
     const display = new THREE.ShaderMaterial({
@@ -78,6 +81,11 @@ export function PointCloud({ band, radius, onReady, onDispose }: Props) {
         uPalette: { value: palette },
         uHoverIndex: { value: -1 },
         uDimLowSignal: { value: 0.32 },
+        uReveal: live.uReveal,
+        uRegion: live.uRegion,
+        uQuiet: live.uQuiet,
+        uNear: live.uNear,
+        uLight: { value: LIGHT },
         uDomainFilter: { value: -1 },
         uMark: { value: new THREE.Vector3(...rgbOf(MARK)) },
       },
@@ -99,6 +107,7 @@ export function PointCloud({ band, radius, onReady, onDispose }: Props) {
         uSizeScale: { value: 18 },
         uPixelRatio: { value: Math.min(gl.getPixelRatio(), 2) },
         uCullBias: { value: -0.06 },
+        uView: live.uView,
         // 2.5px, down from 5. Every extra pixel of hit padding is another pixel
         // of "I pointed there and it selected something else" — which is
         // exactly what made the first version feel like the dots and the repos
@@ -160,7 +169,10 @@ export function PointCloud({ band, radius, onReady, onDispose }: Props) {
     // The pick pass must use the same size, or the hit area drifts away from
     // what the user can see and hovering starts missing.
     pickMaterial.uniforms.uSizeScale.value = sizeScale;
-    displayMaterial.uniforms.uDomainFilter.value = activeDomain;
+    // The last region stays set while its highlight fades out.
+    if (activeDomain >= 0) displayMaterial.uniforms.uDomainFilter.value = activeDomain;
+    // Read every frame: the ratio drops when the device cannot keep up.
+    displayMaterial.uniforms.uPixelRatio.value = gl.getPixelRatio();
   });
 
   return <points ref={pointsRef} geometry={geometry} material={displayMaterial} />;

@@ -117,6 +117,7 @@ export const ARC_FRAG = /* glsl */ `
   uniform highp float uWidthPx;
   uniform highp float uPulseSpeed;
   uniform highp float uTime;
+  uniform float uGrow;
 
   varying float vWeight;
   varying float vFocus;
@@ -172,6 +173,13 @@ export const ARC_FRAG = /* glsl */ `
        float dash = step(0.5, fract(vT * 30.0));
        shape *= dash;
        base *= 0.5; // faint
+    }
+
+    // A project's lines grow out of it: kind 3 ends there, the others start there.
+    if (vKind > -0.5) {
+      float along = vKind > 2.5 ? 1.0 - vT : vT;
+      float grown = 1.0 - pow(1.0 - uGrow, 3.0);
+      shape *= 1.0 - smoothstep(grown * 1.1 - 0.1, grown * 1.1, along);
     }
 
     alpha *= shape;

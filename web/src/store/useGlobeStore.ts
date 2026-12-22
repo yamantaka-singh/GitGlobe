@@ -40,6 +40,8 @@ interface GlobeState {
   ambientArcCount: number;
   focusArcCount: number;
   loadError: string | null;
+  /** 0-1, by bytes. Drives the loading screen. */
+  loadProgress: number;
 
   // --- interaction ---
   hoveredId: number;
@@ -77,6 +79,7 @@ interface GlobeState {
   setGraphReady: (ready: boolean, ambientArcs: number) => void;
   setFocusArcCount: (count: number) => void;
   setLoadError: (message: string | null) => void;
+  setLoadProgress: (share: number) => void;
   setHovered: (id: number) => void;
   setSelected: (id: number) => void;
   setCameraBusy: (busy: boolean) => void;
@@ -96,6 +99,9 @@ interface GlobeState {
   pushBenchResult: (result: BenchResult) => void;
 }
 
+/** Everything the map needs is here. */
+export const isReady = (s: GlobeState) => s.totalPoints > 0 && s.graphReady;
+
 export const useGlobeStore = create<GlobeState>((set) => ({
   loadedBands: [],
   totalPoints: 0,
@@ -103,6 +109,7 @@ export const useGlobeStore = create<GlobeState>((set) => ({
   ambientArcCount: 0,
   focusArcCount: 0,
   loadError: null,
+  loadProgress: 0,
 
   hoveredId: -1,
   selectedId: -1,
@@ -114,7 +121,7 @@ export const useGlobeStore = create<GlobeState>((set) => ({
   sizeScale: 18,
   autoRotate: true,
   reducedMotion: false,
-  showAmbientArcs: true,
+  showAmbientArcs: false,
   showGrid: true,
   activeDomain: -1,
   entered: false,
@@ -129,6 +136,12 @@ export const useGlobeStore = create<GlobeState>((set) => ({
   setFocusArcCount: (focusArcCount) =>
     set((s) => (s.focusArcCount === focusArcCount ? s : { focusArcCount })),
   setLoadError: (loadError) => set({ loadError }),
+  // Whole percents only: chunks arrive far faster than anyone can read.
+  setLoadProgress: (share) =>
+    set((s) => {
+      const loadProgress = Math.round(share * 100) / 100;
+      return s.loadProgress === loadProgress ? s : { loadProgress };
+    }),
   // Guarded so a 30Hz pick loop doesn't publish an identical value and wake
   // every subscriber for nothing.
   setHovered: (id) => set((s) => (s.hoveredId === id ? s : { hoveredId: id })),

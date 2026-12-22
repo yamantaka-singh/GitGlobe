@@ -1,6 +1,7 @@
 import { registerNames } from '../repo/names';
 import { registerScores } from '../repo/scores';
 import { decodeTile, type Tile } from './format';
+import { readCounted, readCountedJson } from './progress';
 
 export interface GraphManifest {
   file: string;
@@ -63,7 +64,7 @@ function idOffsetOf(manifest: TileManifest, band: number): number {
 }
 
 /**
- * Names are fetched after the tile and never block it. A band whose names fail
+ * A band whose names fail
  * to load still renders — it falls back to procedural labels, which is strictly
  * better than an empty globe.
  */
@@ -76,7 +77,7 @@ async function loadNames(
   try {
     const nameRes = await fetch(`${TILE_ROOT}${entry.names}`, { signal });
     if (!nameRes.ok) return;
-    const names: string[] = await nameRes.json();
+    const names = await readCountedJson<string[]>(nameRes);
     if (names.length !== entry.count) {
       console.warn(
         `${entry.names} has ${names.length} names for ${entry.count} points — ` +
@@ -114,9 +115,16 @@ export async function fetchBand(
   if (!entry) throw new Error(`Manifest has no band ${band}`);
 
   const t0 = performance.now();
+  const idOffset = idOffsetOf(manifest, band);
+  // All three files at once. One after another, each waited a full round trip.
+  const names = loadNames(entry, idOffset, signal);
+  const meta = entry.meta ? fetch(`${TILE_ROOT}${entry.meta}`, { signal }) : null;
+  // Handled below, once the tile is in. This only stops an early failure from
+  // being reported as unhandled.
+  meta?.catch(() => {});
   const res = await fetch(`${TILE_ROOT}${entry.file}`, { signal });
   if (!res.ok) throw new Error(`Failed to fetch ${entry.file}: HTTP ${res.status}`);
-  const buf = await res.arrayBuffer();
+  const buf = await readCounted(res);
   const tile = decodeTile(buf);
 
   if (tile.layoutVersion !== manifest.layoutVersion) {
@@ -126,17 +134,14 @@ export async function fetchBand(
     );
   }
 
-  const idOffset = idOffsetOf(manifest, band);
+  await names;
 
-  await loadNames(entry, idOffset, signal);
-
-  // Same contract as names: fetched after the tile, never blocking it, and a
-  // failure degrades to "not scored" rather than to an empty globe.
-  if (entry.meta) {
+  // Same contract as names: a failure degrades to "not scored" rather than to an empty globe.
+  if (meta) {
     try {
-      const metaRes = await fetch(`${TILE_ROOT}${entry.meta}`, { signal });
+      const metaRes = await meta;
       if (metaRes.ok) {
-        const columns = await metaRes.json();
+        const columns = await readCountedJson<Parameters<typeof registerScores>[2]>(metaRes);
         const length = columns.score?.length ?? columns.starRank?.length ?? 0;
         if (length && length !== tile.count) {
           console.warn(

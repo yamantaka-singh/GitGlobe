@@ -2,7 +2,8 @@ import { Suspense, useEffect, useRef, useState, type ComponentType } from 'react
 import { Canvas } from '@react-three/fiber';
 import * as THREE from 'three';
 
-import { BASE } from './globe/palette';
+import { SPACE } from './globe/palette';
+import { TIER_BUDGET } from './perf/useDeviceTier';
 import { useGlobeStore } from './store/useGlobeStore';
 
 import { Scene } from './globe/Scene';
@@ -19,10 +20,8 @@ const MAX_GL_RECOVERIES = 2;
 /**
  * Renderer config is a decision, not a default (web3d-scene-architect Rule 3):
  *
- *  - `dpr={[1, 2]}` — uncapped devicePixelRatio on a 3x display is 9x the
- *    fragments. The device tier tightens this further at runtime.
- *  - `antialias: false` — MSAA does nothing useful for GL_POINTS (the shader
- *    already produces a soft radial edge) and costs real fill rate.
+ *  - `dpr` — uncapped devicePixelRatio on a 3x display is 9x the fragments, so
+ *    the device tier caps it, and it steps down if the frame rate falls.
  *  - `alpha: false` — the canvas covers the viewport and paints its own
  *    background, so there is no blend pass to pay for.
  *  - `frameloop="always"` — there is continuous idle rotation and a benchmark
@@ -53,6 +52,8 @@ export function App() {
   const [visible, setVisible] = useState(true);
   const [webgl] = useState(hasWebGL);
   const entered = useGlobeStore((s) => s.entered);
+  const dprCap = useGlobeStore((s) => TIER_BUDGET(s.tier).dprCap);
+  const dprScale = useGlobeStore((s) => s.dprScale);
   const [contextLost, setContextLost] = useState(false);
   // Bumping this remounts the canvas, which is what actually rebuilds the GPU
   // resources a context loss destroyed.
@@ -98,16 +99,14 @@ export function App() {
 
   return (
     <div className={entered ? 'app' : 'app app--intro'} ref={wrapper}>
-      {/* `offsetSize`: the first screen moves and scales the canvas with a CSS
-          transform, and the default measurement would resize the buffer to match. */}
       <Canvas
         key={glKey}
-        className="stage"
-        resize={{ offsetSize: true }}
         frameloop={visible ? 'always' : 'never'}
-        dpr={[1, 2]}
+        dpr={Math.min(window.devicePixelRatio, dprCap) * dprScale}
         gl={{
-          antialias: false,
+          // The planet's edge and the rubble need it on an ordinary screen. On a
+          // sharp one the pixels are small enough, and it would cost four times more.
+          antialias: window.devicePixelRatio < 2,
           alpha: false,
           depth: true,
           stencil: false,
@@ -116,8 +115,7 @@ export function App() {
         }}
         camera={{ fov: 40, near: 0.0001, far: 100, position: [0, 0.7, 2.6] }}
         onCreated={({ gl }) => {
-          // The same colour as the page, so the canvas has no visible edge.
-          gl.setClearColor(new THREE.Color(BASE), 1);
+          gl.setClearColor(new THREE.Color(SPACE), 1);
 
           // The browser drops the WebGL context on memory pressure and — most
           // commonly — when iOS Safari backgrounds the tab for a while. The

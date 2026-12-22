@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useGlobeStore } from '../store/useGlobeStore';
+import { isReady, useGlobeStore } from '../store/useGlobeStore';
 import { globeCamera } from '../camera/Rig';
 
 const PEOPLE = [
@@ -18,15 +18,12 @@ const PEOPLE = [
 ];
 
 /**
- * The first screen: what this is, one button, and who made it.
- *
- * It also buys real time: tiles and the 4 MB graph finish loading behind it
- * instead of popping in under the cursor. `.app--intro` in the stylesheet moves
- * the globe aside and fades this screen out, so it stays mounted.
+ * Two screens before the map: a loading screen, then what this is, one button,
+ * and who made it. `globe/motion.ts` moves the globe from one to the next.
  */
 export function Intro() {
   const entered = useGlobeStore((s) => s.entered);
-  const ready = useGlobeStore((s) => s.totalPoints > 0 && s.graphReady);
+  const ready = useGlobeStore(isReady);
   const loadError = useGlobeStore((s) => s.loadError);
 
   // Hold the globe far out until the user commits, so opening the map has
@@ -44,42 +41,62 @@ export function Intro() {
     void globeCamera.reset(store.reducedMotion);
   };
 
+  if (!ready && !loadError) return <Loading />;
+
   return (
     <div className="intro">
-      <div className="intro__inner">
-        <h1 className="intro__headline">Find open-source projects near the ones you know</h1>
-        <p className="intro__body">
-          About 200,000 GitHub repositories, placed by what they do. Similar projects sit side by
-          side, and lines show which ones depend on each other.
-        </p>
+      <span className="wordmark">GitGlobe</span>
 
+      <div className="intro__pitch">
+        <h1>Find open-source projects near the ones you know</h1>
+        <p>200,000 GitHub projects on one planet. Projects that do the same work share the same ground.</p>
+      </div>
+
+      <div className="intro__go">
         {loadError ? (
           <p className="alert" role="alert" title={loadError}>
             The map could not load. Reload the page to try again.
           </p>
         ) : (
-          <button className="btn btn--primary intro__start" onClick={start} disabled={!ready}>
-            {ready ? 'Open the map' : 'Loading the map…'}
+          <button className="btn btn--primary" onClick={start}>
+            Open the map
           </button>
         )}
-
-        <ul className="intro__team" aria-label="Made by">
-          {PEOPLE.map((p) => (
-            <li key={p.name}>
-              <img src={p.photo} alt="" width={48} height={48} />
-              <div>
-                <span className="intro__name">{p.name}</span>
-                <a href={p.github} target="_blank" rel="noreferrer" aria-label={`${p.name} on GitHub`}>
-                  GitHub
-                </a>
-                <a href={p.linkedin} target="_blank" rel="noreferrer" aria-label={`${p.name} on LinkedIn`}>
-                  LinkedIn
-                </a>
-              </div>
-            </li>
-          ))}
-        </ul>
       </div>
+
+      <ul className="intro__team" aria-label="Made by">
+        {PEOPLE.map((p) => (
+          <li key={p.name}>
+            <img src={p.photo} alt="" width={36} height={36} />
+            <div>
+              <span className="intro__name">{p.name}</span>
+              <a href={p.github} target="_blank" rel="noreferrer" aria-label={`${p.name} on GitHub`}>
+                GitHub
+              </a>
+              <a href={p.linkedin} target="_blank" rel="noreferrer" aria-label={`${p.name} on LinkedIn`}>
+                LinkedIn
+              </a>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** A ring round the bare planet that fills as the map's files arrive. */
+function Loading() {
+  const percent = useGlobeStore((s) => Math.round(s.loadProgress * 100));
+  return (
+    <div className="loading">
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <circle cx="50" cy="50" r="48" pathLength={100} />
+        <circle cx="50" cy="50" r="48" pathLength={100} strokeDasharray={`${percent} 100`} />
+      </svg>
+      <p role="progressbar" aria-label="Loading the map" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
+        <strong>{percent}%</strong>
+        Loading the map
+      </p>
     </div>
   );
 }
