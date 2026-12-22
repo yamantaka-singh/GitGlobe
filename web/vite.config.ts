@@ -16,7 +16,8 @@ export default defineConfig({
     },
     {
       // What the map opens with, asked for together with the script and not after it.
-      // The packed files exist in the build only.
+      // The packed files exist in the build only. The weakest phones do not draw band 1,
+      // but the head cannot know that, and everyone else gains a round trip.
       name: 'preload-opening',
       apply: 'build',
       transformIndexHtml: () =>
