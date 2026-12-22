@@ -13,8 +13,9 @@ const GALAXY_POLE = new THREE.Vector3(0.513, -0.838, 0.157).normalize();
 const GALAXY_CORE = new THREE.Vector3(0.12, -0.1, -1).normalize();
 
 const STARS = 14000;
-const CUBE_SIZE = 1024;
-const CUBE_SIZE_LITE = 512;
+/** Texels along a cube face. The clouds are soft, and a phone's screen shows no more than the smaller one holds. */
+const COARSE = typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches ?? false);
+const cubeSize = () => (isLite() || COARSE ? 512 : 1024);
 
 const color = (hex: string) => ({ value: new THREE.Vector3(...rgbOf(hex)) });
 
@@ -161,7 +162,7 @@ function starGeometry() {
 /** Draws the galaxy into a cube map once. Its noise is too slow to run on every
     pixel of every frame. */
 function bakeGalaxy(gl: THREE.WebGLRenderer) {
-  const target = new THREE.WebGLCubeRenderTarget(isLite() ? CUBE_SIZE_LITE : CUBE_SIZE, { type: THREE.HalfFloatType });
+  const target = new THREE.WebGLCubeRenderTarget(cubeSize(), { type: THREE.HalfFloatType });
   const material = new THREE.ShaderMaterial({
     uniforms: {
       uSpace: color(SPACE),

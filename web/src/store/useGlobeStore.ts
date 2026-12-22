@@ -56,6 +56,10 @@ interface GlobeState {
   cracked: boolean;
   /** The loading screen's glass comes loose, and the first screen shows through the gaps. */
   shattered: boolean;
+  /** The graphics chip has finished the planet, and not only been told to make it. */
+  planetDrawn: boolean;
+  /** The last piece of the glass has fallen. */
+  glassGone: boolean;
 
   // --- interaction ---
   hoveredId: number;
@@ -103,6 +107,8 @@ interface GlobeState {
   retryLoad: () => void;
   setCracked: (on: boolean) => void;
   setShattered: (on: boolean) => void;
+  setPlanetDrawn: () => void;
+  setGlassGone: () => void;
   setHovered: (id: number) => void;
   setSelected: (id: number) => void;
   setTopic: (cluster: number) => void;
@@ -139,6 +145,8 @@ export const useGlobeStore = create<GlobeState>((set) => ({
   loadAttempt: 0,
   cracked: false,
   shattered: false,
+  planetDrawn: false,
+  glassGone: false,
 
   hoveredId: -1,
   selectedId: -1,
@@ -187,9 +195,13 @@ export const useGlobeStore = create<GlobeState>((set) => ({
       canOpen: false,
       cracked: false,
       shattered: false,
+      planetDrawn: false,
+      glassGone: false,
     })),
   setCracked: (cracked) => set({ cracked }),
   setShattered: (shattered) => set({ shattered }),
+  setPlanetDrawn: () => set({ planetDrawn: true }),
+  setGlassGone: () => set({ glassGone: true }),
   // Guarded so a 30Hz pick loop doesn't publish an identical value and wake
   // every subscriber for nothing.
   setHovered: (id) => set((s) => (s.hoveredId === id ? s : { hoveredId: id })),

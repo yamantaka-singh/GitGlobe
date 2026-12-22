@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { useThree } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 // Narrow import: drei is large and its barrel file pulls in far more than this.
 import { PerformanceMonitor } from '@react-three/drei/core/PerformanceMonitor';
 
 import { Planet } from './Backdrop';
+import { whenFinished } from './finished';
 import { Marker } from './Marker';
 import { Rubble } from './Rubble';
 import { Sky } from './Sky';
@@ -32,6 +33,8 @@ const ARC_KIND = { dependency: 0, together: 2, dependent: 3 } as const;
     pause, crossing the map flashes every web under the cursor. */
 const HOVER_MS = 140;
 const NO_BANDS: readonly LoadedBand[] = [];
+/** Behind the glass, each change is drawn this many times: what arrives with it is ready a frame later. */
+const DRAWS_PER_CHANGE = 4;
 
 export interface PointRef {
   id: number;
@@ -286,6 +289,23 @@ export function Scene() {
 
   usePicking(clouds, true);
 
+  // ---- behind the glass: draw what changed, and say when it is there ----------
+  const shattered = useGlobeStore((s) => s.shattered);
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => {
+    if (!shattered) invalidate(DRAWS_PER_CHANGE);
+  }, [shattered, bands, clouds, graphVersion, invalidate]);
+
+  const isPlaced = complete && clouds.length === bands.length;
+  const draws = useRef(0);
+  useFrame(() => {
+    if (!isPlaced) draws.current = 0;
+    else if (draws.current < DRAWS_PER_CHANGE && ++draws.current === DRAWS_PER_CHANGE - 1) {
+      const context = gl.getContext() as WebGL2RenderingContext;
+      void whenFinished(context).then(() => useGlobeStore.getState().setPlanetDrawn());
+    }
+  });
+
   // Compile every program during load rather than mid-interaction. A shader
   // that first appears when the user hovers freezes for 100-300ms.
   useEffect(() => {
@@ -370,14 +390,14 @@ export function Scene() {
           ponytail: no recovery path — quality never climbs back within a
           session. Add one only if a device is seen stuck at 0.55 after the
           load that caused it has passed. */}
-      <PerformanceMonitor
+      {shattered && <PerformanceMonitor
         bounds={(refreshRate) => (refreshRate > 90 ? [55, 85] : [45, 58])}
         onDecline={() => {
           const s = useGlobeStore.getState();
           if (s.dprScale > 0.74) s.setDprScale(0.75);
           else if (s.dprScale > 0.56) s.setDprScale(0.55);
         }}
-      />
+      />}
 
       {/* STATIC — never changes */}
       <Sky />

@@ -12,6 +12,8 @@ const BUSY_FRAME = 0.05;
 const CALM_FRAMES = 3;
 /** Or after this many frames of any kind: some devices have no good ones. */
 const PATIENCE = 12;
+/** The graphics chip has this long to finish the planet. The glass stands still meanwhile, so that it breaks without a stutter. */
+const MAKE_MS = 8000;
 /** The planet waits this long for the glass to stand still. */
 const STILL_MS = 1000;
 /** The glass has this long to break once the map is here. Then the first screen comes in without it. */
@@ -94,6 +96,7 @@ function runPane(box: HTMLElement, onGone: () => void): () => void {
     if (isOver) return;
     stop();
     useGlobeStore.getState().setShattered(true);
+    useGlobeStore.getState().setGlassGone();
     onGone();
   };
   const onNews = (news: News) => {
@@ -170,13 +173,15 @@ function watchLoad(onChange: (signals: Signals) => void) {
   };
 
   const waitForCalm = () => {
-    let last = performance.now();
+    const from = performance.now();
+    let last = from;
     let calm = 0;
     let waited = 0;
     const tick = (at: number) => {
-      calm = (at - last) / 1000 < BUSY_FRAME ? calm + 1 : 0;
+      const isMade = useGlobeStore.getState().planetDrawn || at - from > MAKE_MS;
+      calm = isMade && (at - last) / 1000 < BUSY_FRAME ? calm + 1 : 0;
       last = at;
-      waited++;
+      if (isMade) waited++;
       if (calm < CALM_FRAMES && waited < PATIENCE) {
         raf = requestAnimationFrame(tick);
         return;

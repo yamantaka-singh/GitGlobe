@@ -30,6 +30,22 @@ export interface Load {
   onGraph: (graph: RepoGraph) => void;
 }
 
+/** Waits until the last piece of the glass has fallen. A great many dots at once would make it stutter. */
+const glassGone = (signal: AbortSignal): Promise<void> =>
+  new Promise((resolve) => {
+    if (useGlobeStore.getState().glassGone || signal.aborted) {
+      resolve();
+      return;
+    }
+    const done = () => {
+      unsubscribe();
+      signal.removeEventListener('abort', done);
+      resolve();
+    };
+    const unsubscribe = useGlobeStore.subscribe((s) => s.glassGone && done());
+    signal.addEventListener('abort', done);
+  });
+
 /** Loads what the map needs to open, and returns the last band in it. Rejects if a tile does not come. */
 export async function loadOpening({ manifest, maxBand, known, signal, onBand }: Load, search: string): Promise<number> {
   if (manifest.bands.some((b) => b.names)) expectNames();
@@ -97,6 +113,7 @@ export async function loadRest({ manifest, maxBand, known, signal, onBand, onGra
   const smallerDots = async () => {
     for (const b of upTo(maxBand, opened + 1)) {
       const band = known.find((k) => k.band === b) ?? (await fetchBand(manifest, b, { signal }));
+      await glassGone(signal);
       await quietMoment();
       if (!signal.aborted) onBand(band);
     }

@@ -30,7 +30,7 @@ const RESTORE_MS = 8000;
  *    the device tier caps it, and it steps down if the frame rate falls.
  *  - `alpha: false` — the canvas covers the viewport and paints its own
  *    background, so there is no blend pass to pay for.
- *  - `frameloop="always"` — there is continuous idle rotation and a benchmark
+ *  - `frameloop="always"` once the loading glass breaks — there is continuous idle rotation and a benchmark
  *    that must record real frame deltas. "demand" would produce the classic
  *    "it only animates when I move the mouse" bug.
  *  - `depth: true`, near/far kept tight — a 0.01..100 range on a unit sphere
@@ -41,6 +41,9 @@ export function App() {
   const [visible, setVisible] = useState(true);
   const [trouble, setTrouble] = useState<Trouble | null>(findTrouble);
   const entered = useGlobeStore((s) => s.entered);
+  // Behind the glass nothing moves. Drawing the same picture over and over would only
+  // keep the graphics chip from the glass, and a phone has one chip for both.
+  const isWaiting = useGlobeStore((s) => !s.shattered && s.loadError === null);
   const dprCap = useGlobeStore((s) => TIER_BUDGET(s.tier).dprCap);
   const dprScale = useGlobeStore((s) => s.dprScale);
   const [contextLost, setContextLost] = useState(false);
@@ -128,7 +131,7 @@ export function App() {
     <div className={entered ? 'app' : 'app app--intro'} ref={wrapper}>
       <Canvas
         key={glKey}
-        frameloop={visible ? 'always' : 'never'}
+        frameloop={!visible ? 'never' : isWaiting ? 'demand' : 'always'}
         dpr={Math.min(window.devicePixelRatio, dprCap) * dprScale}
         flat
         gl={(defaults) => makeRenderer({

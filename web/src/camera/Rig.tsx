@@ -509,6 +509,8 @@ export function Rig({ radius }: { radius: number }) {
 
     if (!autoRotate || cameraBusy || reducedMotion || hoveredId >= 0 || selectedId >= 0) return;
 
+    // A turn by nothing would still count as a change, and have the canvas drawn again.
+    if (drift.value === 0) return;
     // Only while the whole globe is in view. Close up, or with one region chosen,
     // turning would carry off what the visitor came to look at.
     if (entered && (activeDomain >= 0 || live.uNear.value > STILL_ABOVE)) return;
