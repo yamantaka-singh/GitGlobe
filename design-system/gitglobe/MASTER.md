@@ -12,6 +12,9 @@ The values live in code. This file records the rules behind them.
 | The lands, and every colour in the scene | `web/src/globe/palette.ts` |
 | Light, rifts and air | `web/src/globe/Backdrop.tsx` |
 | Where the planet sits on each screen, and what eases | `web/src/globe/motion.ts` |
+| The move from the first screen to the map | `web/src/globe/opening.ts` |
+| The loading glass and the hammer | `web/src/loading/` |
+| The words and the look of the generated pages | `web/src/pages/` |
 
 ## The planet
 
@@ -25,7 +28,7 @@ The values live in code. This file records the rules behind them.
 
 ## Few things on screen
 
-- The map shows a search field and a menu button. Regions, help and stats are in the menu. "Beginner friendly only" is in the search box.
+- The map shows a search field and a menu button. Regions, help, stats and the links to the topics and the about page are in the menu. "Beginner friendly only" is in the search box.
 - Names are on the planet, by zoom: regions, then clusters, then projects. A bigger place always names itself first, and a name that would touch another gives way. There is no separate legend.
 - The hint on how to move goes away for good at the first touch.
 
@@ -55,10 +58,22 @@ The values live in code. This file records the rules behind them.
 
 ## Motion
 
-- One entrance: the rifts open across the bare planet, the lands come up between them, and the words arrive.
+- While the map loads, a pane of glass lies in front of the bare planet. Four blows of a hammer land on it: low on the left, at the top, at the right, and in the middle, on the planet. A crack stops where it meets an older one.
+- The blows follow the load, and no number is on the screen. The last blow waits for everything the map opens with. It breaks the whole pane, the pieces fall, and the first screen is behind them.
+- The galaxy stands still behind the glass: the page stops now and then while it unpacks the map, and a moving sky would show every stop. The glass is drawn in a worker where the browser can, so those stops do not reach the blows.
+- If the load fails, the pane stays behind the words. A fault in drawing the glass never keeps a visitor out.
+- One entrance: as the glass falls, the words arrive, the rifts open across the bare planet and the lands come up between them.
+- Opening the map pushes that same globe back into its place. The same side stays toward the visitor, and the globe only gets smaller.
 - After that, motion explains something. The camera travels to a project, the ring closes onto it, its lines grow out of it, and panels come from the edge they live on.
 - Three things move on their own: the slow turn of the whole globe, the glow of the rifts, and the drifting rubble. Zoomed in, the globe holds still.
-- With reduced motion nothing eases, turns, glows or drifts.
+- With reduced motion nothing eases, turns, glows or drifts. The cracks are just there, and a plain cut follows.
+
+## Words on the generated pages
+
+- A topic is a neighbourhood. Write "projects in this neighbourhood", never "Kubernetes projects": a place on the map is a hint, not a label.
+- Give figures their dates. A topic page says when its projects were checked on GitHub.
+- Claim nothing that the data cannot back up. The about page says where the map falls short.
+- Say whose words are whose: project owners wrote the descriptions.
 
 ## Not allowed
 

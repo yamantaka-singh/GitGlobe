@@ -3,7 +3,6 @@
 ![Status](https://img.shields.io/badge/Status-Shipped-success?style=for-the-badge)
 ![Tech](https://img.shields.io/badge/WebGL-Three.js-black?style=for-the-badge&logo=three.js)
 ![Data](https://img.shields.io/badge/Nodes-198%2C731-blue?style=for-the-badge)
-![Tests](https://img.shields.io/badge/Tests-506_across_24_suites-green?style=for-the-badge)
 
 **A 3D interactive globe of the open-source universe.** 198,731 repositories placed on a sphere by what they *do*, not what they're called — navigable by dragging, pinching, and tapping, with search and per-domain filters that fly the camera there for you.
 
@@ -150,27 +149,40 @@ GitGlobe/
 │       ├── tiles/                  # S2 binning → quantized binary tiles + manifest
 │       ├── checks/                 # neighbourhood sanity checks
 │       ├── cli.py                  # `gitglobe <subcommand>` entry point
-│       └── flow.py                 # Prefect orchestration
+│       ├── flow.py                 # Prefect orchestration
+│       ├── phase2.py               # embed → project → cluster → rank → build
+│       ├── snapshot.py             # the one file the site is built from
+│       ├── refresh.py              # daily recheck of the snapshot against GitHub
+│       ├── db.py                   # Postgres access
+│       └── settings.py             # configuration from the environment
 ├── api/                             # retired FastAPI backend, not deployed
 │   └── src/gitglobe_api/
 │       ├── main.py                 # /search, /repo/{id}, /graph/{id}
-│       └── seed_qdrant.py          # loads embeddings from Postgres into Qdrant
+│       ├── seed_qdrant.py          # loads embeddings from Postgres into Qdrant
+│       ├── embed.py                # embeds a search query
+│       └── summarize.py            # one-sentence summary on demand
 ├── web/                             # React + React Three Fiber
 │   └── src/
 │       ├── globe/                  # renderer, shaders, LOD bands, GPU picking
 │       ├── camera/                 # the one class allowed to touch the camera
 │       ├── graph/                  # client-side pagerank/format helpers
-│       ├── tile/                   # binary tile loader + format
+│       ├── tile/                   # binary tile format, loader, load order
+│       ├── loading/                # the glass and hammer loading screen
 │       ├── search/                 # keyword index: builder, ranking, loader
-│       ├── data/                   # repository details loader
+│       ├── data/                   # downloads and repository details
+│       ├── share/                  # project and topic addresses
+│       ├── pages/                  # topic, about and 404 page templates
 │       ├── repo/                   # name/identity resolution, scoring display
 │       ├── perf/                   # device tier detection
 │       ├── bench/                  # in-app frame-budget benchmark
 │       ├── store/                  # Zustand: camera, selection, filters, tier
 │       └── ui/                     # HUD, search, detail panel, tutorial
+├── design-system/                  # the rules of the look
 └── docs/
     ├── ARCHITECTURE.md             # system design + ADRs
-    └── IMPLEMENTATION_PLAN.md      # phased build plan, skills, libraries
+    ├── IMPLEMENTATION_PLAN.md      # phased build plan, skills, libraries
+    ├── RELATEDNESS.md              # how repositories are connected
+    └── design/                     # design specs
 ```
 
 `docker-compose.yml` for local Postgres/Qdrant/Redis lives in `pipeline/`, not a separate `infra/` directory.
@@ -289,7 +301,7 @@ Star count is a popularity proxy that heavily favours old repos. Node radius ble
 - [ ] **Phase 5** — Wire an agent to the existing ID-based camera-control API; nothing calls it yet
 - [x] **Phase 6** — Dependency and semantic arcs (directional, demand-loaded backbone web)
 - [x] **Phase 6.5** — Approachability signals surfaced end-to-end: a "Beginner friendly" search filter, plus badges and README summaries in the detail panel. On-demand summaries for unrated repos were retired with the backend
-- [ ] **Phase 7** — Scale to 1,000,000 points, nebula labels, share-a-view URLs
+- [ ] **Phase 7** — Scale to 1,000,000 points and add nebula labels. Projects and topics have addresses of their own; a camera view has none
 
 Detailed tasks and exit criteria per phase: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
 
@@ -300,7 +312,7 @@ Detailed tasks and exit criteria per phase: [docs/IMPLEMENTATION_PLAN.md](docs/I
 Worth stating up front, because they shape the product.
 
 - **A sphere's surface is two-dimensional.** Projecting a high-dimensional capability space onto it loses real structure. Some repos will land near neighbours they have little to do with. The globe is a navigational metaphor with strong local fidelity, not a faithful map — treat cluster membership as a hint, not a claim.
-- **UMAP is not incremental.** A newly indexed repo can't be placed without either refitting or a parametric encoder against a frozen reference layout, so daily additions can land in stable positions between refits. Coordinates therefore drift between refits, and any shared view URL would need to pin a layout version.
+- **UMAP is not incremental.** A newly indexed repo can't be placed without either refitting or a parametric encoder against a frozen reference layout, so daily additions can land in stable positions between refits. Coordinates therefore drift between refits. A shared address names a project or a topic, not a position, so it does not depend on them.
 - **README quality is uneven.** Many repos have a title and a badge. Those embed poorly and cluster in a low-signal blob. Filtering on a minimum cleaned-README length is a quality lever, not a bug.
 - **Popularity bias is real.** Any star-derived size or ranking amplifies the already-visible. The criticality-score blend mitigates it; it does not remove it.
 - **Search recall is 0.365@10, not the 0.7 target.** Search matches words, not meaning. The corpus ceiling is 0.709 — 34 of 117 eval-set repos aren't in the corpus at all — so 0.7 isn't reachable without ingesting more of them.

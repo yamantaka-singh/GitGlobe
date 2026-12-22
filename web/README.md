@@ -1,10 +1,12 @@
-# GitGlobe — Phase 0: prove the renderer
+# GitGlobe web app
 
-One question, answered before anything else gets built: **can a browser draw a
-hundred thousand — then a million — repositories on a sphere at 60fps, with a
-live connection web, accurate hover-picking, and a smooth camera?**
+The site: the globe of 198,731 repositories, its first screen, search, and a few
+plain pages, all served as static files.
 
-No real data yet. If the answer is no, we find out in a day and switch renderers
+It began as Phase 0, which asked one question: **can a browser draw a hundred
+thousand — then a million — repositories on a sphere at 60fps, with a live
+connection web, accurate hover-picking, and a smooth camera?** The benchmark below
+still measures that. If the answer is no, we switch renderers
 ([ADR-001](../docs/ARCHITECTURE.md#adr-001-renderer--threejs-vs-deckgl)) with the
 entire data layer untouched.
 
@@ -15,16 +17,18 @@ entire data layer untouched.
 ```bash
 cd web
 npm install
-npm run setup     # generates the world (100k nodes + graph) and verifies it
 npm run dev
 ```
 
-Drag to orbit, scroll to zoom. **Hover a node** to see its identity and light up
-its connections; **click** to pin it. `↳ top hub` flies to the single most
-depended-upon repository in the graph.
+The tiles of the real map are in git, so this opens it. Search and project details
+read `public/data`, which `npm run build:data` makes from the data snapshot. The
+[root README](../README.md#quickstart) says how to get that.
 
-Hit `◈ run benchmark`. That is the exit criterion, measured rather than
-eyeballed.
+Open the map, drag to turn it, and scroll to zoom. **Rest the cursor on a project**
+to see what it is and light up its connections; **click** to pin it.
+
+Open **Stats** in the menu and press **Run speed test**. That is the exit criterion,
+measured rather than eyeballed.
 
 ### The stress run — this is the one that matters
 
@@ -36,9 +40,17 @@ npm run gen:world:stress    # 1,000,000 nodes
 Phase 0 exists to prove.** A renderer that holds 60fps at 100k and collapses at
 1M has not passed.
 
+Both `gen:world` commands, and `npm run setup`, write a synthetic world over
+`public/tiles`, which holds the real map. `git checkout -- public/tiles` brings the
+real one back.
+
 ---
 
 ## What the world generator produces
+
+The real tiles come from the pipeline, which adds `names-N.json` and `meta-N.json`
+(scores). `npm run gen:world` makes a synthetic world in the same format, to test
+the renderer with.
 
 ```
 public/tiles/
@@ -49,7 +61,7 @@ public/tiles/
   graph.bin       PageRank + CSR adjacency + the ambient backbone
 ```
 
-Nothing here is uniform noise, deliberately. Positions come from **von
+Nothing in the synthetic world is uniform noise, deliberately. Positions come from **von
 Mises-Fisher clusters** at varying concentrations; edges come from
 **Barabási–Albert preferential attachment** biased toward a node's own domain.
 That yields a genuine power law — at 100k nodes: median degree 4, p99 34, max
@@ -77,7 +89,7 @@ mean node rank**.
 | Worst frame | < 100ms | benchmark panel |
 | Headroom | ≥ 2× at the target node count | benchmark panel |
 | Hover accuracy | the node under the cursor, every time | reticle |
-| Fly-to | frames the target smoothly, no snap | domain tabs |
+| Fly-to | frames the target smoothly, no snap | region buttons in the menu |
 
 ### Why the gate is not "p95 ≤ 16.7ms"
 
@@ -105,21 +117,147 @@ Test on a laptop integrated GPU, not just a discrete one.
 
 ---
 
+## How the site loads
+
+**What the map opens with** is decided in `src/tile/order.ts`: the manifest and the
+first two bands of dots, about 40,000 projects ranked by PageRank, with stars to
+break ties. A low-tier device takes the first band only. A build asks for these
+files along with the script (`vite.config.ts`).
+
+The rest follows once the map can open: the names for those dots, then the other
+names and the smaller dots, then the connections, then the scores. An address that
+names a project makes the opening wait for names too. If the project is not among
+the first ones, the opening also waits for the other dots and every name.
+
+**Retry.** `src/data/download.ts` fetches the manifest, the tiles, the names, the
+scores and the graph. It asks for a file up to three times, waiting 0.5 and then
+1 second. It drops an attempt when nothing has arrived, for any download, in 8
+seconds. A status such as 404 is not asked for again. If a file that the map opens
+with does not come, the first screen says so and offers **Try again**. A later
+failure leaves the map in place. Search and project details use a plain `fetch`
+(`src/data/fetch.ts`), with no retry.
+
+**Packed tiles.** The host does not compress `.bin` files, so `npm run build` runs
+`scripts/pack-tiles.ts`, which writes a gzip copy beside each one in `dist/tiles`.
+The built site asks for the `.gz` first and unpacks it itself. It takes the plain
+file if the copy is missing or damaged, or the browser cannot unpack. `npm run dev`
+has no copies and uses the plain files.
+
+**Measured** on slowed devices in December 2026, as time until the first screen,
+before and after the map began to open with less:
+
+| Device | Before | After |
+|---|---|---|
+| Laptop | 6.0 s | 3.5 s |
+| Phone on 4 Mbit/s | 14.3 s | 5.0 s |
+| Phone on 1.6 Mbit/s | 32.9 s | 7.6 s |
+
+The opening needs about 1.2 MB of the 5.9 MB in all.
+
+---
+
+## Addresses
+
+`/?project=owner/name` names a project and `/?topic=slug` a topic (`src/share/`).
+`followAddress.ts` keeps the address bar and the map on the same place, also with
+the browser's back button. An address that names a place goes past the first screen,
+straight to the map. The project panel has a button that copies the link.
+
+Anyone can write an address, so its value is only compared with known names. A
+topic's slug comes from its cluster's name, so renaming the clusters can change it.
+
+---
+
+## Generated pages
+
+`npm run build` ends with `scripts/build-pages.ts`. It writes into `dist/` a page for
+each named topic, the topic index, the about page, `404.html`, `sitemap.xml`,
+`robots.txt` and `llms.txt`, from the templates in `src/pages/`. It reads the tiles
+and the project details, so run `npm run build:data` first. The pages need no
+JavaScript.
+`src/pages/escape.ts` stands between the text of project owners and the pages.
+
+The topic pages, the about page and the 404 page exist only in a build, so
+`npm run dev` answers their addresses with the map.
+
+**`SITE_URL`** in `src/pages/site.ts` is the address of the live site. Canonical
+links, link previews, the sitemap, `robots.txt`, `llms.txt` and `index.html` all
+take it from there. Change it when the site moves.
+
+---
+
+## Headers and missing files
+
+`public/_headers` sets the content security policy and the other security headers,
+and lets browsers keep `/assets/*` for a year. A header set by two matching rules is
+sent with both values joined, so do not repeat one. A new outside source, such as a
+font or an API, has to be added to the policy.
+
+`wrangler.jsonc` serves `dist/` as static files, with no Worker code. A missing file
+answers 404 with `404.html`. Keep it that way: answering with `index.html` would hand
+the search code a web page where it expects data.
+
+---
+
 ## Layout
 
 ```
+public/             served as it is: the tiles, pictures, _headers
+  data/             details and search index, made by build:data, not in git
 scripts/
   gen-world.ts      positions → graph → PageRank → tiles + graph.bin
   verify-world.ts   30 integrity checks over both artifacts
+  name-clusters.ts  names the clusters after their projects' topics
+  build-data.ts     snapshot → public/data
+  eval-search.ts    scores search against the eval set
+  pack-tiles.ts     gzip copies of the .bin files, in dist
+  build-pages.ts    the pages and files listed under Generated pages
   preview-planet.ts CPU render of the old planet surface, no longer used
-src/
-  tile/format.ts    12 bytes per node — docs/ARCHITECTURE.md §2.6
-  tile/progress.ts  counts bytes for the loading screen
-  tile/gather.ts    draws each cluster together, so it stands apart
+  gen-tiles.ts      replaced by gen-world.ts; only says so
+  verify-tiles.ts   replaced by verify-world.ts; only says so
+src/                tests sit beside what they test
+  main.tsx, App.tsx the entry and the canvas
+  index.css         colours, type and layout of the interface
+  people.ts         who made GitGlobe
+  loading/
+    LoadingScreen.tsx  follows the load and starts the glass
+    pane.ts         a pane that can be cut into pieces
+    glass.ts        the cracks of the four blows, and how the pieces fall
+    hammer.ts       when the hammer comes down
+    paint.ts        draws the glass
+    play.ts         plays the blows on a canvas
+    worker.ts       plays them away from the page
+  tile/
+    format.ts       12 bytes per node — docs/ARCHITECTURE.md §2.6
+    order.ts        what is downloaded, and when
+    loader.ts       fetches bands, names and scores
+    progress.ts     counts bytes for the loading screen
+    gather.ts       draws each cluster together, so it stands apart
+  data/
+    download.ts     retry, and unpacking of .gz copies
+    steps.ts        later work in short pieces, so the map does not stutter
+    fetch.ts        loads the files under public/data
+    repos.ts        project details, 100 to a file
+    row.ts          checks snapshot rows
+    activity.ts     dates and "Active"
+    cluster-names.ts  picks a cluster's name from topics
+  share/
+    address.ts      reads and writes addresses
+    followAddress.ts  keeps the address bar and the map together
+  pages/
+    topicPage.ts, topicIndex.ts, about.ts, notFound.ts  one kind of page each
+    template.ts     the frame and the style of every page
+    crawlers.ts     sitemap, robots.txt, llms.txt
+    escape.ts       makes owners' text safe
+    world.ts        types of what the pages are made from
+    site.ts         SITE_URL and the site's name
   graph/
     pagerank.ts     pure CSR power iteration, tested to known answers
     format.ts       graph.bin encode/decode, CSR neighbour queries
+    loader.ts       fetches graph.bin
+    links.ts        a project's links, strongest first
   globe/
+    Scene.tsx       loads the map and puts the scene together
     shaders.ts      point display + GPU-pick shaders
     arcShaders.ts   slerped ribbon arcs with moving arrowheads
     ArcLayer.tsx    fixed-capacity GPU-resident arc pool
@@ -131,15 +269,47 @@ src/
     Rubble.tsx      rocks drifting round the planet
     Marker.tsx      the ring that lies on the ground under the cursor
     motion.ts       everything that eases, and where the globe sits on screen
+    opening.ts      the move from the first screen to the map
     useMapNames.ts  names on the ground: regions, then clusters, then projects
     palette.ts      every colour in the scene, and what each land is made of
+    seeded.ts       random numbers that are the same on every visit
+    layers.ts       keeps the pick pass to the dots
     usePicking.ts   1×1 scissored GPU pick pass, layer-isolated, 30Hz
     useAnchor.ts    projects the hovered node to screen space for the reticle
-  camera/Rig.tsx    the single owner of the camera
-  camera/zoom.ts    how the wheel, a pinch and the cursor change the height
-  repo/names.ts     procedural repository names
-  ui/Reticle.tsx    hover card
+    usePlanetTexture.ts, planetShaders.ts, planetPalette.ts,
+    lighting.ts, sun.ts   the old baked planet, not used by the site
+  camera/
+    Rig.tsx         the single owner of the camera
+    zoom.ts         how the wheel, a pinch and the cursor change the height
+    fly.ts          flies to a place the short way round
+    goTo.ts         every "take me there" on the map
+    *.check.mjs     checks of turning speed and spin
+  search/
+    tokenize.ts     words, the same at build and at query time
+    postings.ts     the format of the index
+    build.ts        builds the index
+    search.ts       ranks the results
+    client.ts       loads the index in the browser
+  repo/
+    names.ts        real names, or made-up ones in a synthetic world
+    clusters.ts     a cluster's name, if it has one
+    slug.ts         a topic's name as it appears in an address
+    describe.ts     what to say about a project without a summary
+    scores.ts       rank and quality for the project panel
+  ui/
+    Intro.tsx       the first screen
+    Hud.tsx         search field, menu, stats
+    SearchBox.tsx   search
+    RepoDetailPanel.tsx  the open project
+    Reticle.tsx     hover card
+    Tutorial.tsx    first-run walkthrough
+    CopyLink.tsx, CloseButton.tsx, num.ts  small parts
+  store/useGlobeStore.ts  shared state
+  perf/useDeviceTier.ts   what this device can draw
+  bench/Benchmark.tsx     the speed test
 ```
+
+`globe/` also holds `*.check.mjs` checks of picking and of the fade of dots.
 
 ---
 
@@ -207,8 +377,8 @@ it, because a trackpad goes on sending them after the fingers lift.
 ## Idle rotation
 
 The globe turns slowly while all of it is in view. Zoomed in, or with one region
-chosen, it holds still, so nothing slides away from the cursor. Hovering or
-selecting a project pauses it, "Turn the globe slowly" in Stats switches it off, and
+chosen, it holds still, so nothing slides away from the cursor. Behind the loading
+glass it stands still too. Hovering or selecting a project pauses it, "Turn the globe slowly" in Stats switches it off, and
 reduced motion turns it off.
 
 ## Design decisions worth knowing before you edit
@@ -226,7 +396,7 @@ arrowheads are therefore one uniform write per frame — hovering a hub with 600
 neighbours costs the same as hovering a leaf.
 
 **Arcs are two buffers, one shader.** `ambient` is static (the PageRank
-backbone); `focus` is a 256-arc pool whose endpoints are rewritten on hover.
+backbone); `focus` is a 64-arc pool whose endpoints are rewritten on hover.
 Neither ever reallocates geometry.
 
 **Depth does the occlusion.** The core sphere is opaque and writes depth, so arcs
@@ -234,12 +404,12 @@ passing behind the globe are hidden correctly without any sorting.
 
 **Picking is size-biased.** The pick shader offsets depth in proportion to node
 size, so overlapping nodes resolve to the more significant one. Combined with
-dropping hit padding from 5px to 2.5px, this is the fix for hover landing on a
+a small hit padding (4px extra, 6px at least), this is the fix for hover landing on a
 neighbour instead of the node under the cursor.
 
-**Names are procedural.** `#48213` reads as a dot; `vecstore-rs` reads as a
-repository. A deterministic hash of the repo id against per-domain word lists —
-zero bytes on the wire. Phase 1 deletes `repo/names.ts` entirely.
+**Names come with the tiles.** `names-N.json` holds one name per point, band by
+band. Only a synthetic world has none, and then `repo/names.ts` makes them up from a
+hash of the repo id.
 
 **Nothing allocates in `useFrame`.** Vectors are module-scope scratch.
 
@@ -252,30 +422,26 @@ intended.
 
 ---
 
-## Known gaps, to close before Phase 3
+## Known gaps
 
-- **Tiles load whole, per band.** Phase 3 replaces this with per-S2-cell
+- **Tiles load whole, per band.** A later step replaces this with per-S2-cell
   streaming, `AbortController` on cells that scroll away, and LRU eviction.
 - **`sceneIndex.resolve` is a linear scan across bands.** Fine at 3; needs a real
   index once cells number in the hundreds.
-- **No screen-space label collision.** Nebula labels arrive in Phase 3.
-- **No keyboard path.** There must be a way to reach search → results → node
-  detail without the canvas. Tracked for Phase 7; do not let it slip past that.
-- **`graph.bin` is 4.4 MB and loads whole.** At 1M nodes it will need the same
+- **`graph.bin` is 4.1 MB and loads whole**, after the map has opened. At 1M nodes it will need the same
   per-cell treatment as tiles.
 
 ---
 
 ## Troubleshooting
 
-**"No tile manifest (HTTP 404)"** — run `npm run gen:world`.
+**"No tile manifest (HTTP 404)"** — `public/tiles` is in git, so restore it with
+`git checkout -- public/tiles`.
 
 **Layout version mismatch** — regenerate; tiles and graph must come from the
 same run.
 
-**Everything is one white blob** — node size scale is too high for your DPR.
-Drag `node size` down; the default of 32 is calibrated for a 2.6-radius camera
-at DPR 2.
+**Dots run together** — turn **Dot size** down in Stats. The default is 18.
 
 **Hover highlights the wrong node** — the display and pick passes have drifted
 apart. Both materials must get the same `uSizeScale` and `uRadius`, and
