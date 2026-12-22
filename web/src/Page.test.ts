@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -31,7 +32,7 @@ describe('the page', () => {
   it('shows the glass before the code of the map is here', () => {
     const context = { getExtension: () => null };
     vi.stubGlobal('document', { createElement: () => ({ addEventListener: () => {}, getContext: () => context }) });
-    expect(renderToStaticMarkup(<Page />)).toContain('Loading the map');
+    expect(renderToStaticMarkup(createElement(Page))).toContain('Loading the map');
   });
 
   it('takes neither the map nor three.js into its first file, or the glass would wait for them', () => {
