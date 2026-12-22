@@ -6,6 +6,7 @@ import { inSteps } from '../data/steps';
 import { isLite } from '../perf/lite';
 import type { LoadedBand } from '../tile/loader';
 import { useGlobeStore } from '../store/useGlobeStore';
+import { LATTICE_NOISE, makeLattice } from './lattice';
 import { live } from './motion';
 import { GLOBE, rgbOf } from './palette';
 import { bakePlates } from './plates';
@@ -60,23 +61,7 @@ const PLANET_FRAG = /* glsl */ `
 
   const mat3 TURN = mat3(0.0, 0.8, 0.6, -0.8, 0.36, -0.48, -0.6, -0.48, 0.64);
 
-  float hash(vec3 p) {
-    p = fract(p * 0.3183099 + vec3(0.71, 0.113, 0.419));
-    p *= 17.0;
-    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
-  }
-  float noise(vec3 x) {
-    vec3 i = floor(x);
-    vec3 f = fract(x);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(
-      mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x),
-          mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
-      mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x),
-          mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y),
-      f.z);
-  }
-
+  ${LATTICE_NOISE}
   void main() {
     vec3 d = normalize(vDir);
     vec4 ground = textureCube(uGround, d);
@@ -101,7 +86,8 @@ const PLANET_FRAG = /* glsl */ `
       for (int i = 0; i < 4; i++) {
         // Turned between sizes, or the noise's square grid shows.
         at = TURN * at;
-        rock += tall * noise(at * size) * (1.0 - smoothstep(0.15, 0.5, pixel * size));
+        float seen = 1.0 - smoothstep(0.15, 0.5, pixel * size);
+        if (seen > 0.0) rock += tall * seen * noise(at * size);
         size *= 2.7;
         tall *= 0.6;
       }
@@ -137,8 +123,8 @@ const PLANET_FRAG = /* glsl */ `
 
     // The glow breathes slowly, each stretch in its own time.
     float breath = 0.86 + 0.14 * sin(uTime * 0.7 + dot(d, vec3(9.0, 7.0, 11.0)));
-    // Close up the fire has a crust.
-    float crust = uNear > 0.01 ? smoothstep(0.22, 0.72, 0.6 * noise(d * 85.0) + 0.4 * noise(d * 230.0)) : 1.0;
+    // Close up the fire has a crust. Fainter fire than this does not reach the screen.
+    float crust = uNear > 0.01 && shape.a > 0.03 ? smoothstep(0.22, 0.72, 0.6 * noise(d * 85.0) + 0.4 * noise(d * 230.0)) : 1.0;
     float glow = shape.a * mix(1.0, 0.25 + 0.75 * crust, uNear) * fire * breath * mix(0.35, 1.0, chosen) * (1.0 - 0.55 * uQuiet);
     rgb += mix(uEmber, uHeat, glow * glow * glow) * glow * glow * 1.35;
 
@@ -202,6 +188,7 @@ export function Planet({ radius, bands }: { radius: number; bands: readonly Load
           uMask: { value: null },
           uTowns: { value: null },
           uTime: { value: 0 },
+          uLattice: { value: makeLattice() },
           uReveal: live.uReveal,
           uRegion: live.uRegion,
           uQuiet: live.uQuiet,
@@ -223,6 +210,7 @@ export function Planet({ radius, bands }: { radius: number; bands: readonly Load
   );
   useEffect(
     () => () => {
+      planet.uniforms.uLattice.value.dispose();
       planet.dispose();
       air.dispose();
     },
