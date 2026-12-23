@@ -176,9 +176,11 @@ the map then opens by itself.
 
 **Again.** A browser sees the burst once. `src/loading/seen.ts` keeps a note in
 `localStorage`, and a one-line script in the head of the page reads it before the first
-paint. Then the first screen is there at once, also after a hard refresh. To see the burst
-again, use a private window or delete `gitglobe.seen`. `public/_headers` allows that one
-script by its fingerprint. If you change it, a test tells you the new one.
+paint. Then the first screen is there at once. A hard refresh plays the burst again. No
+browser tells the page of one, so the page looks for the keys: Cmd+Shift+R, in Safari
+Cmd+Option+R, elsewhere Ctrl+Shift+R or Ctrl+F5. From a menu it goes unseen, and there a
+private window shows the burst. `public/_headers` allows that one script by its
+fingerprint. If you change it, a test tells you the new one.
 
 **The pictures** in `src/loading/pictures/` come out of the real scene, through
 `scripts/take-poster.mjs`. Take them again when the planet, the sky or the tiles change.

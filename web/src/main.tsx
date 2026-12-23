@@ -1,8 +1,11 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
+import { noticeHardRefresh } from './loading/seen';
 import { Page } from './Page';
 import './index.css';
+
+noticeHardRefresh();
 
 const fonts = document.createElement('link');
 fonts.rel = 'stylesheet';

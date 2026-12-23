@@ -49,9 +49,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <!-- `main.tsx` asks for the fonts, so that a slow answer does not keep the page blank. -->
   <!-- Before the first paint: whoever has seen the word burst, or wants no motion, gets the first
-       screen at once. `src/loading/seen.ts` reads the class. `public/_headers` allows this one
-       script by its fingerprint: `head.test.ts` says what that is when it changes. -->
-  <script>try{(matchMedia('(prefers-reduced-motion: reduce)').matches||localStorage.getItem('gitglobe.seen'))&&document.documentElement.classList.add('seen')}catch{}</script>
+       screen at once. Not right after the keys of a hard refresh: then the note is the time of
+       them, and this page was asked for within a second. `src/loading/seen.ts` writes the note
+       and reads the class. `public/_headers` allows this one script by its fingerprint:
+       `seen.test.ts` says what that is when it changes. -->
+  <script>try{(matchMedia('(prefers-reduced-motion: reduce)').matches||(t=>t&&!(Math.abs(Date.now()-performance.now()-t)<1000))(localStorage.getItem('gitglobe.seen')))&&document.documentElement.classList.add('seen')}catch{}</script>
   <!-- The words in #root, for a visitor the script never reaches. -->
   <style>
     /* Dark until the script is here, with the words of `loading/LoadingScreen.tsx`. */
