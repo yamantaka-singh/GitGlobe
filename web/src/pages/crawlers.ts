@@ -36,11 +36,11 @@ export function llms({ topics, repositories }: World): string {
 
 > ${SITE_NAME} is a map of ${group(repositories)} open-source repositories on GitHub, drawn as a planet. Projects that do similar work sit near each other.
 
-Projects are placed by what their READMEs and descriptions say, so a place on the map is a hint and not a label. Each topic page gives figures with their dates and lists the projects with the most stars. Project owners wrote the descriptions on those pages.
+Projects are placed by what their READMEs and descriptions say. Each topic page gives figures with their dates and lists the projects with the most stars. Project owners wrote the descriptions on those pages.
 
 ## Pages
 
-- [About](${SITE_URL}/about/): how the map is made, its limits, questions and answers, privacy
+- [About](${SITE_URL}/about/): how the map is made, questions and answers, privacy
 - [All topics](${SITE_URL}/topics/): every topic by region
 
 ## Topics

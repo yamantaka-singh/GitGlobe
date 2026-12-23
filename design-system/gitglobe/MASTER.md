@@ -80,7 +80,7 @@ The values live in code. This file records the rules behind them.
 
 - A topic is a neighbourhood. Write "projects in this neighbourhood", never "Kubernetes projects": a place on the map is a hint, not a label.
 - Give figures their dates. The topic index, the topic pages and the about page say when the projects were checked on GitHub.
-- Claim nothing that the data cannot back up. The about page says where the map falls short.
+- Claim nothing that the data cannot back up. The about page says what the map is and how it is made, and does not list faults. An AI summary carries its note in the panel where it is read.
 - Say whose words are whose: project owners wrote the descriptions.
 
 ## Not allowed

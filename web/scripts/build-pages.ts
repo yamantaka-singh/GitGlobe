@@ -134,7 +134,6 @@ export function readWorld(dist: string): World {
     topics,
     regions,
     repositories: rows.length,
-    gone: rows.length - present.length,
     checked: checkedRange(present),
     checks: checksByDay(present),
   };

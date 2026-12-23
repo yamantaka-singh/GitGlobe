@@ -42,7 +42,7 @@ function questions({ repositories, checked }: World): Question[] {
     },
     {
       question: 'How are projects placed?',
-      answer: 'Projects are placed by what their READMEs and descriptions say, so projects that do similar work sit near each other. A language model turns the name, description, language, topics and README of each project into a list of numbers, and those numbers are laid out on the surface of a sphere. A place on the map is a hint, not a label.',
+      answer: 'Projects are placed by what their READMEs and descriptions say, so projects that do similar work sit near each other. A language model turns the name, description, language, topics and README of each project into a list of numbers, and those numbers are laid out on the surface of a sphere.',
     },
     {
       question: 'Where does the data come from?',
@@ -54,12 +54,12 @@ function questions({ repositories, checked }: World): Question[] {
     },
     {
       question: 'What do the lines mean?',
-      answer: 'A line joins two related projects: one depends on the other, or the same people star both. An open project lists them apart, and most projects have no lines.',
+      answer: 'A line joins two related projects: one depends on the other, or the same people star both. An open project lists them apart.',
       more: LINE_KEY,
     },
     {
       question: 'Why is my project missing?',
-      answer: 'Most likely because new repositories are not added automatically: the list of projects was collected once. A renamed project keeps its old name here. You can ask for yours in an issue on GitHub, though adding it is not promised.',
+      answer: 'The list of projects was collected at one time, so a newer project may not be on the map. A renamed project is here under its old name. You can ask for yours in an issue on GitHub.',
       link: { name: 'Open an issue on GitHub', url: `${SOURCE}/issues` },
     },
     {
@@ -107,7 +107,7 @@ export function aboutPage(world: World): string {
   return renderPage({
     path,
     title: 'About GitGlobe: how the map is made and where its data comes from',
-    description: `GitGlobe maps ${repositories} GitHub repositories on a planet. How it is made, its limits, answers to common questions, privacy and who made it.`,
+    description: `GitGlobe maps ${repositories} GitHub repositories on a planet. How it is made, answers to common questions, privacy and who made it.`,
     crumbs: [
       { name: 'GitGlobe', path: '/' },
       { name: 'About', path },
@@ -122,9 +122,8 @@ ${sky('b')}
 <p class="actions"><a class="btn btn--primary" href="/">Open the map</a><a class="btn" href="/topics/">Browse the topics</a></p>
 </div>
 </div>
-<dl class="card figures" style="--across:5">
+<dl class="card figures" style="--across:4">
 <div><dt>Repositories on the map</dt><dd>${repositories}</dd></div>
-<div><dt>No longer on GitHub</dt><dd>${group(world.gone)}</dd></div>
 <div><dt>Named neighbourhoods</dt><dd>${topics}</dd></div>
 <div><dt>Regions</dt><dd>${regions}</dd></div>
 <div class="words"><dt>Checked on GitHub</dt><dd>${checkedOnly(world.checked)}</dd></div>
@@ -145,17 +144,6 @@ ${sky('b')}
 <section class="card fresh" id="fresh">
 <h2>When the projects were last checked</h2>
 ${checkedDays(world.checks)}
-</section>
-
-<section>
-<h2>Where the map falls short</h2>
-<ul class="limits">
-<li><strong>Search matches words, not meaning.</strong> Use the words a project would use about itself.</li>
-<li><strong>A project’s position is a hint.</strong> A sphere cannot hold every kind of likeness, so some projects sit near others they have little to do with.</li>
-<li><strong>New repositories are not added automatically.</strong> The map holds ${repositories} repositories, and GitHub no longer has ${group(world.gone)} of them.</li>
-<li><strong>Some links are missing.</strong> A dependency is there only if deps.dev knows it, so the lists of an open project are not complete. Two projects that use each other can show up as starred by the same people.</li>
-<li><strong>AI wrote some of the words.</strong> Summaries and beginner ratings come from AI and may be wrong. Read the README before you rely on one.</li>
-</ul>
 </section>
 
 <section class="side">

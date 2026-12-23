@@ -107,7 +107,6 @@ describe('readWorld', () => {
   it('puts each project in the topic the map shows it in', () => {
     const world = readWorld(dist);
     expect(world.repositories).toBe(65);
-    expect(world.gone).toBe(1);
     expect(world.checked).toEqual({ from: '2026-08-17', to: '2026-10-01' });
     expect(world.checks).toEqual([
       { day: '2026-10-01', projects: 3 }, { day: '2026-08-31', projects: 60 }, { day: '2026-08-17', projects: 1 },
@@ -184,7 +183,6 @@ describe('a topic whose projects are all gone', () => {
       'go-and-c-sharp', 'kubernetes', 'c-plus-plus-and-compilers', 'resumes', 'node-js', 'rust', 'dot-net',
     ]);
     expect(world.topics.find((t) => t.slug === 'kubernetes')!.near).toEqual([3, 0, 4, 5, 7, 6]);
-    expect(world.gone).toBe(2);
   });
 
   it('has no page, and nothing leads to one', () => {
@@ -447,9 +445,8 @@ describe('the about page', () => {
     const text = visible(page('about/index.html'));
     expect(text).toContain('65 repositories');
     expect(text).toContain('8 named neighbourhoods in 2 regions');
-    expect(text).toContain('GitHub no longer has 1 of them');
     expect(text).toContain('between 17 Aug 2026 and 1 Oct 2026');
-    expect(text).toContain('Repositories on the map 65 No longer on GitHub 1 Named neighbourhoods 8 Regions 2');
+    expect(text).toContain('Repositories on the map 65 Named neighbourhoods 8 Regions 2');
     expect(text).toContain('Checked on GitHub Between 17 Aug 2026 and 1 Oct 2026');
   });
 
@@ -471,15 +468,11 @@ describe('the about page', () => {
     expect(visible(chart)).toMatch(/10 Sept? 2026 .* 3 Sept? 2026 \d+ projects Before 3 Sept? 2026 \d+ projects $/);
   });
 
-  it('states the limits, what is stored and who made it', () => {
+  it('states what is stored and who made it', () => {
     buildPages(dist);
     const out = page('about/index.html');
     const text = visible(out);
     for (const sentence of [
-      'Search matches words, not meaning',
-      'position is a hint',
-      'New repositories are not added automatically',
-      'Summaries and beginner ratings come from AI and may be wrong',
       'No accounts',
       'No analytics',
       'two notes: that you have seen the introduction',
@@ -494,6 +487,15 @@ describe('the about page', () => {
     expect(out).toContain('href="https://github.com/ydabas-hue"');
     expect(out).toContain('href="https://www.linkedin.com/in/yamantakasingh"');
     expect(out).not.toMatch(/wants help|searchaction/i);
+  });
+
+  it('describes the map and does not run it down', () => {
+    buildPages(dist);
+    for (const file of ['about/index.html', 'llms.txt']) {
+      expect(page(file), file).not.toMatch(
+        /falls short|its limits|may be wrong|not complete|links are missing|a hint|not promised|no longer (on|has)/i,
+      );
+    }
   });
 
   it('asks the same questions, with the same answers, for people and for machines', () => {
@@ -519,14 +521,13 @@ describe('what the pages say of the map', () => {
     );
   };
 
-  it('says that a line is a dependency or a shared star, and that the lists are not complete', () => {
+  it('says that a line is a dependency or a shared star', () => {
     buildPages(dist);
     expect(answers()['What do the lines mean?']).toBe(
       'A line joins two related projects: one depends on the other, or the same people star both. '
-        + 'An open project lists them apart, and most projects have no lines.',
+        + 'An open project lists them apart.',
     );
     const text = visible(page('about/index.html'));
-    expect(text).toContain('A dependency is there only if deps.dev knows it, so the lists of an open project are not complete.');
     expect(text).toContain('Dependencies from deps.dev and shared stars from GH Archive became the lines');
     expect(text).not.toMatch(/orange lines|blue lines/i);
   });

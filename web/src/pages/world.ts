@@ -23,10 +23,8 @@ export interface World {
   /** In cluster order. A topic with no project left on GitHub is not among them. */
   topics: readonly Topic[];
   regions: readonly string[];
-  /** Everything on the map, including the ones in `gone`. */
+  /** Everything on the map, including the ones GitHub no longer has. */
   repositories: number;
-  /** How many GitHub no longer has. */
-  gone: number;
   /** The oldest and the newest `checkedAt` of those it still has. */
   checked: { from: string; to: string };
   /** How many of those were last checked on which day, newest first. */

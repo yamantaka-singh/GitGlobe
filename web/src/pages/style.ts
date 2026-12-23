@@ -143,9 +143,6 @@ p + .topics { margin-top: 16px; }
 .days .bar-line::before { content: ""; display: block; width: max(3px, var(--part)); height: 100%; background: var(--heat); border-radius: 0 4px 4px 0; }
 .days .count { font-variant-numeric: lining-nums tabular-nums; }
 
-.limits { display: grid; gap: 28px 40px; margin-top: 28px; }
-.limits li { padding-top: 16px; border-top: 1px solid var(--hair); }
-.limits strong { display: block; margin-bottom: 4px; font: 500 17px/1.4 var(--head); }
 
 .qa { display: grid; gap: 12px; margin-top: 28px; }
 .qa summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; padding: 14px 24px; font: 500 17px/1.4 var(--head); list-style: none; cursor: pointer; border-radius: 24px; }
@@ -192,7 +189,6 @@ p + .topics { margin-top: 16px; }
   .lands ul { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 40px 24px; }
   .lands a { font-size: 16px; }
   .lands a .muted { font-size: 14px; }
-  .limits { grid-template-columns: 1fr 1fr; }
   .people { grid-template-columns: 1fr 1fr; }
   .days li { grid-template-columns: 9.5rem minmax(0, 1fr) 7.5rem; }
   .days .bar-line { grid-column: auto; grid-row: auto; }
@@ -207,7 +203,6 @@ p + .topics { margin-top: 16px; }
   .side { display: grid; grid-template-columns: 19rem minmax(0, 1fr); column-gap: 48px; }
   .side > h2 { position: sticky; top: 32px; align-self: start; }
   .side > :not(h2) { margin-top: 0; }
-  .limits { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .projects { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 56px; padding: 12px 40px; }
   .project:nth-child(2) { border-top: 0; }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 64px; }
