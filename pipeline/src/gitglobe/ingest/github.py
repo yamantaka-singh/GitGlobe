@@ -121,16 +121,34 @@ def build_backfill_query(items: list[tuple[str, str, str]]) -> str:
 _REPO_NAME = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 
 
-def build_lookup_query(names: list[str]) -> str:
-    """Metadata for a batch of repositories by name, one alias each."""
+def _query_by_name(names: list[str]) -> str:
+    """One alias per repository, `r0` onwards. The caller adds the fragment `Meta`."""
     fields = []
     for i, name in enumerate(names):
         if not _REPO_NAME.fullmatch(name):
             raise ValueError(f"not a repository name: {name!r}")
         owner, repo = name.split("/")
         fields.append(f'r{i}: repository(owner: "{owner}", name: "{repo}") {{ ...Meta }}')
+    return "query {\n  rateLimit { cost remaining resetAt }\n  " + "\n  ".join(fields) + "\n}\n"
+
+
+def build_readme_query(names: list[str]) -> str:
+    """What `select_readme` needs for a batch of repositories."""
+    readmes = " ".join(
+        f'{alias}: object(expression: "{path}") {{ ... on Blob {{ text }} }}'
+        for alias, path in _README_ALIASES.items()
+    )
     return (
-        "query {\n  rateLimit { cost remaining resetAt }\n  " + "\n  ".join(fields) + "\n}\n"
+        _query_by_name(names) + "fragment Meta on Repository {\n"
+        '  isPrivate root_tree: object(expression: "HEAD:") { ... on Tree { entries { name type mode } } }\n'
+        f"  {readmes}\n}}"
+    )
+
+
+def build_lookup_query(names: list[str]) -> str:
+    """Metadata for a batch of repositories by name, one alias each."""
+    return (
+        _query_by_name(names) +
         "fragment Meta on Repository {\n"
         "  description stargazerCount pushedAt isArchived isPrivate\n"
         "  primaryLanguage { name } licenseInfo { spdxId }\n"
@@ -463,6 +481,15 @@ class GitHubIngest:
             for answers in await asyncio.gather(*(look_up(chunk) for chunk in chunks)):
                 found.update(answers)
         return found
+
+    async def fetch_readmes_by_name(self, names: list[str]) -> dict[str, str]:
+        """The raw README of each public repository that has one. One batch, two queries at most."""
+        data = await self._post(build_readme_query(names), {})
+        nodes = {name: data.get(f"r{i}") for i, name in enumerate(names)}
+        choices = {n: select_readme(node) for n, node in nodes.items() if node and not node["isPrivate"]}
+        elsewhere = [(name, choice.path) for name, choice in choices.items() if choice.needs_backfill]
+        texts = {name: choice.text for name, choice in choices.items() if choice.text}
+        return {**texts, **(await self.fetch_readmes(elsewhere) if elsewhere else {})}
 
     async def fetch_readmes(self, items: list[tuple[str, str]], *, batch: int = 25) -> dict[str, str]:
         """Fetch specific README paths. `items` is [(full_name, path), ...].

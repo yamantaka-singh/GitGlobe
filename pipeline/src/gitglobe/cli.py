@@ -721,6 +721,31 @@ async def _cmd_refresh(args: argparse.Namespace) -> int:
     return 0
 
 
+async def _cmd_summarize(args: argparse.Namespace) -> int:
+    """Write summaries for thinly described projects to `--out`. Leaves the snapshot alone."""
+    import os
+    from pathlib import Path
+
+    from .refresh import read_snapshot
+    from .settings import Settings
+    from .summaries.write import write_with_key
+
+    try:
+        totals = await write_with_key(
+            read_snapshot(Path(args.snapshot).resolve()),
+            os.environ.get("GEMINI_API_KEY", "").strip(),
+            Settings.from_env().github_tokens,
+            Path(args.out).resolve(),
+            projects=args.projects,
+            minutes=args.minutes,
+        )
+    except (ValueError, RuntimeError, OSError) as exc:
+        print(f"summarize: {exc}", file=sys.stderr)
+        return 1
+    print(f"{totals.written:,} summaries written, {totals.skipped:,} projects skipped")
+    return 0 if totals.written else 1
+
+
 async def _cmd_spotcheck(args: argparse.Namespace) -> int:
     """The Phase 2 exit criterion.
 
@@ -1002,6 +1027,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--batch", type=int, help="how many repositories to recheck (default: a seventh)")
     p.add_argument("--status", help="also write a small JSON summary to this path")
     p.set_defaults(func=_cmd_refresh, is_async=True)
+
+    p = sub.add_parser("summarize", help="Write AI summaries for projects without a description (no database)")
+    p.add_argument("--snapshot", default="../web/data/snapshot.jsonl.gz", help="only read")
+    p.add_argument("--projects", type=int, required=True, help="how many to try, most stars first")
+    p.add_argument("--minutes", type=float, default=300, help="start no new project after this long")
+    p.add_argument("--out", required=True, help="folder for summaries.jsonl and skipped.jsonl")
+    p.set_defaults(func=_cmd_summarize, is_async=True)
 
     p = sub.add_parser("spotcheck", help="Does the map mean anything? The Phase 2 exit criterion")
     p.set_defaults(func=_cmd_spotcheck, is_async=True)
