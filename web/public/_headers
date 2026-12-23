@@ -11,9 +11,11 @@
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 
-# The page asks for a tile with the version of the tiles: `src/tile/files.ts`.
+# The page asks for a tile with the version of the tiles: `src/tile/files.ts`. Not for good:
+# the server does not look at the version, so in the middle of a deploy it can answer with a
+# tile of the one before.
 /tiles/*
-  Cache-Control: public, max-age=31536000, immutable
+  Cache-Control: public, max-age=86400
 
 # Icons and the two portraits. A change of one may take a day to arrive.
 /icon*

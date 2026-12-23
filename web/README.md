@@ -167,8 +167,9 @@ sooner than that has started nothing.
 
 **Tiles are kept.** The page asks for a tile with the version of all tiles in the address
 (`src/tile/files.ts`, set by `vite.config.ts`), and `public/_headers` lets the browser keep
-it for good. A refresh asks the server for none of them. New tiles get a new version by
-themselves.
+it for a day. A refresh asks the server for none of them. New tiles get a new version by
+themselves. A day and not for good: the server does not look at the version, so in the middle
+of a deploy it can answer with a tile of the one before.
 
 Whoever presses **Open the map** before the map is there waits on the first screen, and
 the map then opens by itself.

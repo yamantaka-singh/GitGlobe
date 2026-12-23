@@ -7,7 +7,7 @@ import type { Rollup } from 'vite';
 
 import { SITE_URL } from './src/pages/site';
 
-/** Changes with any of the tiles. The browser keeps a tile under this version for good. */
+/** Changes with any of the tiles. The browser keeps a tile under this version for a day. */
 function tilesVersion(): string {
   const folder = new URL('./public/tiles/', import.meta.url);
   if (!existsSync(folder)) return '';
