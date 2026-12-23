@@ -3,16 +3,18 @@ import { useEffect, useLayoutEffect, useState } from 'react';
 import { ARRIVAL_SECONDS } from '../globe/opening';
 import { useGlobeStore } from '../store/useGlobeStore';
 import { flight } from './flight';
-import { expectedWait, light, lightAll } from './light';
+import { expectedWait, FLICKER_MS, light, lightAll } from './light';
 import { watchLoad } from './watch';
 import { showWord, wordOf } from './word';
 
 /** After this long, someone who waits deserves a word about it. */
 const SLOW_MS = 15_000;
-/** The O is lit this long after the map is here. Then it turns into the planet, and the sky comes up. */
-const WHOLE_MS = 460;
-/** The planet sets off this long after that. */
-const SETS_OFF_MS = 450;
+/** The whole word is seen for this long before the O starts to flicker. */
+const HOLD_MS = 120;
+/** The planet and the sky come up this long after the O starts to go out. */
+const COMES_UP_MS = 110;
+/** The planet has this long in the place of the O before it sets off. */
+const STANDS_MS = 420;
 /** The wait after "Try again", which says nothing about the line. */
 const NEXT_WAIT_MS = 1200;
 /** How long a letter is on its way into the sky, and how long after the one before it leaves. */
@@ -29,9 +31,9 @@ const DARK_MS = 1200;
 
 /**
  * GLOBE stands in the dark from the first moment (`index.html`), and nothing of it is lit.
- * G, L, B and E light up as the map loads, and the O when it is here. Then the O turns into
- * the planet and the sky comes up around it. The planet comes forward into the first
- * screen, and the letters drift off and end as stars.
+ * The letters light up in their order as the map loads. When it is here, the O flickers and
+ * goes out, and the planet is in its place with the sky around it. The planet comes forward
+ * into the first screen, and the letters drift off and end as stars.
  *
  * Someone who does not have to wait does not see it. "Try again" starts it over.
  */
@@ -96,21 +98,31 @@ function Wait({ isFirst }: { isFirst: boolean }) {
     const wait = isFirst ? expectedWait(performance.now()) : NEXT_WAIT_MS;
     const lights = reducedMotion ? lightAll(wordOf()) : light(wordOf(), wait);
     const timers: number[] = [];
-    const stop = watchLoad(() => {
-      if (reducedMotion) {
-        setIsWhole(true);
-        setRevealed(true);
-        return;
-      }
-      lights.complete();
-      timers.push(
-        window.setTimeout(() => {
-          lights.makeWay();
+    const later = (ms: number, then: () => void) => void timers.push(window.setTimeout(then, ms));
+    /** When the O has flickered: `performance.now()`. */
+    let flickered = 0;
+    const stop = watchLoad(
+      () => {
+        if (reducedMotion) {
           setIsWhole(true);
-        }, WHOLE_MS),
-        window.setTimeout(setRevealed, WHOLE_MS + SETS_OFF_MS, true),
-      );
-    });
+          setRevealed(true);
+          return;
+        }
+        const out = Math.max(0, flickered - performance.now());
+        later(out, lights.goOut);
+        later(out + COMES_UP_MS, () => setIsWhole(true));
+        later(out + COMES_UP_MS + STANDS_MS, () => setRevealed(true));
+      },
+      () => {
+        const lit = lights.complete();
+        // The planet is made behind the flicker, which hides what stutters then and costs less
+        // time so. If the planet takes longer, the O stays lit.
+        const from = lit + HOLD_MS;
+        later(from, lights.flicker);
+        flickered = performance.now() + from + FLICKER_MS;
+        return lit;
+      },
+    );
     return () => {
       stop();
       for (const timer of timers) window.clearTimeout(timer);
@@ -164,7 +176,8 @@ function Wait({ isFirst }: { isFirst: boolean }) {
 /** Sends the letters off, one after the other. */
 function letGo(): Animation[] {
   const screen = { width: window.innerWidth, height: window.innerHeight };
-  return wordOf().letters.flatMap((letter, i) => {
+  const { letters, o } = wordOf();
+  return letters.filter((letter) => letter !== o).flatMap((letter, i) => {
     const { x, y, width, height } = letter.getBoundingClientRect();
     if (!height) return []; // a browser too old for the sizes in `index.html` shows no letters
     const way = flight({ x, y, width, height }, i, screen);

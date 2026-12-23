@@ -129,7 +129,7 @@
     }
 
     .word__letter[data-letter='G'] {
-      animation: light-up 450ms 650ms ease-in-out forwards;
+      animation: light-up 400ms 500ms ease-in-out forwards;
     }
 
     .word__letter[data-letter='O'] {
@@ -150,25 +150,25 @@
     @container (max-aspect-ratio: 1) {
       .word__side,
       .word__letter {
-        --cap: min(38cqw, (44cqh - 24px) / 2.9);
+        --cap: min(38cqw, 12.2cqh);
       }
 
       .word__side {
         flex-direction: column;
         align-items: center;
-        gap: calc(0.17 * var(--cap));
+        gap: calc(0.28 * var(--cap));
         transform: translateX(-50%);
       }
 
       .word__side:first-child {
         top: auto;
         right: auto;
-        bottom: calc(56% + 0.67 * var(--cap));
+        bottom: calc(56% + 0.78 * var(--cap));
         left: 50%;
       }
 
       .word__side:last-child {
-        top: calc(44% + 0.67 * var(--cap));
+        top: calc(44% + 0.78 * var(--cap));
         left: 50%;
       }
     }

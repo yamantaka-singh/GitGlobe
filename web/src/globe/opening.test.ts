@@ -57,7 +57,7 @@ describe('the planet as the O of the word', () => {
     const cap = 2 * size * Math.min(w, h);
     // From the middle of the O: half of it, two letters and two gaps.
     if (w > h) expect(cx * w - 2.35 * cap).toBeGreaterThan(0);
-    else expect(cy * h - 2.82 * cap).toBeGreaterThan(0);
+    else expect(cy * h - 3.06 * cap).toBeGreaterThan(0.05 * h); // clear of a camera in the screen
     expect(cap).toBeGreaterThan(60);
   });
 });

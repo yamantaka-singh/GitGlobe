@@ -17,7 +17,7 @@ export interface View {
  * size. The letters are this high, `--cap` of `.word` in `index.html`: change both together.
  */
 export function inTheWord(w: number, h: number): View {
-  const cap = w > h ? Math.min(0.18 * w, 0.38 * h) : Math.min(0.38 * w, (0.44 * h - 24) / 2.9);
+  const cap = w > h ? Math.min(0.18 * w, 0.38 * h) : Math.min(0.38 * w, 0.122 * h);
   return { cx: 0.5, cy: 0.44, size: cap / 2 / Math.min(w, h) };
 }
 

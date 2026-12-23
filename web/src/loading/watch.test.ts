@@ -91,6 +91,21 @@ describe('watchLoad', () => {
     }
   });
 
+  it('says when the data is here, and gives the letters the time they ask for before the planet is made', () => {
+    vi.useFakeTimers();
+    const onData = vi.fn(() => 300);
+    const stop = watchLoad(() => {}, onData);
+    expect(onData).not.toHaveBeenCalled();
+    store().setCanOpen();
+    expect(onData).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(290);
+    expect(store().planetWanted).toBe(false);
+    vi.advanceTimersByTime(20);
+    expect(store().planetWanted).toBe(true);
+    stop();
+    vi.useRealTimers();
+  });
+
   it('says nothing more once it is stopped', () => {
     const onReady = vi.fn();
     const stop = watchLoad(onReady);

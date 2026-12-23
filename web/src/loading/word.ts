@@ -7,11 +7,8 @@ import type { Word } from './light';
 const word = (): HTMLElement | null => document.getElementById('word');
 
 export function wordOf(): Word {
-  const all = [...(word()?.querySelectorAll<HTMLElement>('.word__letter') ?? [])];
-  return {
-    letters: all.filter((letter) => letter.dataset.letter !== 'O'),
-    o: all.find((letter) => letter.dataset.letter === 'O') ?? null,
-  };
+  const letters = [...(word()?.querySelectorAll<HTMLElement>('.word__letter') ?? [])];
+  return { letters, o: letters.find((letter) => letter.dataset.letter === 'O') ?? null };
 }
 
 /** Shows the word, or takes it away at once. */

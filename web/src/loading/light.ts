@@ -6,70 +6,98 @@ const LIGHT: Keyframe[] = [{ opacity: UNLIT }, { opacity: 1 }];
 const SHARE_OF_SCRIPT = 0.95;
 const SHORTEST_MS = 650;
 const LONGEST_MS = 4000;
-/** L, B and E light up over the wait. Each takes this share of it, and the next one starts half-way through. */
-const EACH = 0.5;
-/** The O, and whatever is still dark when the map is here. */
-const ONE_MS = 300;
-/** How long the O takes to make way for the planet, and how long it waits until that can be seen. */
-const WAY_MS = 500;
-const WAY_AFTER_MS = 180;
+/** L, O, B and E light up over the wait. Each takes this share of it, and the next one starts half-way through. */
+const EACH = 0.4;
+/** Whatever is still dark when the map is here lights up within this time. */
+const FINISH_MS = 520;
+/**
+ * The O of a sign that is about to fail: a short dip, a long dark moment out of which it
+ * comes back in two steps, and light again. [milliseconds, light]
+ *
+ * Nowhere do more than three flashes fall into one second: more is not safe for everyone
+ * (WCAG 2.3.1).
+ */
+const FLICKER = [[0, 1], [45, 0.45], [130, 0.95], [430, 0.95], [465, 0.08], [600, 0.1], [640, 0.55], [760, 0.5], [800, 1], [1020, 1]] as const;
+/** And its end: it catches itself once more and goes out. */
+const END = [[0, 1], [30, 0.25], [90, 0.7], [130, 0.12], [210, 0.3], [380, 0]] as const;
+
+const lastOf = (steps: readonly (readonly [number, number])[]): number => steps[steps.length - 1]![0];
+/** How long the O flickers before it is lit again. */
+export const FLICKER_MS = lastOf(FLICKER);
 
 /** Milliseconds until the data is here, by the milliseconds until the first script ran: a slow line is slow for both. */
 export function expectedWait(untilScript: number): number {
   return Math.min(LONGEST_MS, Math.max(SHORTEST_MS, untilScript * SHARE_OF_SCRIPT));
 }
 
-/** The letters without the O, and the O: `wordOf` in `word.ts`. */
+/** GLOBE in `index.html`, its letters in order, and the O once more: `wordOf` in `word.ts`. */
 export interface Word {
   letters: readonly HTMLElement[];
   o: HTMLElement | null;
 }
 
 export interface Lights {
-  /** The map is here: the O lights up and completes the word. */
-  complete: () => void;
-  /** The O goes, and the planet is in its place. */
-  makeWay: () => void;
+  /** The map is here: what is still dark lights up now. Returns how many milliseconds that takes. */
+  complete: () => number;
+  /** The O flickers, and is lit again after `FLICKER_MS`. */
+  flicker: () => void;
+  /** The O goes out for good. */
+  goOut: () => void;
   stop: () => void;
 }
 
+const leftOf = (change: Animation): number =>
+  Math.max(0, Number(change.effect?.getComputedTiming().endTime ?? 0) - Number(change.currentTime ?? 0));
+
 /**
- * Lights L, B and E one after the other over the whole wait, and the O at the end. The page
- * lights the G itself, before any script. The word stands still: the page is at its busiest
- * now, and a letter that moved would stutter. Nobody sees a missing picture in a change of
- * light.
+ * Lights the letters in the order of the word, over the whole wait. The page itself lights
+ * the G, before any script, and the others follow it: they share one clock, so that no
+ * letter overtakes another.
+ *
+ * The word stands still: the page is at its busiest now, and a letter that moved would
+ * stutter. Nobody sees a missing picture in a change of light.
  */
 export function light({ letters, o }: Word, wait: number): Lights {
   const changes: Animation[] = [];
-  const change = (letter: HTMLElement | null, frames: Keyframe[], delay: number, duration: number) => {
-    if (letter) changes.push(letter.animate(frames, { delay, duration, easing: 'ease-in-out', fill: 'both' }));
+  const change = (letter: HTMLElement | null, frames: Keyframe[], delay: number, duration: number, easing: string) => {
+    if (letter) changes.push(letter.animate(frames, { delay, duration, easing, fill: 'both' }));
   };
-  letters.slice(1).forEach((letter, i) => change(letter, LIGHT, i * wait * (EACH / 2), wait * EACH));
+  const play = (steps: readonly (readonly [number, number])[]): void => {
+    const whole = lastOf(steps);
+    change(o, steps.map(([at, opacity]) => ({ opacity, offset: at / whole })), 0, whole, 'linear');
+  };
+  const first = letters[0]?.getAnimations()[0];
+  const each = wait * EACH;
+  // The L starts when the G has half of its time to go, as every other pair does.
+  const start = Math.max(0, (first ? leftOf(first) : 0) - each / 2);
+  letters.slice(1).forEach((letter, i) => change(letter, LIGHT, start + (i * each) / 2, each, 'ease-in-out'));
 
   return {
     complete() {
-      for (const running of changes) {
-        const left = Number(running.effect?.getComputedTiming().endTime ?? 0) - Number(running.currentTime ?? 0);
-        if (left > ONE_MS / 2) running.updatePlaybackRate(left / (ONE_MS / 2));
-      }
-      change(o, LIGHT, ONE_MS / 2, ONE_MS);
+      const running = first ? [first, ...changes] : changes;
+      const left = Math.max(0, ...running.map(leftOf));
+      // The same for all, or a later letter could be done before an earlier one.
+      const rate = Math.max(1, left / FINISH_MS);
+      if (rate > 1) for (const one of running) if (leftOf(one) > 0) one.updatePlaybackRate(rate);
+      return left / rate;
     },
-    makeWay: () => change(o, [{ opacity: 1 }, { opacity: 0 }], WAY_AFTER_MS, WAY_MS),
+    flicker: () => play(FLICKER),
+    goOut: () => play(END),
     stop() {
-      for (const running of changes) running.cancel();
+      for (const one of changes) one.cancel();
     },
   };
 }
 
 /** The whole word lit, without a change that anyone sees. */
-export function lightAll({ letters, o }: Word): Lights {
-  const all = o ? [...letters, o] : letters;
-  const changes = all.map((letter) => letter.animate(LIGHT, { duration: 0, fill: 'both' }));
+export function lightAll({ letters }: Word): Lights {
+  const changes = letters.map((letter) => letter.animate(LIGHT, { duration: 0, fill: 'both' }));
   return {
-    complete: () => {},
-    makeWay: () => {},
+    complete: () => 0,
+    flicker: () => {},
+    goOut: () => {},
     stop: () => {
-      for (const change of changes) change.cancel();
+      for (const one of changes) one.cancel();
     },
   };
 }
