@@ -44,7 +44,7 @@ export function FirstScreen() {
         <ul className="intro__team" aria-label="Made by">
           {PEOPLE.map((p) => (
             <li key={p.name}>
-              <img src={p.photo} alt="" width={36} height={36} />
+              <img src={p.photo} alt="" width={36} height={36} decoding="sync" />
               <div>
                 <span className="intro__name">{p.name}</span>
                 <a href={p.github} target="_blank" rel="noreferrer" aria-label={`${p.name} on GitHub`}>

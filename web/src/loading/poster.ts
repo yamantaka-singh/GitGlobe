@@ -31,6 +31,11 @@ export async function picturesReady(): Promise<void> {
   await Promise.race([ready, new Promise((resolve) => setTimeout(resolve, PATIENCE_MS))]);
 }
 
+/** Hides what lies under the pictures: from now on the map may be made there. */
+export function coverMap(): void {
+  root()?.classList.add('poster--on');
+}
+
 /** The map is there, in the same place and of the same size: the picture of it fades. Returns for how long. */
 export function fadePoster(): number {
   root()?.classList.add('poster--off');

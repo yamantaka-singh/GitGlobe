@@ -36,8 +36,8 @@ export function followAddress(): () => void {
 
   /** The address moved, or the map has just arrived: the map follows. */
   const read = () => {
-    // Until the planet comes forward there is no map to move. It is read again then.
-    if (!useGlobeStore.getState().revealed) return;
+    // Until the picture of the planet is gone, a moving map would show beside it. It is read again then.
+    if (!useGlobeStore.getState().settled) return;
     const place = readAddress(location.search, allNames(), sceneIndex.manifest);
     isEarly = place === null && projectAsked(location.search) !== null && !useGlobeStore.getState().namesSettled;
     if (isEarly) return;
@@ -49,7 +49,7 @@ export function followAddress(): () => void {
   };
 
   const unsubscribe = useGlobeStore.subscribe((state, prev) => {
-    if (state.revealed && !prev.revealed) read();
+    if (state.settled && !prev.settled) read();
     else if (isEarly && state.namesSettled) read();
     else if (state.selectedId !== prev.selectedId || state.topic !== prev.topic) write();
     // A project opened before its name arrived gets its address now, unless the visitor has gone Back since.

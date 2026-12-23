@@ -14,13 +14,6 @@ const RELOADED_KEY = 'gitglobe.reloaded';
 const RELOAD_AGAIN_AFTER = 60_000;
 
 /**
- * Safari and every browser on an iPhone. There the system moves the pictures of the show, and
- * not the process that the map keeps busy, so the map can be made meanwhile. It needs that:
- * the first time, making it takes these browsers some seconds.
- */
-const MOVES_APART = typeof window !== 'undefined' && 'GestureEvent' in window;
-
-/**
  * Reloads the page, unless it has just done so. Returns whether it does.
  *
  * Each deploy gives the files new names. For some seconds a visitor can get a page that
@@ -41,8 +34,9 @@ export function reloadOnce(now = Date.now()): boolean {
  * The loading screen, the first screen, and the map behind both.
  *
  * The map needs three.js and the whole interface, over a megabyte of code, and making it
- * keeps a phone busy for seconds. So everything up to the first screen does without it, and
- * the map is only made once the picture of the planet stands, or someone asks for it.
+ * keeps the page busy for up to some seconds. So everything up to the first screen does
+ * without it, and the map is only made once the picture of the planet stands. Not a moment
+ * earlier, also not in Safari: there the flicker is lost and the burst stands still.
  */
 export function Page() {
   const [trouble, setTrouble] = useState<Trouble | null>(findTrouble);
@@ -50,7 +44,6 @@ export function Page() {
   const [isLost, setIsLost] = useState(false);
   const isPossible = trouble === null;
   const isShown = useGlobeStore((s) => s.stage === 'still');
-  const isTime = useGlobeStore((s) => s.stage === 'still' || s.wantsMap || (s.stage === 'show' && MOVES_APART));
   const attempt = useGlobeStore((s) => s.loadAttempt);
 
   // The next start is a lighter one, or it would end in the same way.
@@ -83,8 +76,8 @@ export function Page() {
   if (isLost) return <NoMap cause="unloaded" />;
   return (
     <div className="page">
-      {map && isTime && <map.App onTrouble={setTrouble} />}
-      {map && isTime && (isShown || MOVES_APART) && <Handover key={attempt} />}
+      {map && isShown && <map.App onTrouble={setTrouble} />}
+      {map && isShown && <Handover key={attempt} />}
       {!isShown && <LoadingScreen />}
       <FirstScreen />
     </div>

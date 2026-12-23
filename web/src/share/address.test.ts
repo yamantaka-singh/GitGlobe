@@ -204,7 +204,7 @@ describe('followAddress', () => {
 
   it('adds one entry for each opening, and one for going home', () => {
     visit('');
-    store().setRevealed(true);
+    store().setSettled();
     goToProject(0);
     expect(document.title).toBe('react/react | GitGlobe');
     goToProject(0);
@@ -225,7 +225,7 @@ describe('followAddress', () => {
 
   it('shows the place of each entry on Back and Forward, and adds none', () => {
     visit('');
-    store().setRevealed(true);
+    store().setSettled();
     store().setEntered(true);
     goToProject(0);
     goToCluster(0);
@@ -245,7 +245,7 @@ describe('followAddress', () => {
 
   it('ends no flight in the place that was left', () => {
     visit('');
-    store().setRevealed(true);
+    store().setSettled();
     store().setEntered(true);
     goToCluster(0);
     goToProject(0); // not on this device's map, so there is nothing to fly to
@@ -260,7 +260,7 @@ describe('followAddress', () => {
 
   it('shows every region again when it follows an address', () => {
     visit('');
-    store().setRevealed(true);
+    store().setSettled();
     goToProject(0);
     goToRegion(0);
     expect(store().activeDomain).toBe(0);
@@ -271,7 +271,7 @@ describe('followAddress', () => {
   it('waits for the planet to come forward, then skips the first screen in the same step', () => {
     visit('?topic=kubernetes');
     expect([store().entered, store().topic]).toEqual([false, -1]);
-    store().setRevealed(true);
+    store().setSettled();
     expect([store().entered, store().topic, document.title]).toEqual([true, 0, 'Kubernetes neighbourhood | GitGlobe']);
     expect(camera.flyToDirections.mock.calls).toEqual([TOPIC_0]);
     expect(entries).toEqual(['/?topic=kubernetes']);
@@ -282,20 +282,20 @@ describe('followAddress', () => {
     store().setLoadError('no network');
     store().retryLoad();
     expect(store().entered).toBe(false);
-    store().setRevealed(true);
+    store().setSettled();
     expect([store().entered, store().selectedId]).toEqual([true, 1]);
   });
 
   it('corrects the case of a name without a new entry', () => {
     visit('?project=REACT/React&utm_source=x');
-    store().setRevealed(true);
+    store().setSettled();
     expect(store().selectedId).toBe(0);
     expect(entries).toEqual(['/?project=react/react']);
   });
 
   it('adds one entry for a project that is opened before its name arrives', () => {
     visit('');
-    store().setRevealed(true);
+    store().setSettled();
     goToProject(0);
     goToProject(3);
     expect(entries).toEqual(['/', '/?project=react/react']);
@@ -306,7 +306,7 @@ describe('followAddress', () => {
 
   it('waits for the name on Back, and does not go home in the meantime', () => {
     visit('?project=denoland/deno');
-    store().setRevealed(true);
+    store().setSettled();
     goToProject(0);
     travel(-1);
     expect(store().selectedId).toBe(0);
@@ -325,7 +325,7 @@ describe('followAddress', () => {
 
   it('shows the first screen for an address it does not know', () => {
     visit('?project=%3Cscript%3E');
-    store().setRevealed(true);
+    store().setSettled();
     expect([store().entered, store().selectedId, store().topic, document.title]).toEqual([false, -1, -1, HOME]);
     expect(entries).toEqual(['/?project=%3Cscript%3E']);
     expect(camera.reset).not.toHaveBeenCalled();
@@ -333,7 +333,7 @@ describe('followAddress', () => {
 
   it('stops when told to', () => {
     visit('');
-    store().setRevealed(true);
+    store().setSettled();
     stop();
     goToProject(0);
     entries = ['/?topic=kubernetes'];

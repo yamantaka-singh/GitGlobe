@@ -153,8 +153,8 @@ a few pictures of the real planet, and the browser itself moves them:
 2. `src/loading/show.ts` hands every move to the browser in one go: the O flickers, shakes,
    falls in on itself and bursts, and the planet comes forward. The code of the map loads
    meanwhile.
-3. When the picture of the planet stands, the map is made under it (`src/Page.tsx`). In
-   Safari that happens during the show, because there it disturbs nothing.
+3. When the picture of the planet stands, the map is made under it (`src/Page.tsx`). Not
+   earlier: in Safari, a page that is busy loses the flicker and stops the burst.
 4. Once the map is made and calm, the picture fades. Both lie in the same place:
    `firstScreen` in `src/globe/opening.ts` and `.poster__planet` in `index.html`.
 

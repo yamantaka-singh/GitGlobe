@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useState } from 'react';
 
 import { useGlobeStore } from '../store/useGlobeStore';
 import { light, lightingTime } from './light';
-import { fadePoster, picturesReady, posterOf } from './poster';
+import { coverMap, fadePoster, picturesReady, posterOf } from './poster';
 import { remember, standStill } from './seen';
 import { BANG_MS, play, SHOW_MS } from './show';
 import { watchLoad } from './watch';
@@ -31,6 +31,7 @@ export function LoadingScreen() {
 
     const start = () => {
       if (isStopped) return;
+      coverMap();
       takeBack = play(word, posterOf());
       setStage('show');
       after(BANG_MS, remember);

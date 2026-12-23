@@ -51,7 +51,7 @@
   <!-- Before the first paint: whoever has seen the word burst, or wants no motion, gets the first
        screen at once. `src/loading/seen.ts` reads the class. `public/_headers` allows this one
        script by its fingerprint: `head.test.ts` says what that is when it changes. -->
-  <script>try{(localStorage.getItem('gitglobe.seen')||matchMedia('(prefers-reduced-motion: reduce)').matches)&&document.documentElement.classList.add('seen')}catch{}</script>
+  <script>try{(matchMedia('(prefers-reduced-motion: reduce)').matches||localStorage.getItem('gitglobe.seen'))&&document.documentElement.classList.add('seen')}catch{}</script>
   <!-- The words in #root, for a visitor the script never reaches. -->
   <style>
     /* Dark until the script is here, with the words of `loading/LoadingScreen.tsx`. */
@@ -113,6 +113,12 @@
       display: none;
     }
 
+    /* From the show on the map may be under it, half made. */
+    .poster--on,
+    .seen .poster {
+      background: #050706;
+    }
+
     .poster--off {
       visibility: hidden;
       opacity: 0;
@@ -159,7 +165,7 @@
       opacity: 1;
     }
 
-    .seen .poster__bare,
+    /* The bare ball stays under the finished one, which may still be on its way. */
     .seen .poster__rifts {
       display: none;
     }
@@ -346,17 +352,17 @@
   <div id="poster" class="poster" aria-hidden="true">
     <picture>
       <source media="(orientation: portrait)" srcset="/src/loading/pictures/sky-tall.webp" />
-      <img class="poster__sky" src="/src/loading/pictures/sky-wide.webp" alt="" fetchpriority="high" />
+      <img class="poster__sky" src="/src/loading/pictures/sky-wide.webp" alt="" fetchpriority="high" decoding="sync" />
     </picture>
     <div class="poster__planet">
-      <img class="poster__bare" src="/src/loading/pictures/planet-bare.webp" alt="" fetchpriority="high" />
+      <img class="poster__bare" src="/src/loading/pictures/planet-bare.webp" alt="" fetchpriority="high" decoding="sync" />
       <picture>
         <source media="(orientation: portrait)" srcset="/src/loading/pictures/planet-rifts-tall.webp" />
         <img class="poster__rifts" src="/src/loading/pictures/planet-rifts-wide.webp" alt="" />
       </picture>
       <picture>
         <source media="(orientation: portrait)" srcset="/src/loading/pictures/planet-full-tall.webp" />
-        <img class="poster__full" src="/src/loading/pictures/planet-full-wide.webp" alt="" fetchpriority="high" />
+        <img class="poster__full" src="/src/loading/pictures/planet-full-wide.webp" alt="" fetchpriority="high" decoding="sync" />
       </picture>
     </div>
   </div>

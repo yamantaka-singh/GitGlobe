@@ -45,6 +45,11 @@ describe('whether the burst has been seen', () => {
     expect(hasSeen()).toBe(true);
   });
 
+  it('is yes for a visitor who wants no motion, also where nothing can be stored', () => {
+    browser({ wantsNoMotion: true, storesNothing: true }).open();
+    expect(hasSeen()).toBe(true);
+  });
+
   it('is no, and no error, in a browser that stores nothing', () => {
     const { open } = browser({ storesNothing: true });
     expect(open).not.toThrow();
