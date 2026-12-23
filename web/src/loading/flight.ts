@@ -24,7 +24,12 @@ const SWING = 0.3;
 const TURN = 40;
 /** It shines until this share of the way, and then goes out. */
 const SHINES = 0.78;
-const FRAMES = 24;
+const FRAMES = 60;
+/** The burst knocks a letter away from the planet: this far, in heights of the letter, and this fast. */
+const KNOCK = 0.36;
+const KNOCK_SHARE = 0.045;
+/** Where the O was, as a share of the height: `.word` in `index.html`. */
+const MIDDLE = 0.44;
 
 const softly = (t: number): number => (1 - Math.cos(Math.PI * t)) / 2;
 const round = (n: number, by = 100): number => Math.round(n * by) / by;
@@ -41,12 +46,18 @@ export function flight(from: Box, letter: number, screen: { width: number; heigh
   const viaX = within(x + dx / 2 + dy * SWING, screen.width) - x;
   const viaY = within(y + dy / 2 - dx * SWING, screen.height) - y;
   const star = STAR_SIZE / from.height;
+  const awayX = x - screen.width / 2;
+  const awayY = y - MIDDLE * screen.height;
+  const away = Math.hypot(awayX, awayY) || 1;
+  // The same for all, or the inner letters would be thrown into the outer ones.
+  const knock = KNOCK * from.height;
   return Array.from({ length: FRAMES + 1 }, (_, i) => {
     const time = i / FRAMES;
     const way = softly(time);
     const left = 2 * way * (1 - way);
-    const moveX = left * viaX + way * way * dx;
-    const moveY = left * viaY + way * way * dy;
+    const knocked = knock * (1 - Math.exp(-time / KNOCK_SHARE)) * (1 - way);
+    const moveX = within(x + left * viaX + way * way * dx + (knocked * awayX) / away, screen.width) - x;
+    const moveY = within(y + left * viaY + way * way * dy + (knocked * awayY) / away, screen.height) - y;
     return {
       transform: `translate(${round(moveX)}px, ${round(moveY)}px) rotate(${round(TURN * way)}deg) scale(${round(star ** way, 1e5)})`,
       opacity: time <= SHINES ? 1 : round((1 - time) / (1 - SHINES)),

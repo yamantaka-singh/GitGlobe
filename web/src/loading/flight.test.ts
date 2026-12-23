@@ -33,6 +33,13 @@ describe.each([['wide', E_WIDE, WIDE], ['tall', E_TALL, TALL]] as const)('a lett
     expect(frames.at(-1)!.opacity).toBe(0);
   });
 
+  it('is knocked away from the planet at once, before it drifts off', () => {
+    const middle = { x: screen.width / 2, y: 0.44 * screen.height };
+    const awayAt = ([dx, dy]: number[]) => Math.hypot(from.x + from.width / 2 + dx! - middle.x, from.y + from.height / 2 + dy! - middle.y);
+    const soon = Math.ceil(frames.length * 0.08);
+    expect(awayAt(ways[soon]!) - awayAt(ways[0]!)).toBeGreaterThan(0.1 * from.height);
+  });
+
   it('stays on the screen', () => {
     for (const [dx, dy] of ways) {
       const x = from.x + from.width / 2 + dx!;
@@ -47,6 +54,15 @@ describe.each([['wide', E_WIDE, WIDE], ['tall', E_TALL, TALL]] as const)('a lett
   it('changes only what the graphics chip can move by itself', () => {
     for (const frame of frames) expect(Object.keys(frame).sort()).toEqual(['opacity', 'transform']);
   });
+});
+
+it('does not throw the inner letters into the outer ones', () => {
+  const boxes = [{ x: 110, y: 270, width: 262, height: 259 }, { x: 405, y: 270, width: 150, height: 259 }];
+  const [g, l] = boxes.map((box, i) => flight(box, i, WIDE).map((frame) => numbers(frame.transform)));
+  for (let i = 0; i < 8; i++) {
+    const gap = boxes[1]!.x + l![i]![0]! - (boxes[0]!.x + boxes[0]!.width + g![i]![0]!);
+    expect(gap).toBeGreaterThan(15);
+  }
 });
 
 describe('the word in the page', () => {

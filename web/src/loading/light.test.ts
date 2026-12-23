@@ -100,7 +100,7 @@ describe('light', () => {
     const lights = light(elements, 900);
     const before = [...o.changes];
     lights.flicker();
-    lights.goOut();
+    lights.charge();
     const parts = o.changes.slice(before.length);
     const glow = (frame: Keyframe) => Number(frame.opacity) ** 2.2;
     let from = 0;
@@ -114,11 +114,12 @@ describe('light', () => {
     return { falls, parts, whole: from };
   }
 
-  it('flickers the O unevenly, and puts it out in the end', () => {
+  it('flickers the O unevenly, and has it draw breath before it bursts', () => {
     const { falls, parts, whole } = flashes();
-    expect(whole).toBeGreaterThan(1200);
+    expect(whole).toBeGreaterThan(1100);
     expect(parts[0]!.frames.at(-1)!.opacity).toBe(1); // it stays lit until the planet is there
-    expect(parts[1]!.frames.at(-1)!.opacity).toBe(0);
+    expect(Math.min(...parts[1]!.frames.map((frame) => Number(frame.opacity)))).toBeLessThan(0.3);
+    expect(parts[1]!.frames.at(-1)!.opacity).toBe(1);
     const gaps = falls.slice(1).map((at, i) => at - falls[i]!);
     expect(Math.max(...gaps)).toBeGreaterThan(3 * Math.min(...gaps));
   });
@@ -133,7 +134,7 @@ describe('light', () => {
     const lights = light(elements, 900);
     lights.complete();
     lights.flicker();
-    lights.goOut();
+    lights.charge();
     lights.stop();
     for (const { changes } of all)
       for (const change of changes) {

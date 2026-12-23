@@ -11,19 +11,23 @@ const EACH = 0.4;
 /** Whatever is still dark when the map is here lights up within this time. */
 const FINISH_MS = 520;
 /**
- * The O of a sign that is about to fail: a short dip, a long dark moment out of which it
- * comes back in two steps, and light again. [milliseconds, light]
+ * The O of a sign that is about to fail: two quick dips, a while of nothing, and then a long
+ * dark moment out of which it comes back in two steps. [milliseconds, light]
  *
  * Nowhere do more than three flashes fall into one second: more is not safe for everyone
  * (WCAG 2.3.1).
  */
-const FLICKER = [[0, 1], [45, 0.45], [130, 0.95], [430, 0.95], [465, 0.08], [600, 0.1], [640, 0.55], [760, 0.5], [800, 1], [1020, 1]] as const;
-/** And its end: it catches itself once more and goes out. */
-const END = [[0, 1], [30, 0.25], [90, 0.7], [130, 0.12], [210, 0.3], [380, 0]] as const;
+const FLICKER = [
+  [0, 1], [45, 0.4], [85, 0.95], [140, 0.15], [190, 0.2], [230, 1], [600, 1],
+  [620, 0.06], [830, 0.1], [870, 0.6], [930, 0.55], [965, 1], [1040, 1],
+] as const;
+/** It draws breath, and is bright again at the moment it bursts: `burst.ts`. */
+const CHARGE = [[0, 1], [60, 0.2], [130, 0.2], [170, 1]] as const;
 
 const lastOf = (steps: readonly (readonly [number, number])[]): number => steps[steps.length - 1]![0];
 /** How long the O flickers before it is lit again. */
 export const FLICKER_MS = lastOf(FLICKER);
+export const CHARGE_MS = lastOf(CHARGE);
 
 /** Milliseconds until the data is here, by the milliseconds until the first script ran: a slow line is slow for both. */
 export function expectedWait(untilScript: number): number {
@@ -41,8 +45,8 @@ export interface Lights {
   complete: () => number;
   /** The O flickers, and is lit again after `FLICKER_MS`. */
   flicker: () => void;
-  /** The O goes out for good. */
-  goOut: () => void;
+  /** The O draws breath for `CHARGE_MS`, before it bursts. */
+  charge: () => void;
   stop: () => void;
 }
 
@@ -82,7 +86,7 @@ export function light({ letters, o }: Word, wait: number): Lights {
       return left / rate;
     },
     flicker: () => play(FLICKER),
-    goOut: () => play(END),
+    charge: () => play(CHARGE),
     stop() {
       for (const one of changes) one.cancel();
     },
@@ -95,7 +99,7 @@ export function lightAll({ letters }: Word): Lights {
   return {
     complete: () => 0,
     flicker: () => {},
-    goOut: () => {},
+    charge: () => {},
     stop: () => {
       for (const one of changes) one.cancel();
     },

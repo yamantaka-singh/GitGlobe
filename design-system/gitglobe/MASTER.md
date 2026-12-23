@@ -58,9 +58,10 @@ The values live in code. This file records the rules behind them.
 
 ## Motion
 
-- The loading screen is one word: GLOBE. It stands there from the first moment, like a sign that is not lit, and all round it is dark. G, L, B and E light up one after the other over the whole wait, and the O last, when the map can be shown. On an upright screen the word runs from top to bottom. No number is on the screen.
+- The loading screen is one word: GLOBE. It stands there from the first moment, like a sign that is not lit, and all round it is dark. The letters light up in their order over the whole wait. On an upright screen the word runs from top to bottom. No number is on the screen.
 - Nothing moves while the map loads. The page and the graphics chip are at their busiest then, and a letter that slides in would stutter. Nobody sees a missing picture in a change of light.
-- Only when the word is whole, the O turns into the bare planet, at the same size, and the sky comes up around it. Then the planet sets off. It comes forward slowly, with a soft start and a soft end, and the letters drift off round it, shrink, and end as stars. The rifts open and the lands come up while it moves, and the words follow.
+- When the word is whole, the O flickers like a sign that fails: unevenly, and never more than three times in a second, because more is not safe for everyone. The planet is made behind that.
+- Then the O bursts. It breaks into uneven pieces, a ring of fire runs outward, the sky is there at once, and the planet shoots out, past the size of the O. After the bang everything is slow: the planet comes forward with a soft end, and the letters, knocked aside, drift off round it, shrink, and end as stars. The rifts open and the lands come up while it moves, and the words follow.
 - Only someone who has to wait sees the word. When the browser has the map already, the first screen comes up at once with the finished planet.
 - The letters are drawn, not typed, so they do not wait for the typeface. Only light and, on the way out, place and size change: no canvas, no worker, no blur. Keep it that way, because a phone needs its one graphics chip for the planet.
 - If the load fails, the words about it take the place of the letters, at once.

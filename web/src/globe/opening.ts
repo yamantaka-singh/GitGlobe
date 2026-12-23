@@ -25,6 +25,19 @@ export function inTheWord(w: number, h: number): View {
 export const ARRIVAL_SECONDS = 2.8;
 export const OPENING_SECONDS = 1.7;
 
+/** The planet shoots out of the O in this time, from half its size to well past it. */
+const BURST_SECONDS = 0.24;
+const BURST_FROM = 0.42;
+const BURST_TO = 1.5;
+/** And this is how slowly it gives that lead back to the zoom, in seconds. */
+const LEAD_SECONDS = 0.62;
+
+/** What the burst adds to the size of the planet, `seconds` after it: as a factor, and 1 in the end. */
+function burstOut(seconds: number): number {
+  if (seconds < BURST_SECONDS) return BURST_FROM + (BURST_TO - BURST_FROM) * (1 - (1 - seconds / BURST_SECONDS) ** 3);
+  return 1 + (BURST_TO - 1) * Math.exp(-(((seconds - BURST_SECONDS) / LEAD_SECONDS) ** 2) / 2);
+}
+
 /** 0 to 1 over the arrival, with a soft start and a soft end. */
 export function arrivalEase(share: number): number {
   return (1 - Math.cos(Math.PI * Math.min(1, Math.max(0, share)))) / 2;
@@ -43,4 +56,10 @@ export function viewBetween(from: View, to: View, eased: number): View {
     cy: from.cy + (to.cy - from.cy) * eased,
     size: from.size ** (1 - eased) * to.size ** eased,
   };
+}
+
+/** Where the planet is, a share of the way from the word to the first screen: out with a bang, then slowly nearer. */
+export function arrivalView(from: View, to: View, share: number): View {
+  const view = viewBetween(from, to, arrivalEase(share));
+  return { ...view, size: view.size * burstOut(share * ARRIVAL_SECONDS) };
 }

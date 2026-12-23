@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { arrivalEase, inTheWord, openingEase, viewBetween } from './opening';
+import { ARRIVAL_SECONDS, arrivalEase, arrivalView, inTheWord, openingEase, viewBetween } from './opening';
 
 const steps = Array.from({ length: 101 }, (_, i) => i / 100);
 
@@ -31,7 +31,8 @@ describe('opening the map', () => {
 describe('the arrival of the planet', () => {
   const waiting = inTheWord(1440, 900);
   const first = { cx: 0.83, cy: 0.58, size: 0.6 };
-  const sizes = steps.map((t) => viewBetween(waiting, first, arrivalEase(t)).size);
+  const at = (share: number) => arrivalView(waiting, first, share);
+  const sizes = steps.map((t) => at(t).size);
 
   it('goes from the loading screen to the first screen, and stays in bounds when a frame comes late', () => {
     expect(arrivalEase(0)).toBe(0);
@@ -40,14 +41,23 @@ describe('the arrival of the planet', () => {
     expect(arrivalEase(-1)).toBe(0);
   });
 
-  it('only ever makes it bigger, with a soft start and a soft end', () => {
-    const grows = sizes.slice(1).map((size, i) => size / sizes[i]!);
-    for (const by of grows) {
-      expect(by).toBeGreaterThanOrEqual(1);
-      expect(by).toBeLessThan(1.025);
+  it('shoots out of the O at the start, past its size', () => {
+    expect(at(0).size).toBeLessThan(0.6 * waiting.size);
+    expect(at(0.25 / ARRIVAL_SECONDS).size).toBeGreaterThan(1.3 * waiting.size);
+  });
+
+  it('then gets bigger slowly and softly, and hardly falls back in between', () => {
+    const later = sizes.slice(12);
+    const by = later.slice(1).map((size, i) => size / later[i]!);
+    for (const step of by) {
+      expect(step).toBeGreaterThan(0.99);
+      expect(step).toBeLessThan(1.025);
     }
-    expect(grows[0]).toBeLessThan(1.001);
-    expect(grows.at(-1)).toBeLessThan(1.001);
+    expect(by.at(-1)).toBeCloseTo(1, 2);
+  });
+
+  it('ends just where the first screen has it', () => {
+    for (const key of ['cx', 'cy', 'size'] as const) expect(at(1)[key]).toBeCloseTo(first[key], 3);
   });
 });
 

@@ -3,7 +3,8 @@ import { useEffect, useLayoutEffect, useState } from 'react';
 import { ARRIVAL_SECONDS } from '../globe/opening';
 import { useGlobeStore } from '../store/useGlobeStore';
 import { flight } from './flight';
-import { expectedWait, FLICKER_MS, light, lightAll } from './light';
+import { burst } from './burst';
+import { CHARGE_MS, expectedWait, FLICKER_MS, light, lightAll } from './light';
 import { watchLoad } from './watch';
 import { showWord, wordOf } from './word';
 
@@ -11,15 +12,11 @@ import { showWord, wordOf } from './word';
 const SLOW_MS = 15_000;
 /** The whole word is seen for this long before the O starts to flicker. */
 const HOLD_MS = 120;
-/** The planet and the sky come up this long after the O starts to go out. */
-const COMES_UP_MS = 110;
-/** The planet has this long in the place of the O before it sets off. */
-const STANDS_MS = 420;
 /** The wait after "Try again", which says nothing about the line. */
 const NEXT_WAIT_MS = 1200;
 /** How long a letter is on its way into the sky, and how long after the one before it leaves. */
-const FLIGHT_MS = 1900;
-const FOLLOWS_MS = 80;
+const FLIGHT_MS = 2000;
+const FOLLOWS_MS = 25;
 const GONE_MS = FLIGHT_MS + FOLLOWS_MS * 3;
 /** `.loading--quick` in the stylesheet: how long the dark takes to clear. */
 const CLEAR_MS = 250;
@@ -32,8 +29,8 @@ const DARK_MS = 1200;
 /**
  * GLOBE stands in the dark from the first moment (`index.html`), and nothing of it is lit.
  * The letters light up in their order as the map loads. When it is here, the O flickers and
- * goes out, and the planet is in its place with the sky around it. The planet comes forward
- * into the first screen, and the letters drift off and end as stars.
+ * bursts, and the planet shoots out of it. Then that comes forward slowly into the first
+ * screen, and the letters, knocked aside, drift off and end as stars.
  *
  * Someone who does not have to wait does not see it. "Try again" starts it over.
  */
@@ -109,9 +106,11 @@ function Wait({ isFirst }: { isFirst: boolean }) {
           return;
         }
         const out = Math.max(0, flickered - performance.now());
-        later(out, lights.goOut);
-        later(out + COMES_UP_MS, () => setIsWhole(true));
-        later(out + COMES_UP_MS + STANDS_MS, () => setRevealed(true));
+        later(out, lights.charge);
+        later(out + CHARGE_MS, () => {
+          setIsWhole(true);
+          setRevealed(true);
+        });
       },
       () => {
         const lit = lights.complete();
@@ -142,9 +141,12 @@ function Wait({ isFirst }: { isFirst: boolean }) {
   useLayoutEffect(() => {
     if (!isRevealed) return;
     const { reducedMotion, setSettled } = useGlobeStore.getState();
+    const { o } = wordOf();
+    const clear = !reducedMotion && o ? burst(o) : () => {};
     const ways = reducedMotion ? [] : letGo();
     const gone = window.setTimeout(() => {
       showWord(false);
+      clear();
       setIsGone(true);
     }, reducedMotion ? 0 : GONE_MS);
     // Heavy work waits until the planet stands.
@@ -152,6 +154,7 @@ function Wait({ isFirst }: { isFirst: boolean }) {
     return () => {
       window.clearTimeout(gone);
       window.clearTimeout(settled);
+      clear();
       for (const way of ways) way.cancel();
     };
   }, [isRevealed]);

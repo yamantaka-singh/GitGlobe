@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import * as THREE from 'three';
 
 import { useGlobeStore } from '../store/useGlobeStore';
-import { ARRIVAL_SECONDS, arrivalEase, inTheWord, OPENING_SECONDS, openingEase, type View, viewBetween } from './opening';
+import { ARRIVAL_SECONDS, arrivalView, inTheWord, OPENING_SECONDS, openingEase, type View, viewBetween } from './opening';
 
 /**
  * Values that move, shared by every material on the globe.
@@ -105,9 +105,9 @@ interface Move {
   seconds: number;
   /** A frame that comes later than this many seconds counts as this long. */
   maxStep: number;
-  ease: (share: number) => number;
+  view: (from: View, to: View, share: number) => View;
   /** Moves the camera along, where the move needs that. */
-  dolly?: (eased: number) => void;
+  dolly?: (share: number) => void;
 }
 
 /** The move into the first screen, or from there to the map, while it lasts. */
@@ -133,8 +133,8 @@ export function startOpening(distance: number, camera: THREE.PerspectiveCamera, 
     share: 0,
     seconds: OPENING_SECONDS,
     maxStep: 0.05,
-    ease: openingEase,
-    dolly,
+    view: (from, to, share) => viewBetween(from, to, openingEase(share)),
+    dolly: (share) => dolly(openingEase(share)),
   };
 }
 
@@ -218,20 +218,19 @@ export function useFraming() {
       const { cx, cy, scale } = targetFrame(w, h);
       const from = { cx: cur.cx, cy: cur.cy, size: cur.scale * seen };
       // A slow phone has to be there on time too: heavy work waits for the end of it.
-      opening = { from, to: { cx, cy, size: scale * seen }, share: 0, seconds: ARRIVAL_SECONDS, maxStep: 0.12, ease: arrivalEase };
+      opening = { from, to: { cx, cy, size: scale * seen }, share: 0, seconds: ARRIVAL_SECONDS, maxStep: 0.12, view: arrivalView };
     }
     hasArrived = revealed;
     if (opening) {
       // The camera is where the last frame sent it, so the size goes with that.
-      const { from, to, ease: easeOf } = opening;
-      const view = viewBetween(from, to, easeOf(opening.share));
+      const view = opening.view(opening.from, opening.to, opening.share);
       cur.cx = view.cx;
       cur.cy = view.cy;
       cur.scale = view.size / seen;
       if (opening.share >= 1) opening = null;
       else {
         opening.share = Math.min(1, opening.share + Math.min(delta, opening.maxStep) / opening.seconds);
-        opening.dolly?.(easeOf(opening.share));
+        opening.dolly?.(opening.share);
       }
     } else {
       const t = targetFrame(w, h);

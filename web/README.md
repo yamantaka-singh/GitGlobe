@@ -156,8 +156,9 @@ before and after the map began to open with less:
 The opening needs about 1.2 MB of the 5.9 MB in all.
 
 These times still held the breaking glass that the loading screen used to be. Its four
-blows took about two seconds after the data was there. Now the O lights up and turns
-into the planet, which takes 0.9 seconds, and then the planet sets off. The word itself is in `index.html`, so it
+blows took about two seconds after the data was there. Now the letters
+that are still dark light up within half a second, the O flickers for one more while the
+planet is made, and bursts. The word itself is in `index.html`, so it
 is there with the page.
 
 **Again.** When the browser has the map already, as after a normal refresh, there is no
@@ -239,9 +240,10 @@ src/                tests sit beside what they test
   index.css         colours, type and layout of the interface
   people.ts         who made GitGlobe
   loading/
-    LoadingScreen.tsx  GLOBE: lights the letters, turns the O into the planet, lets them go
+    LoadingScreen.tsx  GLOBE: lights the letters, bursts the O, lets the others go
     word.ts         gets at the word, which stands in index.html
-    light.ts        lights the letters one after the other over the wait
+    light.ts        lights the letters in order over the wait, and flickers the O
+    burst.ts        the pieces of the O, and the ring of fire
     flight.ts       the way of a letter into the sky
     cached.ts       whether the browser had the files already
     watch.ts        follows the load, and says when the map can be shown
