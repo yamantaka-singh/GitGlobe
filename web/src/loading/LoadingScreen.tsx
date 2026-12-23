@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { ARRIVAL_SECONDS } from '../globe/opening';
 import { useGlobeStore } from '../store/useGlobeStore';
 import { flight } from './flight';
-import { burst } from './burst';
-import { CHARGE_MS, expectedWait, FLICKER_MS, light, lightAll } from './light';
+import { BUILD_UP_MS, buildUp } from './buildUp';
+import { type Burst, layBurst } from './burst';
+import { expectedWait, FLICKER_MS, light, lightAll } from './light';
 import { watchLoad } from './watch';
 import { showWord, wordOf } from './word';
 
@@ -28,8 +29,8 @@ const DARK_MS = 1200;
 
 /**
  * GLOBE stands in the dark from the first moment (`index.html`), and nothing of it is lit.
- * The letters light up in their order as the map loads. When it is here, the O flickers and
- * bursts, and the planet shoots out of it. Then that comes forward slowly into the first
+ * The letters light up in their order as the map loads. When it is here, the O flickers,
+ * shakes, falls in on itself and bursts, and the planet shoots out of it. Then that comes forward slowly into the first
  * screen, and the letters, knocked aside, drift off and end as stars.
  *
  * Someone who does not have to wait does not see it. "Try again" starts it over.
@@ -88,6 +89,9 @@ function Wait({ isFirst }: { isFirst: boolean }) {
   const [isWhole, setIsWhole] = useState(false);
   const [isGone, setIsGone] = useState(false);
   const [isLong, setIsLong] = useState(false);
+  /** Takes back the shaking of the word. */
+  const settle = useRef(() => {});
+  const burst = useRef<Burst | null>(null);
 
   useLayoutEffect(() => {
     const { reducedMotion, setRevealed } = useGlobeStore.getState();
@@ -106,8 +110,12 @@ function Wait({ isFirst }: { isFirst: boolean }) {
           return;
         }
         const out = Math.max(0, flickered - performance.now());
-        later(out, lights.charge);
-        later(out + CHARGE_MS, () => {
+        later(out, () => {
+          const word = wordOf();
+          settle.current = buildUp(word);
+          burst.current = word.o && layBurst(word.o);
+        });
+        later(out + BUILD_UP_MS, () => {
           setIsWhole(true);
           setRevealed(true);
         });
@@ -125,6 +133,8 @@ function Wait({ isFirst }: { isFirst: boolean }) {
     return () => {
       stop();
       for (const timer of timers) window.clearTimeout(timer);
+      settle.current();
+      burst.current?.clear();
       lights.stop();
     };
   }, [isFirst]);
@@ -141,12 +151,12 @@ function Wait({ isFirst }: { isFirst: boolean }) {
   useLayoutEffect(() => {
     if (!isRevealed) return;
     const { reducedMotion, setSettled } = useGlobeStore.getState();
-    const { o } = wordOf();
-    const clear = !reducedMotion && o ? burst(o) : () => {};
+    settle.current(); // before the letters are measured
+    burst.current?.go();
     const ways = reducedMotion ? [] : letGo();
     const gone = window.setTimeout(() => {
       showWord(false);
-      clear();
+      burst.current?.clear();
       setIsGone(true);
     }, reducedMotion ? 0 : GONE_MS);
     // Heavy work waits until the planet stands.
@@ -154,7 +164,6 @@ function Wait({ isFirst }: { isFirst: boolean }) {
     return () => {
       window.clearTimeout(gone);
       window.clearTimeout(settled);
-      clear();
       for (const way of ways) way.cancel();
     };
   }, [isRevealed]);

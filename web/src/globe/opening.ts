@@ -38,6 +38,12 @@ function burstOut(seconds: number): number {
   return 1 + (BURST_TO - 1) * Math.exp(-(((seconds - BURST_SECONDS) / LEAD_SECONDS) ** 2) / 2);
 }
 
+/**
+ * Where the burst throws the planet, in radii of the O: up and to the right, to the heavy side
+ * of the fire (`HEAVY` in `loading/burst.ts`). It gives that back as slowly as its lead in size.
+ */
+const THROW = { x: 0.3, y: -0.26 };
+
 /** 0 to 1 over the arrival, with a soft start and a soft end. */
 export function arrivalEase(share: number): number {
   return (1 - Math.cos(Math.PI * Math.min(1, Math.max(0, share)))) / 2;
@@ -58,8 +64,19 @@ export function viewBetween(from: View, to: View, eased: number): View {
   };
 }
 
-/** Where the planet is, a share of the way from the word to the first screen: out with a bang, then slowly nearer. */
-export function arrivalView(from: View, to: View, share: number): View {
+/**
+ * Where the planet is, a share of the way from the word to the first screen: out with a bang,
+ * then slowly nearer. `aspect`: the width of the screen by its height.
+ */
+export function arrivalView(from: View, to: View, share: number, aspect: number): View {
   const view = viewBetween(from, to, arrivalEase(share));
-  return { ...view, size: view.size * burstOut(share * ARRIVAL_SECONDS) };
+  const seconds = share * ARRIVAL_SECONDS;
+  const out = burstOut(seconds);
+  // 0 in the O, 1 when it is furthest out, and 0 in the end.
+  const thrown = seconds < BURST_SECONDS ? (out - BURST_FROM) / (BURST_TO - BURST_FROM) : (out - 1) / (BURST_TO - 1);
+  return {
+    cx: view.cx + THROW.x * from.size * Math.min(1, 1 / aspect) * thrown,
+    cy: view.cy + THROW.y * from.size * Math.min(1, aspect) * thrown,
+    size: view.size * out,
+  };
 }

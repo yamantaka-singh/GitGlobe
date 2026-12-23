@@ -158,7 +158,7 @@ The opening needs about 1.2 MB of the 5.9 MB in all.
 These times still held the breaking glass that the loading screen used to be. Its four
 blows took about two seconds after the data was there. Now the letters
 that are still dark light up within half a second, the O flickers for one more while the
-planet is made, and bursts. The word itself is in `index.html`, so it
+planet is made, shakes for almost another, and bursts. The word itself is in `index.html`, so it
 is there with the page.
 
 **Again.** When the browser has the map already, as after a normal refresh, there is no
@@ -243,7 +243,8 @@ src/                tests sit beside what they test
     LoadingScreen.tsx  GLOBE: lights the letters, bursts the O, lets the others go
     word.ts         gets at the word, which stands in index.html
     light.ts        lights the letters in order over the wait, and flickers the O
-    burst.ts        the pieces of the O, and the ring of fire
+    buildUp.ts      the O before it bursts: it shakes, cracks and falls in on itself
+    burst.ts        the burst of the O: splinters, dust and streaks, all of it uneven
     flight.ts       the way of a letter into the sky
     cached.ts       whether the browser had the files already
     watch.ts        follows the load, and says when the map can be shown

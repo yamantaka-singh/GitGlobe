@@ -218,7 +218,7 @@ export function useFraming() {
       const { cx, cy, scale } = targetFrame(w, h);
       const from = { cx: cur.cx, cy: cur.cy, size: cur.scale * seen };
       // A slow phone has to be there on time too: heavy work waits for the end of it.
-      opening = { from, to: { cx, cy, size: scale * seen }, share: 0, seconds: ARRIVAL_SECONDS, maxStep: 0.12, view: arrivalView };
+      opening = { from, to: { cx, cy, size: scale * seen }, share: 0, seconds: ARRIVAL_SECONDS, maxStep: 0.12, view: (a, b, share) => arrivalView(a, b, share, w / h) };
     }
     hasArrived = revealed;
     if (opening) {

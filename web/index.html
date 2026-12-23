@@ -81,6 +81,7 @@
       z-index: 13;
       overflow: hidden;
       container-type: size;
+      transform-origin: 50% 44%;
       pointer-events: none;
       /* Not at once: the script takes it away when the browser had the map already. */
       animation: come-up 300ms 350ms backwards;
@@ -147,24 +148,28 @@
       stroke-width: 17;
     }
 
-    /* What the O breaks into: `src/loading/burst.ts`. */
-    .word__piece {
+    /* The cracks in the O before it bursts: `src/loading/buildUp.ts`. */
+    .word__crack {
       position: absolute;
+      inset: 0;
     }
 
-    .word__piece svg {
+    .word__letter .word__crack svg {
+      fill: #ff6a1f;
+      stroke: none;
+    }
+
+    /* What the O bursts into: `src/loading/burst.ts`. */
+    .word__bit {
+      position: absolute;
+      opacity: 0;
+      will-change: transform, opacity;
+    }
+
+    .word__bit svg {
       display: block;
       width: 100%;
       height: 100%;
-      overflow: visible;
-      fill: none;
-      stroke: #f6f2ea;
-      stroke-width: 17;
-    }
-
-    .word__fire {
-      stroke: #ff9152;
-      stroke-width: 3;
     }
 
     @container (max-aspect-ratio: 1) {

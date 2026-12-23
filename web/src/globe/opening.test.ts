@@ -31,7 +31,7 @@ describe('opening the map', () => {
 describe('the arrival of the planet', () => {
   const waiting = inTheWord(1440, 900);
   const first = { cx: 0.83, cy: 0.58, size: 0.6 };
-  const at = (share: number) => arrivalView(waiting, first, share);
+  const at = (share: number) => arrivalView(waiting, first, share, 1440 / 900);
   const sizes = steps.map((t) => at(t).size);
 
   it('goes from the loading screen to the first screen, and stays in bounds when a frame comes late', () => {
