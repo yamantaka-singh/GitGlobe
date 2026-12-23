@@ -1,3 +1,5 @@
+import { cellOf, nearbyOf, unitsOf } from '../tile/gather';
+
 /**
  * Which land is where.
  *
@@ -22,12 +24,10 @@ export interface Plates {
 export function bakePlates(clusters: ReadonlyArray<{ domain: number; theta: number; phi: number }>): Plates {
   const owner = new Uint8Array(PLATE_W * PLATE_H);
   const inside = new Uint8Array(PLATE_W * PLATE_H).fill(255);
-  const n = clusters.length;
-  const at = new Float32Array(n * 3);
-  clusters.forEach(({ theta, phi }, i) => {
-    const s = Math.sin(theta);
-    at.set([s * Math.cos(phi), Math.cos(theta), s * Math.sin(phi)], i * 3);
-  });
+  const at = unitsOf(clusters);
+  // A border counts up to this far, and it lies half-way between the nearest centre and the
+  // nearest one of another region. Whatever is further away than that decides nothing.
+  const nearby = nearbyOf(at, 2 * INLAND);
   const region = Uint8Array.from(clusters, (c) => c.domain);
   const regions = Math.max(0, ...region) + 1;
   const best = new Float32Array(regions);
@@ -43,7 +43,9 @@ export function bakePlates(clusters: ReadonlyArray<{ domain: number; theta: numb
 
       // The nearest centre of every region, as a cosine: larger is nearer.
       best.fill(-1);
-      for (let c = 0; c < n; c++) {
+      const close = nearby[cellOf(theta, phi)]!;
+      for (let i = 0; i < close.length; i++) {
+        const c = close[i]!;
         const d = px * at[c * 3] + py * at[c * 3 + 1] + pz * at[c * 3 + 2];
         if (d > best[region[c]]) best[region[c]] = d;
       }

@@ -10,7 +10,7 @@ export interface DownloadOptions {
   signal?: AbortSignal;
   /** Unpacked bytes as they arrive; negative when an attempt is dropped. */
   onBytes?: (delta: number) => void;
-  /** Try `<url>.gz` first. */
+  /** Try the packed copy first, the file's name with `.gz`. */
   packed?: boolean;
 }
 
@@ -25,7 +25,9 @@ const ATTEMPTS = 3;
 /** The wait before the second attempt. The one before the third is twice as long. */
 const RETRY_MS = 500;
 
-const fileOf = (url: string) => url.slice(url.lastIndexOf('/') + 1);
+const pathOf = (url: string) => url.split('?')[0]!;
+const fileOf = (url: string) => pathOf(url).slice(pathOf(url).lastIndexOf('/') + 1);
+const packedOf = (url: string) => `${pathOf(url)}.gz${url.slice(pathOf(url).length)}`;
 
 export class HttpError extends Error {
   override readonly name = 'HttpError';
@@ -193,7 +195,7 @@ const isWorthRetrying = (error: unknown) =>
 
 export async function download(url: string, options: DownloadOptions = {}): Promise<ArrayBuffer> {
   const { signal, packed } = options;
-  let source = packed && typeof DecompressionStream !== 'undefined' ? `${url}.gz` : url;
+  let source = packed && typeof DecompressionStream !== 'undefined' ? packedOf(url) : url;
 
   for (let tries = 1; ; ) {
     if (signal?.aborted) throw abortError();

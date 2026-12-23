@@ -12,10 +12,10 @@ export const quietMoment = (): Promise<void> =>
   });
 
 /** Runs `work` over 0 up to `count`, `size` at a time. */
-export async function inSteps(count: number, size: number, work: (from: number, to: number) => void): Promise<void> {
+export async function inSteps(count: number, size: number, work: (from: number, to: number) => void | Promise<void>): Promise<void> {
   for (let from = 0; from < count; from += size) {
     await quietMoment();
-    work(from, Math.min(count, from + size));
+    await work(from, Math.min(count, from + size));
   }
 }
 

@@ -9,7 +9,7 @@ const WORDS_AFTER_MS = 850;
 /** After this long, someone who waits deserves a word about it. */
 const SLOW_MS = 1500;
 /** The address names a project or a topic, and leads straight to it. */
-const leadsOn = (): boolean => typeof location !== 'undefined' && /[?&](project|topic)=/.test(location.search);
+export const leadsOn = (): boolean => typeof location !== 'undefined' && /[?&](project|topic)=/.test(location.search);
 
 /**
  * The first screen: what this is, one button, and who made it. Or it says that the load

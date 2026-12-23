@@ -1,13 +1,31 @@
 // `vitest/config` re-exports vite's defineConfig with the `test` key typed.
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import type { Rollup } from 'vite';
 
 import { SITE_URL } from './src/pages/site';
 
+/** Changes with any of the tiles. The browser keeps a tile under this version for good. */
+function tilesVersion(): string {
+  const folder = new URL('./public/tiles/', import.meta.url);
+  if (!existsSync(folder)) return '';
+  const hash = createHash('sha256');
+  for (const name of readdirSync(folder).sort()) hash.update(name).update(readFileSync(new URL(name, folder)));
+  return hash.digest('hex').slice(0, 10);
+}
+const TILES_VERSION = tilesVersion();
+
 export default defineConfig({
   plugins: [
     react(),
+    {
+      // The dev server must not have old tiles kept, so there the addresses have no version.
+      name: 'tiles-version',
+      apply: 'build',
+      config: () => ({ define: { __TILES_VERSION__: JSON.stringify(TILES_VERSION) } }),
+    },
     {
       name: 'site-url',
       transformIndexHtml: {
@@ -25,7 +43,7 @@ export default defineConfig({
       transformIndexHtml: () =>
         ['manifest.json', 'band-0.bin.gz', 'band-1.bin.gz'].map((file) => ({
           tag: 'link',
-          attrs: { rel: 'preload', as: 'fetch', href: `/tiles/${file}`, crossorigin: 'anonymous', fetchpriority: 'low' },
+          attrs: { rel: 'preload', as: 'fetch', href: `/tiles/${file}?v=${TILES_VERSION}`, crossorigin: 'anonymous', fetchpriority: 'low' },
           injectTo: 'head' as const,
         })),
     },

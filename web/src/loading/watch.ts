@@ -9,7 +9,7 @@ const PATIENCE = 12;
 /** The graphics chip has this long to finish the planet. */
 const MAKE_MS = 8000;
 /** A phone that needs longer than this for the planet gets a lighter one. */
-const SLOW_PHONE_MS = 700;
+const SLOW_PHONE_MS = 1500;
 
 const isTouch = (): boolean => window.matchMedia('(pointer: coarse)').matches;
 

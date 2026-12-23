@@ -136,13 +136,20 @@ describe('the head of the page', () => {
   });
 
   it('asks early for the files that the map opens with, in the build only', () => {
-    const plugin = (config.plugins ?? []).flat().find((p) => p && 'name' in p && p.name === 'preload-opening');
+    const plugins = (config.plugins ?? []).flat();
+    const plugin = plugins.find((p) => p && 'name' in p && p.name === 'preload-opening');
     const { apply, transformIndexHtml } = plugin as unknown as { apply: string; transformIndexHtml: () => { attrs: Record<string, string> }[] };
     expect(apply).toBe('build');
     // `fetch` takes a preloaded file only if both ask in the same way.
+    const version = transformIndexHtml()[0]!.attrs.href!.split('?v=')[1];
+    expect(version).toMatch(/^[0-9a-f]{10}$/);
     expect(transformIndexHtml().map(({ attrs }) => attrs)).toEqual(
-      ['manifest.json', 'band-0.bin.gz', 'band-1.bin.gz'].map((name) => ({ rel: 'preload', as: 'fetch', href: `/tiles/${name}`, crossorigin: 'anonymous', fetchpriority: 'low' })),
+      ['manifest.json', 'band-0.bin.gz', 'band-1.bin.gz'].map((name) => ({ rel: 'preload', as: 'fetch', href: `/tiles/${name}?v=${version}`, crossorigin: 'anonymous', fetchpriority: 'low' })),
     );
+    // The code gets the same version, or it would ask for each of these files a second time.
+    const versions = plugins.find((p) => p && 'name' in p && p.name === 'tiles-version') as unknown as { apply: string; config: () => { define: Record<string, string> } };
+    expect(versions.apply).toBe('build');
+    expect(versions.config().define).toEqual({ __TILES_VERSION__: JSON.stringify(version) });
   });
 
   it('has no inline script but the data block and the one that the security policy names: `seen.test.ts`', () => {

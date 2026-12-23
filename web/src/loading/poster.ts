@@ -5,6 +5,8 @@
  * Safari does to save power.
  */
 const FADE_MS = 600;
+/** For someone who has asked for the map and waits. */
+const QUICK_FADE_MS = 150;
 /** A picture that is not here after this long is not worth the wait. */
 const PATIENCE_MS = 4000;
 
@@ -37,9 +39,12 @@ export function coverMap(): void {
 }
 
 /** The map is there, in the same place and of the same size: the picture of it fades. Returns for how long. */
-export function fadePoster(): number {
-  root()?.classList.add('poster--off');
-  return FADE_MS;
+export function fadePoster(isAwaited: boolean): number {
+  const ms = isAwaited ? QUICK_FADE_MS : FADE_MS;
+  const el = root();
+  if (el) el.style.transitionDuration = `${ms}ms`;
+  el?.classList.add('poster--off');
+  return ms;
 }
 
 /** Takes it away at once, for a device that has no map. */

@@ -3,7 +3,8 @@ import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 
 import { isLite } from '../perf/lite';
-import { drawCube } from './drawCube';
+import { cubePieces } from './drawCube';
+import { compiled, inBites, make } from './making';
 import { GALAXY, SPACE, rgbOf } from './palette';
 import { seeded } from './seeded';
 
@@ -161,8 +162,7 @@ function starGeometry() {
 
 /** Draws the galaxy into a cube map once. Its noise is too slow to run on every
     pixel of every frame. */
-function bakeGalaxy(gl: THREE.WebGLRenderer) {
-  const target = new THREE.WebGLCubeRenderTarget(cubeSize(), { type: THREE.HalfFloatType });
+async function bakeGalaxy(gl: THREE.WebGLRenderer, target: THREE.WebGLCubeRenderTarget, isGone: () => boolean): Promise<void> {
   const material = new THREE.ShaderMaterial({
     uniforms: {
       uSpace: color(SPACE),
@@ -185,10 +185,10 @@ function bakeGalaxy(gl: THREE.WebGLRenderer) {
   });
   const box = new THREE.BoxGeometry(2, 2, 2);
   const scene = new THREE.Scene().add(new THREE.Mesh(box, material));
-  drawCube(gl, target, scene);
+  await compiled(gl, scene, new THREE.PerspectiveCamera(), target);
+  await inBites(gl.getContext() as WebGL2RenderingContext, cubePieces(gl, target, scene), isGone);
   material.dispose();
   box.dispose();
-  return target;
 }
 
 /** Deep space behind the globe. It stays still: only the camera moves past it. */
@@ -197,7 +197,7 @@ export function Sky() {
   const dpr = useThree((s) => s.viewport.dpr);
 
   const { target, sky, stars, starMaterial } = useMemo(() => {
-    const baked = bakeGalaxy(gl);
+    const baked = new THREE.WebGLCubeRenderTarget(cubeSize(), { type: THREE.HalfFloatType });
     // Opaque materials, so three.js draws them before the globe and never sorts them.
     const far = { depthTest: false, depthWrite: false } as const;
     return {
@@ -225,7 +225,9 @@ export function Sky() {
         fragmentShader: STAR_FRAG,
       }),
     };
-  }, [gl]);
+  }, []);
+
+  useEffect(() => make((isGone) => bakeGalaxy(gl, target, isGone)), [gl, target]);
 
   useEffect(() => {
     starMaterial.uniforms.uPixelRatio.value = dpr;

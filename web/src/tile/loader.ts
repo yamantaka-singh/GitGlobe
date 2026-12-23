@@ -4,6 +4,7 @@ import { registerNames } from '../repo/names';
 import { registerScores } from '../repo/scores';
 import { decodeTile, type Tile } from './format';
 import { type Centres, gather, gatherPart, prepareCentres } from './gather';
+import { tileUrl } from './files';
 import { byteCounter } from './progress';
 
 export interface GraphManifest {
@@ -46,11 +47,10 @@ export interface LoadedBand {
   cluster: Uint16Array;
 }
 
-const TILE_ROOT = `${import.meta.env.BASE_URL}tiles/`;
 
 export async function fetchManifest(signal?: AbortSignal): Promise<TileManifest> {
   try {
-    return await downloadJson<TileManifest>(`${TILE_ROOT}manifest.json`, { signal });
+    return await downloadJson<TileManifest>(tileUrl('manifest.json'), { signal });
   } catch (err) {
     if (!(err instanceof HttpError)) throw err;
     throw new Error(
@@ -94,7 +94,7 @@ export async function fetchBand(manifest: TileManifest, band: number, { signal, 
   if (!entry) throw new Error(`Manifest has no band ${band}`);
 
   const t0 = performance.now();
-  const buf = await download(`${TILE_ROOT}${entry.file}`, {
+  const buf = await download(tileUrl(entry.file), {
     signal,
     onBytes: countFor(isOpening),
     // The build writes the packed copies, so the dev server has none.
@@ -134,7 +134,7 @@ export async function fetchNames(manifest: TileManifest, band: number, { signal,
   const entry = manifest.bands.find((b) => b.band === band);
   if (!entry?.names || isKept(manifest, entry.names)) return;
   try {
-    const bytes = await download(`${TILE_ROOT}${entry.names}`, { signal, onBytes: countFor(isOpening) });
+    const bytes = await download(tileUrl(entry.names), { signal, onBytes: countFor(isOpening) });
     const names = await parseStrings(new TextDecoder().decode(bytes));
     if (names.length !== entry.count) {
       console.warn(
@@ -154,7 +154,7 @@ export async function fetchScores(manifest: TileManifest, band: number, { signal
   const entry = manifest.bands.find((b) => b.band === band);
   if (!entry?.meta || isKept(manifest, entry.meta)) return;
   try {
-    const columns = await downloadJson<Parameters<typeof registerScores>[2]>(`${TILE_ROOT}${entry.meta}`, { signal });
+    const columns = await downloadJson<Parameters<typeof registerScores>[2]>(tileUrl(entry.meta), { signal });
     const length = columns.score?.length ?? columns.starRank?.length ?? 0;
     if (length && length !== entry.count) {
       console.warn(

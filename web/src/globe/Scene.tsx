@@ -6,6 +6,7 @@ import { PerformanceMonitor } from '@react-three/drei/core/PerformanceMonitor';
 
 import { Planet } from './Backdrop';
 import { whenFinished } from './finished';
+import { allMade, compiled } from './making';
 import { Marker } from './Marker';
 import { Rubble } from './Rubble';
 import { Sky } from './Sky';
@@ -249,10 +250,25 @@ export function Scene() {
 
   const settled = useGlobeStore((s) => s.settled);
 
+  // Nothing is drawn before all of it is made: a program that is needed at once stops the page.
   const isPlaced = complete && clouds.length === bands.length;
+  const [isMade, setIsMade] = useState(false);
+  useEffect(() => {
+    if (!isPlaced || isMade) return;
+    let isGone = false;
+    void Promise.all([allMade(), compiled(gl, scene, camera)]).then(() => {
+      if (isGone) return;
+      setIsMade(true);
+      invalidate(DRAWS_PER_CHANGE);
+    });
+    return () => {
+      isGone = true;
+    };
+  }, [isPlaced, isMade, gl, scene, camera, invalidate]);
+
   const draws = useRef(0);
   useFrame(() => {
-    if (!isPlaced) draws.current = 0;
+    if (!isPlaced || !isMade) draws.current = 0;
     else if (draws.current < DRAWS_PER_CHANGE && ++draws.current === DRAWS_PER_CHANGE - 1) {
       const context = gl.getContext() as WebGL2RenderingContext;
       void whenFinished(context).then(() => useGlobeStore.getState().setPlanetDrawn());
@@ -262,9 +278,8 @@ export function Scene() {
   // Compile every program during load rather than mid-interaction. A shader
   // that first appears when the user hovers freezes for 100-300ms.
   useEffect(() => {
-    if (clouds.length === 0) return;
-    gl.compile(scene, camera);
-  }, [clouds, graphVersion, gl, scene, camera]);
+    if (isMade) void compiled(gl, scene, camera);
+  }, [isMade, clouds, graphVersion, gl, scene, camera]);
 
   // ---- click to select ------------------------------------------------------
   useEffect(() => {
@@ -352,12 +367,13 @@ export function Scene() {
         }}
       />}
 
+      {/* DRIVEN — the single owner of the camera */}
+      <Rig radius={GLOBE_RADIUS} />
+
+      <group visible={isMade}>
       {/* STATIC — never changes */}
       <Sky />
       <Planet radius={GLOBE_RADIUS} bands={complete ? bands : NO_BANDS} />
-
-      {/* DRIVEN — the single owner of the camera */}
-      <Rig radius={GLOBE_RADIUS} />
 
       {/* INTERACTIVE — one draw call per LOD band, one per arc pool */}
       {bands.map((band) => (
@@ -374,6 +390,7 @@ export function Scene() {
       <Marker kind="cursor" />
       <Marker kind="selected" />
       <Rubble />
+      </group>
 
       {import.meta.env.DEV && <Benchmark />}
     </>

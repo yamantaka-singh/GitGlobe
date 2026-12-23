@@ -10,3 +10,15 @@
 # Everything else keeps the host's default: revalidate on every visit.
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
+
+# The page asks for a tile with the version of the tiles: `src/tile/files.ts`.
+/tiles/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Icons and the two portraits. A change of one may take a day to arrive.
+/icon*
+  Cache-Control: public, max-age=86400
+/maki-144.jpg
+  Cache-Control: public, max-age=86400
+/toji-144.jpg
+  Cache-Control: public, max-age=86400

@@ -158,6 +158,18 @@ a few pictures of the real planet, and the browser itself moves them:
 4. Once the map is made and calm, the picture fades. Both lie in the same place:
    `firstScreen` in `src/globe/opening.ts` and `.poster__planet` in `index.html`.
 
+**Making the map** must not hold up the page, or the next one after a refresh. The graphics
+chip works off a queue, and a phone cannot drop what is in it. So `src/globe/making.ts`
+hands the work over in bites and waits for each, and has the shader programs made in the
+background. Nothing is drawn before all of it is done. Someone who comes back gets the map
+half a second after the first screen, or at once if they ask for it. Whoever refreshes
+sooner than that has started nothing.
+
+**Tiles are kept.** The page asks for a tile with the version of all tiles in the address
+(`src/tile/files.ts`, set by `vite.config.ts`), and `public/_headers` lets the browser keep
+it for good. A refresh asks the server for none of them. New tiles get a new version by
+themselves.
+
 Whoever presses **Open the map** before the map is there waits on the first screen, and
 the map then opens by itself.
 
@@ -267,6 +279,7 @@ src/                tests sit beside what they test
   tile/
     format.ts       12 bytes per node — docs/ARCHITECTURE.md §2.6
     order.ts        what is downloaded, and when
+    files.ts        the address of a tile, with the version of the tiles
     loader.ts       fetches bands, names and scores
     progress.ts     counts bytes for the loading screen
     gather.ts       draws each cluster together, so it stands apart
@@ -303,6 +316,7 @@ src/                tests sit beside what they test
     arcShaders.ts   slerped ribbon arcs
     ArcLayer.tsx    fixed-capacity GPU-resident arc pool
     PointCloud.tsx  one THREE.Points per LOD band
+    making.ts       hands the work of the start to the graphics chip, in bites
     plates.ts       which region owns each patch of ground
     terrain.ts      draws the lands and the town lights once into cube maps
     Backdrop.tsx    the planet: ground, rifts, light and air

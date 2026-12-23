@@ -7,6 +7,7 @@ import { isLite } from '../perf/lite';
 import type { LoadedBand } from '../tile/loader';
 import { useGlobeStore } from '../store/useGlobeStore';
 import { LATTICE_NOISE, makeLattice } from './lattice';
+import { make } from './making';
 import { live } from './motion';
 import { GLOBE, rgbOf } from './palette';
 import { bakePlates } from './plates';
@@ -236,9 +237,9 @@ export function Planet({ radius, bands }: { radius: number; bands: readonly Load
       if (towns.lit.has(band.band)) continue;
       towns.lit.add(band.band);
       const { count } = band.tile;
-      if (!useGlobeStore.getState().revealed) towns.add(band, 0, count);
+      if (!useGlobeStore.getState().revealed) make(() => towns.add(band, 0, count));
       // Later ones go on a few at a time, while the map is in use.
-      else void inSteps(count, LAMPS_STEP, (from, to) => !isGone && towns.add(band, from, to));
+      else void inSteps(count, LAMPS_STEP, (from, to) => (isGone ? undefined : towns.add(band, from, to)));
     }
     return () => {
       isGone = true;
@@ -249,7 +250,11 @@ export function Planet({ radius, bands }: { radius: number; bands: readonly Load
     planet.uniforms.uGround.value = terrain.ground.texture;
     planet.uniforms.uShape.value = terrain.shape.texture;
     planet.uniforms.uMask.value = terrain.mask.texture;
-    return terrain.dispose;
+    const stop = make(terrain.make);
+    return () => {
+      stop();
+      terrain.dispose();
+    };
   }, [terrain, planet]);
 
   // The last chosen region stays marked while its highlight fades out.

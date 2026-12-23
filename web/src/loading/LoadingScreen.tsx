@@ -70,9 +70,9 @@ export function Handover() {
 
   useEffect(() => {
     if (!isStill || !isMade) return;
-    const { setRevealed, setSettled } = useGlobeStore.getState();
+    const { setRevealed, setSettled, wantsMap } = useGlobeStore.getState();
     setRevealed(true);
-    const timer = window.setTimeout(setSettled, fadePoster());
+    const timer = window.setTimeout(setSettled, fadePoster(wantsMap));
     return () => window.clearTimeout(timer);
   }, [isStill, isMade]);
 

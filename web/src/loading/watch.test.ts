@@ -83,7 +83,7 @@ describe('watchLoad', () => {
       visit(isTouch);
       const stop = watchLoad(() => {});
       store().setCanOpen();
-      draw(60);
+      draw(110);
       store().setPlanetDrawn();
       draw(5);
       expect(store().dprScale < 1).toBe(isTouch);

@@ -43,42 +43,62 @@ const toUnit = (theta: number, phi: number): [number, number, number] => {
   return [s * Math.cos(phi), Math.cos(theta), s * Math.sin(phi)];
 };
 
-export function prepareCentres(clusters: readonly Centre[]): Centres {
-  const n = clusters.length;
-  const at = new Float32Array(n * 3);
+/** Unit vectors, three numbers each. */
+export function unitsOf(clusters: readonly Centre[]): Float32Array {
+  const at = new Float32Array(clusters.length * 3);
   clusters.forEach((c, i) => at.set(toUnit(c.theta, c.phi), i * 3));
-  const dotWith = (x: number, y: number, z: number, c: number) => x * at[c * 3] + y * at[c * 3 + 1] + z * at[c * 3 + 2];
-  const angleOf = (dot: number) => Math.acos(Math.min(1, Math.max(-1, dot)));
+  return at;
+}
 
-  const reach = Float32Array.from(clusters, (_, i) => {
-    const others = clusters
-      .map((_, j) => (j === i ? Infinity : angleOf(dotWith(at[i * 3], at[i * 3 + 1], at[i * 3 + 2], j))))
-      .sort((a, b) => a - b)
-      .slice(0, NEIGHBOURS)
-      .filter(Number.isFinite);
-    return others.length ? others.reduce((a, b) => a + b, 0) / others.length / 2 : Math.PI;
-  });
+const angleOf = (dot: number) => Math.acos(Math.min(1, Math.max(-1, dot)));
 
+/**
+ * For each cell of the grid, the centres that could be nearest to a point in it, and those
+ * that are up to `margin` radians further away. The plain loops matter: this is two million
+ * steps, on a phone, while someone waits.
+ */
+export function nearbyOf(at: Float32Array, margin = 0): Uint16Array[] {
+  const n = at.length / 3;
   // No point in a cell is further than this from the cell's middle.
   const slack = Math.hypot(Math.PI / ROWS, (2 * Math.PI) / COLS) / 2;
   const nearby: Uint16Array[] = [];
   const dots = new Float64Array(n);
+  const close = new Uint16Array(n);
   for (let row = 0; row < ROWS; row++) {
     for (let col = 0; col < COLS; col++) {
-      const p = toUnit(((row + 0.5) / ROWS) * Math.PI, ((col + 0.5) / COLS) * 2 * Math.PI);
+      const [x, y, z] = toUnit(((row + 0.5) / ROWS) * Math.PI, ((col + 0.5) / COLS) * 2 * Math.PI);
       let most = -1;
-      for (let c = 0; c < n; c++) {
-        dots[c] = dotWith(p[0], p[1], p[2], c);
-        if (dots[c] > most) most = dots[c];
+      for (let c = 0, i = 0; c < n; c++, i += 3) {
+        const dot = x * at[i] + y * at[i + 1] + z * at[i + 2];
+        dots[c] = dot;
+        if (dot > most) most = dot;
       }
-      // A larger angle has a smaller cosine. This is a million comparisons, so no angles in it.
-      const least = Math.cos(Math.min(Math.PI, angleOf(most) + 2 * slack));
-      const close: number[] = [];
-      for (let c = 0; c < n; c++) if (dots[c] >= least) close.push(c);
-      nearby.push(Uint16Array.from(close));
+      // A larger angle has a smaller cosine, so the limit needs one angle and the centres none.
+      const least = Math.cos(Math.min(Math.PI, angleOf(most) + 2 * slack + margin));
+      let count = 0;
+      for (let c = 0; c < n; c++) if (dots[c] >= least) close[count++] = c;
+      nearby.push(close.slice(0, count));
     }
   }
-  return { at, reach, nearby };
+  return nearby;
+}
+
+/** The place in what `nearbyOf` returns for a point. */
+export const cellOf = (theta: number, phi: number): number =>
+  Math.min(ROWS - 1, Math.floor((theta / Math.PI) * ROWS)) * COLS + Math.min(COLS - 1, Math.floor((phi / (2 * Math.PI)) * COLS));
+
+export function prepareCentres(clusters: readonly Centre[]): Centres {
+  const n = clusters.length;
+  const at = unitsOf(clusters);
+  const reach = Float32Array.from(clusters, (_, i) => {
+    const angles = new Float64Array(n);
+    for (let j = 0; j < n; j++) {
+      angles[j] = j === i ? Infinity : angleOf(at[i * 3] * at[j * 3] + at[i * 3 + 1] * at[j * 3 + 1] + at[i * 3 + 2] * at[j * 3 + 2]);
+    }
+    const others = angles.sort().slice(0, NEIGHBOURS).filter(Number.isFinite);
+    return others.length ? others.reduce((a, b) => a + b, 0) / others.length / 2 : Math.PI;
+  });
+  return { at, reach, nearby: nearbyOf(at) };
 }
 
 /** Moves the tile's projects and returns the cluster of each. */
@@ -97,11 +117,9 @@ export function gatherPart(tile: Tile, { at, reach, nearby }: Centres, cluster: 
     const phi = (tile.phiQ[i] / 65535) * 2 * Math.PI;
     const [x, y, z] = toUnit(theta, phi);
 
-    const row = Math.min(ROWS - 1, Math.floor((theta / Math.PI) * ROWS));
-    const col = Math.min(COLS - 1, Math.floor((phi / (2 * Math.PI)) * COLS));
     let best = 0;
     let dot = -2;
-    for (const c of nearby[row * COLS + col]) {
+    for (const c of nearby[cellOf(theta, phi)]!) {
       const d = x * at[c * 3] + y * at[c * 3 + 1] + z * at[c * 3 + 2];
       if (d > dot) {
         dot = d;

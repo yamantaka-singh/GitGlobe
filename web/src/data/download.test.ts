@@ -131,6 +131,12 @@ describe('a packed download', () => {
     expect(sum(seen)).toBe(12);
   });
 
+  it('is asked for by the name of the file, in front of its version', async () => {
+    const urls = answerWith(() => inPieces(packed, 1000));
+    await download('/a.bin?v=1', { packed: true });
+    expect(urls).toEqual(['/a.bin.gz?v=1']);
+  });
+
   it('uses the bytes as they are when the host has already unpacked them', async () => {
     const urls = answerWith(() => inPieces(plain, 1));
     expect(list(await download('/a.bin', { packed: true }))).toEqual([71, 71, 84, 49, 0, 0, 0, 9, 9, 9, 9, 9]);

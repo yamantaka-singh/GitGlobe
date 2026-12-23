@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { bakePlates, PLATE_H, PLATE_W } from './plates';
@@ -32,5 +33,42 @@ describe('bakePlates', () => {
   it('has no borders when there is one region', () => {
     const { inside } = bakePlates([{ domain: 0, theta: 1, phi: 1 }]);
     expect(inside.every((v) => v === 255)).toBe(true);
+  });
+});
+
+describe('the borders of the real map', () => {
+  const { clusters } = JSON.parse(readFileSync(new URL('../../public/tiles/manifest.json', import.meta.url), 'utf8')) as {
+    clusters: { domain: number; theta: number; phi: number }[];
+  };
+
+  /** The nearest centre of every region for one cell, with every centre tried. */
+  function tryAll(x: number, y: number): { owner: number; border: number } {
+    const theta = ((y + 0.5) / PLATE_H) * Math.PI;
+    const phi = ((x + 0.5) / PLATE_W) * TURN;
+    const nearest = new Map<number, number>();
+    for (const c of clusters) {
+      const dot = Math.sin(theta) * Math.sin(c.theta) * Math.cos(phi - c.phi) + Math.cos(theta) * Math.cos(c.theta);
+      const angle = Math.acos(Math.min(1, Math.max(-1, dot)));
+      nearest.set(c.domain, Math.min(nearest.get(c.domain) ?? Infinity, angle));
+    }
+    const [[owner, first], [, second]] = [...nearest].sort((a, b) => a[1] - b[1]) as [[number, number], [number, number]];
+    return { owner, border: (second - first) / 2 };
+  }
+
+  it('are the same as with every centre tried for every spot', () => {
+    const plates = bakePlates(clusters);
+    let checked = 0;
+    for (let y = 0; y < PLATE_H; y += 3) {
+      for (let x = y % 5; x < PLATE_W; x += 5) {
+        const { owner, border } = tryAll(x, y);
+        const at = y * PLATE_W + x;
+        const t = Math.min(1, border / 0.036);
+        // On the border itself, rounding may give the spot to either side.
+        if (border > 1e-5) expect(plates.owner[at]).toBe(owner);
+        expect(Math.abs(plates.inside[at]! - t * t * (3 - 2 * t) * 255)).toBeLessThan(1.5);
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(4500);
   });
 });

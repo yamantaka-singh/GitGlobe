@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 
 import type { LoadedBand } from '../tile/loader';
-import { drawCube } from './drawCube';
+import { cubePieces, drawCube } from './drawCube';
+import { compiled, inBites } from './making';
 import { DOMAIN_PALETTE, LANDS, rgbOf } from './palette';
 import { PLATE_H, PLATE_W, type Plates } from './plates';
 import { TINT } from './shaders';
@@ -20,6 +21,8 @@ export interface Terrain {
   shape: THREE.WebGLCubeRenderTarget;
   /** White on one land, set by `markLand`. */
   mask: THREE.WebGLCubeRenderTarget;
+  /** Draws the ground. Until then it is empty. */
+  make: (isGone: () => boolean) => Promise<void>;
   markLand: (land: number) => void;
   dispose: () => void;
 }
@@ -194,7 +197,7 @@ export function bakeTerrain(gl: THREE.WebGLRenderer, plates: Plates, size: numbe
 
   const cube = (edge: number) =>
     new THREE.WebGLCubeRenderTarget(edge, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
-  const draw = (target: THREE.WebGLCubeRenderTarget, fragmentShader: string) => {
+  const sceneOf = (fragmentShader: string) => {
     const material = new THREE.ShaderMaterial({
       uniforms,
       vertexShader: VERT,
@@ -203,21 +206,32 @@ export function bakeTerrain(gl: THREE.WebGLRenderer, plates: Plates, size: numbe
       depthTest: false,
       blending: THREE.NoBlending,
     });
-    drawCube(gl, target, new THREE.Scene().add(new THREE.Mesh(box, material)));
-    material.dispose();
-    return target;
+    return { scene: new THREE.Scene().add(new THREE.Mesh(box, material)), material };
   };
 
-  const ground = draw(cube(size), GROUND_FRAG);
-  const shape = draw(cube(size), SHAPE_FRAG);
+  const ground = cube(size);
+  const shape = cube(size);
   const mask = cube(MASK_SIZE);
   return {
     ground,
     shape,
     mask,
+    make: async (isGone) => {
+      const parts = [
+        { target: ground, ...sceneOf(GROUND_FRAG) },
+        { target: shape, ...sceneOf(SHAPE_FRAG) },
+      ];
+      // Both programs at the same time: they take the longest.
+      await Promise.all(parts.map(({ scene, target }) => compiled(gl, scene, new THREE.PerspectiveCamera(), target)));
+      const pieces = parts.flatMap(({ scene, target }) => cubePieces(gl, target, scene));
+      await inBites(gl.getContext() as WebGL2RenderingContext, pieces, isGone);
+      for (const { material } of parts) material.dispose();
+    },
     markLand: (land) => {
       uniforms.uLand.value = land;
-      draw(mask, MASK_FRAG);
+      const { scene, material } = sceneOf(MASK_FRAG);
+      drawCube(gl, mask, scene);
+      material.dispose();
     },
     dispose: () => {
       for (const it of [ground, shape, mask, owner, inside, box]) it.dispose();
@@ -257,7 +271,7 @@ const LIGHTS_FRAG = /* glsl */ `
 export interface Lights {
   texture: THREE.CubeTexture;
   /** Adds the projects of a band from `from` up to `to`. */
-  add: (band: LoadedBand, from: number, to: number) => void;
+  add: (band: LoadedBand, from: number, to: number) => Promise<void>;
   /** The bands added so far. */
   lit: Set<number>;
   dispose: () => void;
@@ -296,13 +310,14 @@ export function makeLights(gl: THREE.WebGLRenderer, size: number): Lights {
   });
   let isEmpty = true;
 
-  const draw = (geometry: THREE.BufferGeometry) => {
+  const draw = async (geometry: THREE.BufferGeometry) => {
     const scene = new THREE.Scene();
     for (const material of layers) {
       const points = new THREE.Points(geometry, material);
       points.frustumCulled = false;
       scene.add(points);
     }
+    await compiled(gl, scene, new THREE.PerspectiveCamera(), target);
     const clear = gl.getClearColor(new THREE.Color());
     const alpha = gl.getClearAlpha();
     const { autoClear } = gl;
@@ -318,9 +333,9 @@ export function makeLights(gl: THREE.WebGLRenderer, size: number): Lights {
   return {
     texture: target.texture,
     lit: new Set(),
-    add: (band, from, to) => {
+    add: async (band, from, to) => {
       const geometry = lampsOf(band, from, to);
-      draw(geometry);
+      await draw(geometry);
       geometry.dispose();
     },
     dispose: () => {
