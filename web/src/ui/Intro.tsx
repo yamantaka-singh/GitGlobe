@@ -5,12 +5,12 @@ import { PEOPLE } from '../people';
 
 /**
  * The first screen: what this is, one button, and who made it. It arrives behind
- * the breaking glass of `loading/LoadingScreen.tsx`, or says that the load failed.
+ * the ring of `loading/LoadingScreen.tsx`, or says that the load failed.
  * It is mounted from the start, because it also sets the camera.
  */
 export function Intro() {
   const entered = useGlobeStore((s) => s.entered);
-  const shattered = useGlobeStore((s) => s.shattered);
+  const revealed = useGlobeStore((s) => s.revealed);
   const loadError = useGlobeStore((s) => s.loadError);
 
   // Hold the globe far out until the user commits.
@@ -26,7 +26,7 @@ export function Intro() {
     globeCamera.open(store.reducedMotion);
   };
 
-  if (!shattered && !loadError) return null;
+  if (!revealed && !loadError) return null;
 
   return (
     <div className="intro">

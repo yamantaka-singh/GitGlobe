@@ -52,14 +52,14 @@ interface GlobeState {
   loadProgress: number;
   /** Goes up by one for each "Try again", and starts the load over. */
   loadAttempt: number;
-  /** The map can open, so the planet is made, behind the glass. */
-  cracked: boolean;
-  /** The loading screen's glass comes loose, and the first screen shows through the gaps. */
-  shattered: boolean;
+  /** The map can open, so the planet is made, inside the ring of the loading screen. */
+  planetWanted: boolean;
+  /** The ring goes out, and the first screen comes in. */
+  revealed: boolean;
   /** The graphics chip has finished the planet, and not only been told to make it. */
   planetDrawn: boolean;
-  /** The last piece of the glass has fallen. */
-  glassGone: boolean;
+  /** The first screen has come in, so heavy work may go on. */
+  settled: boolean;
   /** A phone that took long to make the planet. */
   isSlow: boolean;
 
@@ -107,10 +107,10 @@ interface GlobeState {
   setLoadError: (message: string | null) => void;
   setLoadProgress: (share: number) => void;
   retryLoad: () => void;
-  setCracked: (on: boolean) => void;
-  setShattered: (on: boolean) => void;
+  setPlanetWanted: (on: boolean) => void;
+  setRevealed: (on: boolean) => void;
   setPlanetDrawn: () => void;
-  setGlassGone: () => void;
+  setSettled: () => void;
   setSlow: () => void;
   setHovered: (id: number) => void;
   setSelected: (id: number) => void;
@@ -146,10 +146,10 @@ export const useGlobeStore = create<GlobeState>((set) => ({
   loadError: null,
   loadProgress: 0,
   loadAttempt: 0,
-  cracked: false,
-  shattered: false,
+  planetWanted: false,
+  revealed: false,
   planetDrawn: false,
-  glassGone: false,
+  settled: false,
   isSlow: false,
 
   hoveredId: -1,
@@ -197,15 +197,15 @@ export const useGlobeStore = create<GlobeState>((set) => ({
       loadAttempt: s.loadAttempt + 1,
       totalPoints: 0,
       canOpen: false,
-      cracked: false,
-      shattered: false,
+      planetWanted: false,
+      revealed: false,
       planetDrawn: false,
-      glassGone: false,
+      settled: false,
     })),
-  setCracked: (cracked) => set({ cracked }),
-  setShattered: (shattered) => set({ shattered }),
+  setPlanetWanted: (planetWanted) => set({ planetWanted }),
+  setRevealed: (revealed) => set({ revealed }),
   setPlanetDrawn: () => set({ planetDrawn: true }),
-  setGlassGone: () => set({ glassGone: true }),
+  setSettled: () => set({ settled: true }),
   // The frame rate would bring it down to this anyway, after some seconds of stutter.
   setSlow: () => set((s) => ({ isSlow: true, dprScale: Math.min(s.dprScale, 0.75) })),
   // Guarded so a 30Hz pick loop doesn't publish an identical value and wake

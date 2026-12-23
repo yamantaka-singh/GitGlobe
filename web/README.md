@@ -154,6 +154,10 @@ before and after the map began to open with less:
 
 The opening needs about 1.2 MB of the 5.9 MB in all.
 
+These times still held the breaking glass that the loading screen used to be. Its four
+blows took about two seconds after the data was there. The ring that replaced it adds
+no wait of its own.
+
 ---
 
 ## Addresses
@@ -222,18 +226,13 @@ starter/            a Worker of its own that starts the daily refresh on time
   worker.ts         wakes at the time in wrangler.jsonc
   start.ts          asks GitHub to run the Site workflow
 src/                tests sit beside what they test
-  main.tsx, Page.tsx  the entry: the glass, then the map behind it
+  main.tsx, Page.tsx  the entry: the loading screen, then the map behind it
   App.tsx           the map: the canvas and the interface, in a file of its own
   index.css         colours, type and layout of the interface
   people.ts         who made GitGlobe
   loading/
-    LoadingScreen.tsx  follows the load and starts the glass
-    pane.ts         a pane that can be cut into pieces
-    glass.ts        the cracks of the four blows, and how the pieces fall
-    hammer.ts       when the hammer comes down
-    paint.ts        draws the glass
-    play.ts         plays the blows on a canvas
-    worker.ts       plays them away from the page
+    LoadingScreen.tsx  the ring that closes around the planet
+    watch.ts        follows the load, and says when the first screen may come in
   tile/
     format.ts       12 bytes per node — docs/ARCHITECTURE.md §2.6
     order.ts        what is downloaded, and when
@@ -382,9 +381,9 @@ it, because a trackpad goes on sending them after the fingers lift.
 ## Idle rotation
 
 The globe turns slowly while all of it is in view. Zoomed in, or with one region
-chosen, it holds still, so nothing slides away from the cursor. Behind the loading
-glass it stands still too. Hovering or selecting a project pauses it, "Turn the globe slowly" in Stats switches it off, and
-reduced motion turns it off.
+chosen, it holds still, so nothing slides away from the cursor. While the
+map loads it stands still too. Hovering or selecting a project pauses it, "Turn the
+globe slowly" in Stats switches it off, and reduced motion turns it off.
 
 ## Design decisions worth knowing before you edit
 

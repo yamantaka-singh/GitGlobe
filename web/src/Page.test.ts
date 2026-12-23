@@ -29,13 +29,13 @@ function takenInBy(file: URL, seen = new Set<string>()): Set<string> {
 }
 
 describe('the page', () => {
-  it('shows the glass before the code of the map is here', () => {
+  it('shows the loading screen before the code of the map is here', () => {
     const context = { getExtension: () => null };
     vi.stubGlobal('document', { createElement: () => ({ addEventListener: () => {}, getContext: () => context }) });
     expect(renderToStaticMarkup(createElement(Page))).toContain('Loading the map');
   });
 
-  it('takes neither the map nor three.js into its first file, or the glass would wait for them', () => {
+  it('takes neither the map nor three.js into its first file, or the loading screen would wait for them', () => {
     const taken = [...takenInBy(new URL('./main.tsx', import.meta.url))];
     expect(taken.some((name) => name.endsWith('/loading/LoadingScreen.tsx'))).toBe(true);
     expect(taken.filter((name) => /^three|^@react-three|\/App\.tsx$/.test(name))).toEqual([]);

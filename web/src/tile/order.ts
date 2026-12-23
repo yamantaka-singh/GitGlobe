@@ -30,10 +30,10 @@ export interface Load {
   onGraph: (graph: RepoGraph) => void;
 }
 
-/** Waits until the last piece of the glass has fallen. A great many dots at once would make it stutter. */
-const glassGone = (signal: AbortSignal): Promise<void> =>
+/** Waits until the first screen has come in. A great many dots at once would make it stutter. */
+const settled = (signal: AbortSignal): Promise<void> =>
   new Promise((resolve) => {
-    if (useGlobeStore.getState().glassGone || signal.aborted) {
+    if (useGlobeStore.getState().settled || signal.aborted) {
       resolve();
       return;
     }
@@ -42,7 +42,7 @@ const glassGone = (signal: AbortSignal): Promise<void> =>
       signal.removeEventListener('abort', done);
       resolve();
     };
-    const unsubscribe = useGlobeStore.subscribe((s) => s.glassGone && done());
+    const unsubscribe = useGlobeStore.subscribe((s) => s.settled && done());
     signal.addEventListener('abort', done);
   });
 
@@ -113,7 +113,7 @@ export async function loadRest({ manifest, maxBand, known, signal, onBand, onGra
   const smallerDots = async () => {
     for (const b of upTo(maxBand, opened + 1)) {
       const band = known.find((k) => k.band === b) ?? (await fetchBand(manifest, b, { signal }));
-      await glassGone(signal);
+      await settled(signal);
       await quietMoment();
       if (!signal.aborted) onBand(band);
     }

@@ -89,7 +89,7 @@ export function PointCloud({ band, radius, onReady, onDispose }: Props) {
         uNear: live.uNear,
         uDomainFilter: { value: -1 },
         // Dots that come after the map has opened fade in.
-        uArrive: { value: useGlobeStore.getState().shattered ? 0 : 1 },
+        uArrive: { value: useGlobeStore.getState().revealed ? 0 : 1 },
         uMark: { value: new THREE.Vector3(...rgbOf(MARK)) },
       },
       vertexShader: POINTS_VERT,

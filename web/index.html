@@ -50,15 +50,35 @@
   <!-- `main.tsx` asks for the fonts, so that a slow answer does not keep the page blank. -->
   <!-- The words in #root, for a visitor the script never reaches. -->
   <style>
+    /* The dark ring and the words of `loading/LoadingScreen.tsx`, in the same places. */
     .boot-cover {
       position: fixed;
       inset: 0;
-      display: grid;
-      place-items: center;
       margin: 0;
-      font: 16px Georgia, serif;
-      color: #b3bab6;
+      font: 14px/20px Georgia, serif;
+      color: #f6f2ea;
       background: #050706;
+    }
+
+    .boot-cover span {
+      position: absolute;
+      top: calc(44% + 21vmin + clamp(16px, 4vh, 36px));
+      left: 0;
+      right: 0;
+      text-align: center;
+    }
+
+    .boot-cover::before {
+      position: absolute;
+      top: 44%;
+      left: 50%;
+      box-sizing: border-box;
+      width: 41.6vmin;
+      height: 41.6vmin;
+      border: 1px solid rgb(246 242 234 / 0.16);
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      content: '';
     }
 
     .boot {
@@ -110,7 +130,7 @@
 <body style="margin:0;background:#050706">
   <!-- React replaces all of this. Until then only the cover shows. -->
   <div id="root">
-    <p class="boot-cover">Loading the map</p>
+    <p class="boot-cover"><span>Loading the map</span></p>
     <main class="boot">
       <h1>Find open-source projects near the ones you know</h1>
       <p>200,000 GitHub projects on one planet. Projects that do the same work share the same ground.</p>

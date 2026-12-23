@@ -33,9 +33,9 @@ const ARC_KIND = { dependency: 0, together: 2, dependent: 3 } as const;
     pause, crossing the map flashes every web under the cursor. */
 const HOVER_MS = 140;
 const NO_BANDS: readonly LoadedBand[] = [];
-/** Behind the glass, each change is drawn this many times: what arrives with it is ready a frame later. */
+/** While the map loads, each change is drawn this many times: what arrives with it is ready a frame later. */
 const DRAWS_PER_CHANGE = 4;
-/** Milliseconds between two pictures of the planet on a slow phone, while the glass falls in front of it. */
+/** Milliseconds between two pictures of the planet on a slow phone, while the first screen comes in. */
 const FALL_PACE_MS = 50;
 
 export interface PointRef {
@@ -100,12 +100,12 @@ export function Scene() {
   const tier = useGlobeStore((s) => s.tier);
   const loadAttempt = useGlobeStore((s) => s.loadAttempt);
   const showAmbientArcs = useGlobeStore((s) => s.showAmbientArcs);
-  const cracked = useGlobeStore((s) => s.cracked);
+  const planetWanted = useGlobeStore((s) => s.planetWanted);
 
   const [arrived, setBands] = useState<LoadedBand[]>([]);
   // Putting them on the planet stops the page for a moment, so it waits until
-  // nothing on the loading screen moves.
-  const bands = cracked ? arrived : NO_BANDS;
+  // everything is here and the light on the loading screen holds still.
+  const bands = planetWanted ? arrived : NO_BANDS;
   const [clouds, setClouds] = useState<PointCloudHandle[]>([]);
   const [graphVersion, setGraphVersion] = useState(0);
   const cloudMap = useRef(new Map<number, PointCloudHandle>());
@@ -153,8 +153,8 @@ export function Scene() {
               placed.reduce((sum, x) => sum + x.tile.count, 0),
             );
             // A smaller project may be open already, from search. Now there is a place to fly to.
-            const { selectedId, shattered } = useGlobeStore.getState();
-            if (shattered && selectedId >= band.idOffset && selectedId < band.idOffset + band.tile.count) goToProject(selectedId);
+            const { selectedId, revealed } = useGlobeStore.getState();
+            if (revealed && selectedId >= band.idOffset && selectedId < band.idOffset + band.tile.count) goToProject(selectedId);
           },
           onGraph: (graph) => {
             sceneIndex.graph = graph;
@@ -291,20 +291,20 @@ export function Scene() {
 
   usePicking(clouds, true);
 
-  // ---- behind the glass: draw what changed, and say when it is there ----------
-  const shattered = useGlobeStore((s) => s.shattered);
+  // ---- while the map loads: draw what changed, and say when it is there ----------
+  const revealed = useGlobeStore((s) => s.revealed);
   const invalidate = useThree((s) => s.invalidate);
   useEffect(() => {
-    if (!shattered) invalidate(DRAWS_PER_CHANGE);
-  }, [shattered, bands, clouds, graphVersion, invalidate]);
+    if (!revealed) invalidate(DRAWS_PER_CHANGE);
+  }, [revealed, bands, clouds, graphVersion, invalidate]);
 
-  const glassGone = useGlobeStore((s) => s.glassGone);
+  const settled = useGlobeStore((s) => s.settled);
   const isSlow = useGlobeStore((s) => s.isSlow);
   useEffect(() => {
-    if (!isSlow || !shattered || glassGone) return;
+    if (!isSlow || !revealed || settled) return;
     const timer = window.setInterval(() => invalidate(), FALL_PACE_MS);
     return () => window.clearInterval(timer);
-  }, [isSlow, shattered, glassGone, invalidate]);
+  }, [isSlow, revealed, settled, invalidate]);
 
   const isPlaced = complete && clouds.length === bands.length;
   const draws = useRef(0);
@@ -400,7 +400,7 @@ export function Scene() {
           ponytail: no recovery path — quality never climbs back within a
           session. Add one only if a device is seen stuck at 0.55 after the
           load that caused it has passed. */}
-      {glassGone && <PerformanceMonitor
+      {settled && <PerformanceMonitor
         bounds={(refreshRate) => (refreshRate > 90 ? [55, 85] : [45, 58])}
         onDecline={() => {
           const s = useGlobeStore.getState();

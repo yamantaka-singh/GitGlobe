@@ -47,7 +47,7 @@ const load = (over: Partial<Load> = {}): Load => ({
 beforeEach(() => {
   clearNames();
   clearScores();
-  useGlobeStore.setState({ namesSettled: false, arrivals: 0, graphFailed: false, glassGone: true });
+  useGlobeStore.setState({ namesSettled: false, arrivals: 0, graphFailed: false, settled: true });
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   serve();
 });
@@ -123,13 +123,13 @@ describe('the rest', () => {
     expect(useGlobeStore.getState()).toMatchObject({ namesSettled: true, arrivals: 6 });
   });
 
-  it('holds the smaller dots back until the glass has fallen', async () => {
-    useGlobeStore.setState({ glassGone: false });
+  it('holds the smaller dots back until the first screen has come in', async () => {
+    useGlobeStore.setState({ settled: false });
     const resting = loadRest(load(), 1);
     await vi.waitFor(() => expect(asked).toContain('band-2.bin'));
     await new Promise((resolve) => setTimeout(resolve, 60));
     expect(placed).toEqual([]);
-    useGlobeStore.getState().setGlassGone();
+    useGlobeStore.getState().setSettled();
     await resting;
     expect(placed).toEqual([2]);
   });

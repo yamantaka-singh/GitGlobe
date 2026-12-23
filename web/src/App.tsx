@@ -41,7 +41,7 @@ const RESTORE_MS = 8000;
  *    the device tier caps it, and it steps down if the frame rate falls.
  *  - `alpha: false` — the canvas covers the viewport and paints its own
  *    background, so there is no blend pass to pay for.
- *  - `frameloop="always"` once the loading glass breaks — there is continuous idle rotation and a benchmark
+ *  - `frameloop="always"` once the first screen comes in — there is continuous idle rotation and a benchmark
  *    that must record real frame deltas. "demand" would produce the classic
  *    "it only animates when I move the mouse" bug.
  *  - `depth: true`, near/far kept tight — a 0.01..100 range on a unit sphere
@@ -52,10 +52,10 @@ export function App({ onTrouble }: { onTrouble: (trouble: Trouble) => void }) {
   const wrapper = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(true);
   const entered = useGlobeStore((s) => s.entered);
-  // Behind the glass nothing moves. Drawing the same picture over and over would only
-  // keep the graphics chip from the glass, and a phone has one chip for both.
-  // A slow one does not even manage both while the pieces fall: `Scene` then sets the pace.
-  const isWaiting = useGlobeStore((s) => !(s.isSlow ? s.glassGone : s.shattered) && s.loadError === null);
+  // While the map loads, the planet stands still. Drawing the same picture over and over
+  // would only keep the graphics chip from making it.
+  // A slow phone does not manage every frame as the first screen comes in: `Scene` then sets the pace.
+  const isWaiting = useGlobeStore((s) => !(s.isSlow ? s.settled : s.revealed) && s.loadError === null);
   const dprCap = useGlobeStore((s) => TIER_BUDGET(s.tier).dprCap);
   const dprScale = useGlobeStore((s) => s.dprScale);
   const [contextLost, setContextLost] = useState(false);

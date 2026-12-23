@@ -29,8 +29,8 @@ export default defineConfig({
         })),
     },
     {
-      // The page's first file is the glass alone. What it asks for next would wait a round
-      // trip each: the worker that plays the glass, and the code of the map behind it.
+      // The page's first file is the loading screen alone. What it asks for next, the code
+      // of the map behind it, would wait a round trip.
       name: 'preload-map',
       apply: 'build',
       transformIndexHtml: {
@@ -38,10 +38,9 @@ export default defineConfig({
         handler: (_html: string, { bundle = {} }: { bundle?: Rollup.OutputBundle }) => {
           const files = Object.values(bundle);
           const map = files.find((f) => f.type === 'chunk' && f.facadeModuleId?.endsWith('/src/App.tsx'));
-          const worker = Object.keys(bundle).find((name) => /\/worker-[\w-]+\.js$/.test(name));
-          if (map?.type !== 'chunk' || !worker) throw new Error('The build has no file for the map, or none for the glass.');
+          if (map?.type !== 'chunk') throw new Error('The build has no file for the map.');
           const first = files.find((f) => f.type === 'chunk' && f.isEntry)?.fileName;
-          return [worker, ...map.imports.filter((name) => name !== first), map.fileName].map((name) => ({
+          return [...map.imports.filter((name) => name !== first), map.fileName].map((name) => ({
             tag: 'link',
             attrs: { rel: 'modulepreload', crossorigin: true, href: `/${name}` },
             injectTo: 'head' as const,

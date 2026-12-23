@@ -13,7 +13,7 @@ The values live in code. This file records the rules behind them.
 | Light, rifts and air | `web/src/globe/Backdrop.tsx` |
 | Where the planet sits on each screen, and what eases | `web/src/globe/motion.ts` |
 | The move from the first screen to the map | `web/src/globe/opening.ts` |
-| The loading glass and the hammer | `web/src/loading/` |
+| The ring of the loading screen | `web/src/loading/`, and `.loading` in `web/src/index.css` |
 | The words and the look of the generated pages | `web/src/pages/` |
 
 ## The planet
@@ -58,15 +58,16 @@ The values live in code. This file records the rules behind them.
 
 ## Motion
 
-- While the map loads, a pane of glass lies in front of the bare planet. Four blows of a hammer land on it: low on the left, at the top, at the right, and in the middle, on the planet. A crack stops where it meets an older one.
-- The blows follow the load, and no number is on the screen. The last blow waits for everything the map opens with. It breaks the whole pane, the pieces fall, and the first screen is behind them.
-- The galaxy stands still behind the glass: the page stops now and then while it unpacks the map, and a moving sky would show every stop. The glass is drawn in a worker where the browser can, so those stops do not reach the blows.
-- If the load fails, the pane stays behind the words. A fault in drawing the glass never keeps a visitor out.
-- One entrance: as the glass falls, the words arrive, the rifts open across the bare planet and the lands come up between them.
+- While the map loads, a ring of light closes around the bare planet, like an eclipse. A bright bead runs ahead of it, and the light it throws grows with it. The ring stands just off the planet's edge, so it goes by the numbers in `motion.ts`.
+- The ring follows the load, and no number is on the screen. It stops short of closing until the planet is made, and closes as the first screen comes in. It never holds a visitor up for show.
+- The ring is one small drawing that the stylesheet moves: no canvas, no worker, no blur. Keep it that way, because the phone needs its one graphics chip for the planet.
+- The galaxy stands still while the map loads: the page stops now and then while it unpacks the map, and a moving sky would show every stop. The bead stops glowing while the planet is made, for the same reason.
+- If the load fails, the ring goes out and the words take its place.
+- One entrance: as the ring widens and goes out, the words arrive, the rifts open across the bare planet and the lands come up between them.
 - Opening the map pushes that same globe back into its place. The same side stays toward the visitor, and the globe only gets smaller.
 - After that, motion explains something. The camera travels to a project, the ring closes onto it, its lines grow out of it, and panels come from the edge they live on.
 - Three things move on their own: the slow turn of the whole globe, the glow of the rifts, and the drifting rubble. Zoomed in, the globe holds still.
-- With reduced motion nothing eases, turns, glows or drifts. The cracks are just there, and a plain cut follows.
+- With reduced motion nothing eases, turns, glows or drifts. The ring grows in steps, and a plain cut follows.
 
 ## The generated pages
 

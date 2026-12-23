@@ -27,9 +27,9 @@ export function reloadOnce(now = Date.now()): boolean {
 }
 
 /**
- * The glass, and the map behind it.
+ * The loading screen, and the map behind it.
  *
- * The map needs three.js and the whole interface, over a megabyte of code. The glass needs
+ * The map needs three.js and the whole interface, over a megabyte of code. The ring needs
  * little, so it comes first and does not wait for the rest.
  */
 export function Page() {

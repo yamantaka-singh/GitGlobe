@@ -29,8 +29,8 @@ export const live = {
 };
 
 /**
- * 0-1: how much the camera and the rubble drift on their own. Behind the glass they
- * stand still. The page stops now and then while it unpacks the map, and a moving
+ * 0-1: how much the camera and the rubble drift on their own. While the map
+ * loads they stand still. The page stops now and then while it unpacks the map, and a moving
  * galaxy would show every stop.
  */
 export const drift = { value: 0 };
@@ -59,12 +59,12 @@ export function useGlobeMotion(ready: boolean) {
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.1); // a tab coming back must not skip the motion
-    const { reducedMotion, activeDomain, selectedId, shattered, glassGone, isSlow } = useGlobeStore.getState();
-    // The lands wait behind the glass, also after "Try again".
-    const opens = ready && shattered;
-    if (!shattered) live.uReveal.value = 0;
-    // Drifting asks for every frame, which a slow phone cannot spare while the pieces fall.
-    const drifts = isSlow ? glassGone : shattered;
+    const { reducedMotion, activeDomain, selectedId, revealed, settled, isSlow } = useGlobeStore.getState();
+    // The lands wait for the ring to go out, also after "Try again".
+    const opens = ready && revealed;
+    if (!revealed) live.uReveal.value = 0;
+    // Drifting asks for every frame, which a slow phone cannot spare while the first screen comes in.
+    const drifts = isSlow ? settled : revealed;
     drift.value = drifts ? Math.min(1, drift.value + dt / DRIFT_SECONDS) : 0;
     if (reducedMotion) {
       live.uReveal.value = opens ? 1 : 0;
@@ -147,9 +147,9 @@ function targetFrame(w: number, h: number) {
     return { cx: 0.5 + Math.min(0.23, 192 / w), cy: 0.5, scale: 1 };
   }
   const base = INTRO_RADIUS * Math.min(w, h);
-  // While loading: a bare ball behind the glass. The words hang under it, so
-  // this matches `.loading__tag` in the stylesheet.
-  if (!store.shattered && !store.loadError) return { cx: 0.5, cy: 0.44, scale: (0.19 * Math.min(w, h)) / base };
+  // While loading: a bare ball inside the ring. This matches `.loading__ring` in the
+  // stylesheet, and the words hang under both.
+  if (!store.revealed && !store.loadError) return { cx: 0.5, cy: 0.44, scale: (0.19 * Math.min(w, h)) / base };
   if (h > w) {
     // A horizon under the words, running off the bottom. The words need about
     // 290px however short the screen is.

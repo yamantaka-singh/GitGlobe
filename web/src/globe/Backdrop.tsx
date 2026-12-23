@@ -236,7 +236,7 @@ export function Planet({ radius, bands }: { radius: number; bands: readonly Load
       if (towns.lit.has(band.band)) continue;
       towns.lit.add(band.band);
       const { count } = band.tile;
-      if (!useGlobeStore.getState().shattered) towns.add(band, 0, count);
+      if (!useGlobeStore.getState().revealed) towns.add(band, 0, count);
       // Later ones go on a few at a time, while the map is in use.
       else void inSteps(count, LAMPS_STEP, (from, to) => !isGone && towns.add(band, from, to));
     }
