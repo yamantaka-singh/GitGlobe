@@ -276,6 +276,7 @@ src/                tests sit beside what they test
     buildUp.ts      the O before it bursts: it shakes, cracks and falls in on itself
     burst.ts        the burst of the O: splinters, dust and streaks, all of it uneven
     flight.ts       the way of a letter into the sky
+    time.ts         says when it is time to make the map
     watch.ts        has the map made, and says when it can be shown
   tile/
     format.ts       12 bytes per node — docs/ARCHITECTURE.md §2.6

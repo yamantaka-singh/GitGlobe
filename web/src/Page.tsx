@@ -3,10 +3,11 @@ import { type ComponentType, useEffect, useState } from 'react';
 import { findTrouble, type Trouble } from './globe/trouble';
 import { Handover, LoadingScreen } from './loading/LoadingScreen';
 import { hidePoster } from './loading/poster';
+import { whenTime } from './loading/time';
 import { hideWord } from './loading/word';
 import { goLite } from './perf/lite';
 import { useGlobeStore } from './store/useGlobeStore';
-import { FirstScreen, leadsOn } from './ui/FirstScreen';
+import { FirstScreen } from './ui/FirstScreen';
 import { NoMap } from './ui/NoMap';
 
 const RELOADED_KEY = 'gitglobe.reloaded';
@@ -30,25 +31,6 @@ export function reloadOnce(now = Date.now()): boolean {
   return true;
 }
 
-/** Whoever comes back sees the first screen for this long before the map is made. */
-const PASSING_MS = 500;
-
-/**
- * Whether to make the map now. Not on a page that someone refreshes or leaves at once: the
- * work would be thrown away, and be in the way of the next page. Unless they ask for the map.
- */
-function useIsTime(isShown: boolean): boolean {
-  const [cameBack] = useState(isShown);
-  const isAsked = useGlobeStore((s) => s.wantsMap) || leadsOn();
-  const [hasStayed, setHasStayed] = useState(false);
-  useEffect(() => {
-    if (!cameBack) return;
-    const timer = window.setTimeout(setHasStayed, PASSING_MS, true);
-    return () => window.clearTimeout(timer);
-  }, [cameBack]);
-  return isShown && (!cameBack || hasStayed || isAsked);
-}
-
 /**
  * The loading screen, the first screen, and the map behind both.
  *
@@ -63,8 +45,10 @@ export function Page() {
   const [isLost, setIsLost] = useState(false);
   const isPossible = trouble === null;
   const isShown = useGlobeStore((s) => s.stage === 'still');
-  const isTime = useIsTime(isShown);
+  const [isTime, setIsTime] = useState(false);
   const attempt = useGlobeStore((s) => s.loadAttempt);
+
+  useEffect(() => whenTime(() => setIsTime(true)), []);
 
   // The next start is a lighter one, or it would end in the same way.
   useEffect(() => {

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { allMade, inBites, make } from './making';
+import { allMade, compiled, inBites, make } from './making';
 
 /** A graphics chip that needs `ms` for each piece, and does one after the other. */
 function chip(ms: number) {
@@ -68,6 +68,37 @@ describe('work for the graphics chip', () => {
     await vi.runAllTimersAsync();
     await lost;
     expect(two.drawn.length).toBeLessThan(20);
+  });
+});
+
+describe('the shader programs of a scene', () => {
+  it('are made for the place where it will be drawn, and leave the renderer as it was', async () => {
+    const screen = { name: 'before' };
+    const target = { name: 'ground' };
+    let at: [unknown, number] = [screen, 4];
+    let madeFor: unknown = null;
+    let finish = () => {};
+    const gl = {
+      getRenderTarget: () => at[0],
+      getActiveCubeFace: () => at[1],
+      setRenderTarget: (to: unknown, face = 0) => (at = [to, face]),
+      compileAsync: () => {
+        madeFor = at[0];
+        return new Promise<void>((resolve) => (finish = resolve));
+      },
+    };
+    let isDone = false;
+    const args = [gl, {}, {}, target] as unknown as Parameters<typeof compiled>;
+    void compiled(...args).then(() => (isDone = true));
+
+    // Other work goes on meanwhile, so all is put back before the programs are there.
+    expect(madeFor).toBe(target);
+    expect(at).toEqual([screen, 4]);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(isDone).toBe(false);
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(isDone).toBe(true);
   });
 });
 
