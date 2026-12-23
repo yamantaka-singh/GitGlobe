@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { useShallow } from 'zustand/react/shallow';
 
 import { Menu as MenuIcon } from 'lucide-react';
 
@@ -7,37 +6,15 @@ import { useGlobeStore } from '../store/useGlobeStore';
 import { goToRegion } from '../camera/goTo';
 import { sceneIndex } from '../globe/Scene';
 import { DOMAIN_PALETTE } from '../globe/palette';
+import { SpeedTest } from '../bench/SpeedTest';
 import { followAddress } from '../share/followAddress';
 import { nameLayer } from '../globe/useMapNames';
-import { CloseButton } from './CloseButton';
 import { Reticle } from './Reticle';
 import { Intro } from './Intro';
 import { RepoDetailPanel } from './RepoDetailPanel';
 import { SearchBox } from './SearchBox';
+import { Stats } from './Stats';
 import { Tutorial } from './Tutorial';
-import { group } from './num';
-
-function useFps() {
-  const [fps, setFps] = useState(0);
-  useEffect(() => {
-    let frames = 0;
-    let last = performance.now();
-    let raf = 0;
-    const tick = () => {
-      frames++;
-      const now = performance.now();
-      if (now - last >= 500) {
-        setFps((frames / (now - last)) * 1000);
-        frames = 0;
-        last = now;
-      }
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, []);
-  return fps;
-}
 
 const MENU_ID = 'menu';
 const closeMenu = () => document.getElementById(MENU_ID)?.hidePopover();
@@ -54,6 +31,7 @@ function showRegion(index: number) {
 export function Hud() {
   const entered = useGlobeStore((s) => s.entered);
   const showTelemetry = useGlobeStore((s) => s.showTelemetry);
+  const { manifest } = sceneIndex;
 
   useEffect(followAddress, []);
 
@@ -77,7 +55,15 @@ export function Hud() {
             </button>
           </header>
           <Menu />
-          {showTelemetry && <Telemetry />}
+          {showTelemetry && (
+            <Stats
+              projects={manifest?.total ?? 0}
+              links={manifest?.graph?.directedEdges ?? 0}
+              regions={manifest?.domains.length ?? 0}
+            >
+              {import.meta.env.DEV && <SpeedTest />}
+            </Stats>
+          )}
           <RepoDetailPanel />
           <Tutorial />
           <Hint />
@@ -177,129 +163,5 @@ function Hint() {
       <span className="hint__pointer">Drag to turn, scroll to zoom</span>
       <span className="hint__touch">Drag to turn, pinch to zoom</span>
     </p>
-  );
-}
-
-const SHOW_BENCHMARK = true;
-
-
-function Telemetry() {
-  const fps = useFps();
-  const {
-    totalPoints,
-    loadedBands,
-    graphReady,
-    ambientArcCount,
-    focusArcCount,
-    tier,
-    sizeScale,
-    autoRotate,
-    showAmbientArcs,
-    benchRunning,
-    benchResults,
-  } = useGlobeStore(
-    useShallow((s) => ({
-      totalPoints: s.totalPoints,
-      loadedBands: s.loadedBands,
-      graphReady: s.graphReady,
-      ambientArcCount: s.ambientArcCount,
-      focusArcCount: s.focusArcCount,
-      tier: s.tier,
-      sizeScale: s.sizeScale,
-      autoRotate: s.autoRotate,
-      showAmbientArcs: s.showAmbientArcs,
-      benchRunning: s.benchRunning,
-      benchResults: s.benchResults,
-    }))
-  );
-
-  const graphMeta = sceneIndex.manifest?.graph;
-  const latest = benchResults[0];
-
-  return (
-    <section className="telemetry card" aria-label="Stats">
-      <CloseButton label="Close stats" onClick={() => useGlobeStore.getState().setShowTelemetry(false)} />
-      <h2>Stats</h2>
-      <dl className="facts">
-        <dt>Repositories</dt>
-        <dd>{group(totalPoints)}</dd>
-        <dt>Map layers loaded</dt>
-        <dd>{loadedBands.length || '—'}</dd>
-        <dt>Links between projects</dt>
-        <dd>{graphMeta ? group(graphMeta.directedEdges) : '—'}</dd>
-        <dt>Main lines</dt>
-        <dd>{graphReady ? group(ambientArcCount) : '—'}</dd>
-        <dt>Lines for this project</dt>
-        <dd>{focusArcCount || '—'}</dd>
-        <dt>Device tier</dt>
-        <dd>{tier}</dd>
-        <dt>Frames per second</dt>
-        <dd className={fps > 0 && fps < 55 ? 'is-bad' : undefined}>{fps.toFixed(0)}</dd>
-      </dl>
-
-      {graphMeta && (
-        <p className="note">
-          PageRank {graphMeta.pagerank.converged ? 'converged' : 'stopped'} after{' '}
-          {graphMeta.pagerank.iterations} rounds. Links per project: median {graphMeta.degree.p50},
-          99th percentile {graphMeta.degree.p99}, most {group(graphMeta.degree.max)}.
-        </p>
-      )}
-
-      <label className="control">
-        <span>Dot size</span>
-        <output>{sizeScale}</output>
-        <input
-          type="range"
-          min={8}
-          max={120}
-          step={2}
-          value={sizeScale}
-          onChange={(e) => useGlobeStore.getState().setSizeScale(Number(e.target.value))}
-        />
-      </label>
-
-      <label className="control control--check">
-        <input
-          type="checkbox"
-          checked={showAmbientArcs}
-          onChange={(e) => useGlobeStore.getState().setShowAmbientArcs(e.target.checked)}
-        />
-        Show main lines
-      </label>
-
-      <label className="control control--check">
-        <input
-          type="checkbox"
-          checked={autoRotate}
-          onChange={(e) => useGlobeStore.getState().setAutoRotate(e.target.checked)}
-        />
-        Turn the globe slowly
-      </label>
-
-      {SHOW_BENCHMARK && (
-        <>
-          <button
-            className="btn"
-            disabled={benchRunning || totalPoints === 0}
-            onClick={() => useGlobeStore.getState().setBenchRunning(true)}
-          >
-            {benchRunning ? 'Measuring for 12 seconds' : 'Run speed test'}
-          </button>
-
-          {latest && (
-            <p className="note" role="status">
-              <strong className={latest.passed ? 'is-good' : 'is-bad'}>
-                {latest.passed ? 'Passed' : 'Failed'}
-              </strong>
-              : {latest.dropped} of {latest.sampled} frames dropped (
-              {(latest.dropRatio * 100).toFixed(2)}%), slowest {latest.worst.toFixed(0)} ms on a{' '}
-              {latest.refreshHz.toFixed(0)} Hz display. {latest.headroom}× headroom,{' '}
-              {latest.drawCalls} draw calls, {(latest.triangles / 1000).toFixed(0)}k triangles. The
-              limit is 1% dropped and no frame over 100 ms.
-            </p>
-          )}
-        </>
-      )}
-    </section>
   );
 }

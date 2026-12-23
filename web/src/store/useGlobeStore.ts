@@ -34,7 +34,6 @@ export interface ScreenAnchor {
 
 interface GlobeState {
   // --- data ---
-  loadedBands: number[];
   totalPoints: number;
   /** The map has all it needs to open. The rest follows: smaller dots, names, lines and scores. */
   canOpen: boolean;
@@ -45,8 +44,6 @@ interface GlobeState {
   graphReady: boolean;
   /** The lines did not load, so nothing may claim that a project has none. */
   graphFailed: boolean;
-  ambientArcCount: number;
-  focusArcCount: number;
   loadError: string | null;
   /** 0-1, by bytes. Drives the loading screen. */
   loadProgress: number;
@@ -80,10 +77,8 @@ interface GlobeState {
    * should move under load, not the node count.
    */
   dprScale: number;
-  sizeScale: number;
   autoRotate: boolean;
   reducedMotion: boolean;
-  showAmbientArcs: boolean;
   showGrid: boolean;
   /** -1 = every domain. Anything else dims the rest to near-invisible. */
   activeDomain: number;
@@ -97,13 +92,12 @@ interface GlobeState {
   benchRunning: boolean;
   benchResults: BenchResult[];
 
-  setLoaded: (bands: number[], totalPoints: number) => void;
+  setLoaded: (points: number) => void;
   setCanOpen: () => void;
   setNamesSettled: () => void;
   addArrival: () => void;
-  setGraphReady: (ready: boolean, ambientArcs: number) => void;
+  setGraphReady: (ready: boolean) => void;
   setGraphFailed: () => void;
-  setFocusArcCount: (count: number) => void;
   setLoadError: (message: string | null) => void;
   setLoadProgress: (share: number) => void;
   retryLoad: () => void;
@@ -119,10 +113,8 @@ interface GlobeState {
   setAnchor: (anchor: ScreenAnchor) => void;
   setTier: (tier: Tier) => void;
   setDprScale: (dprScale: number) => void;
-  setSizeScale: (scale: number) => void;
   setAutoRotate: (on: boolean) => void;
   setReducedMotion: (on: boolean) => void;
-  setShowAmbientArcs: (on: boolean) => void;
   setShowGrid: (on: boolean) => void;
   setActiveDomain: (domain: number) => void;
   setEntered: (entered: boolean) => void;
@@ -134,15 +126,12 @@ interface GlobeState {
 
 
 export const useGlobeStore = create<GlobeState>((set) => ({
-  loadedBands: [],
   totalPoints: 0,
   canOpen: false,
   namesSettled: false,
   arrivals: 0,
   graphReady: false,
   graphFailed: false,
-  ambientArcCount: 0,
-  focusArcCount: 0,
   loadError: null,
   loadProgress: 0,
   loadAttempt: 0,
@@ -160,11 +149,9 @@ export const useGlobeStore = create<GlobeState>((set) => ({
 
   tier: 'high',
   dprScale: 1,
-  sizeScale: 18,
   autoRotate: true,
   // Known from the start: the loading screen moves before the scene is there to ask.
   reducedMotion: typeof window !== 'undefined' && (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false),
-  showAmbientArcs: false,
   showGrid: true,
   activeDomain: -1,
   entered: false,
@@ -174,14 +161,12 @@ export const useGlobeStore = create<GlobeState>((set) => ({
   benchRunning: false,
   benchResults: [],
 
-  setLoaded: (loadedBands, totalPoints) => set({ loadedBands, totalPoints }),
+  setLoaded: (totalPoints) => set({ totalPoints }),
   setCanOpen: () => set({ canOpen: true }),
   setNamesSettled: () => set({ namesSettled: true }),
   addArrival: () => set((s) => ({ arrivals: s.arrivals + 1 })),
-  setGraphReady: (graphReady, ambientArcCount) => set({ graphReady, ambientArcCount }),
+  setGraphReady: (graphReady) => set({ graphReady }),
   setGraphFailed: () => set({ graphFailed: true }),
-  setFocusArcCount: (focusArcCount) =>
-    set((s) => (s.focusArcCount === focusArcCount ? s : { focusArcCount })),
   setLoadError: (loadError) => set({ loadError }),
   // Whole percents only: chunks arrive far faster than anyone can read.
   setLoadProgress: (share) =>
@@ -228,10 +213,8 @@ export const useGlobeStore = create<GlobeState>((set) => ({
   // every subscriber and re-run the pixel-ratio effect for nothing.
   setDprScale: (dprScale) =>
     set((s) => (Math.abs(s.dprScale - dprScale) < 0.01 ? s : { dprScale })),
-  setSizeScale: (sizeScale) => set({ sizeScale }),
   setAutoRotate: (autoRotate) => set({ autoRotate }),
   setReducedMotion: (reducedMotion) => set({ reducedMotion }),
-  setShowAmbientArcs: (showAmbientArcs) => set({ showAmbientArcs }),
   setShowGrid: (showGrid) => set({ showGrid }),
   setActiveDomain: (activeDomain) => set({ activeDomain }),
   setEntered: (entered) => set({ entered }),

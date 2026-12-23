@@ -20,22 +20,18 @@ import { isLite } from './lite';
  * report is "low fps *and* the phone gets hot". Both come from the same place:
  * this scene is fragment-bound, so sustained fill rate is what heats the die.
  *
- * The two levers here cost no data. Dropping the pixel-ratio cap from 2.0 to
- * 1.5 removes 44% of the fragments outright ((1.5/2)² = 0.56), and the ambient
- * ribbons are large translucent quads that blend over each other — the most
- * expensive pixels in the frame per unit of meaning. Node count is deliberately
- * untouched: it stays at the full 198,731.
+ * The lever here costs no data. Dropping the pixel-ratio cap from 2.0 to
+ * 1.5 removes 44% of the fragments outright ((1.5/2)² = 0.56). Node count is
+ * deliberately untouched: it stays at the full 198,731.
  */
 const COARSE =
   typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches ?? false);
 
 export function TIER_BUDGET(tier: Tier) {
   const budget = {
-    // The ambient arc layer is fill-rate bound — ribbons are big translucent
-    // quads — so it is the first thing to go on a weak GPU, before point count.
-    low: { maxBand: 0, dprCap: 1.0, targetMs: 33, ambientArcs: 0 },
-    mid: { maxBand: 1, dprCap: 1.5, targetMs: 20, ambientArcs: 900 },
-    high: { maxBand: 2, dprCap: 2.0, targetMs: 16.7, ambientArcs: 2000 },
+    low: { maxBand: 0, dprCap: 1.0, targetMs: 33 },
+    mid: { maxBand: 1, dprCap: 1.5, targetMs: 20 },
+    high: { maxBand: 2, dprCap: 2.0, targetMs: 16.7 },
   }[tier];
 
   if (!COARSE) return budget;
@@ -44,7 +40,6 @@ export function TIER_BUDGET(tier: Tier) {
   return {
     ...budget,
     dprCap: Math.min(budget.dprCap, 1.5),
-    ambientArcs: Math.min(budget.ambientArcs, 800),
   };
 }
 
@@ -138,6 +133,5 @@ export function useDeviceTier() {
  * is quadratic in fragment cost, recovers automatically when load drops, and
  * costs a little sharpness instead of most of the data.
  *
- * `detectTier` still runs once for the *starting* DPR cap and ambient-arc
- * budget. It is static, so a throttled tab cannot corrupt it.
+ * `detectTier` still runs once for the *starting* DPR cap. It is static, so a throttled tab cannot corrupt it.
  */

@@ -12,7 +12,7 @@ import { Sky } from './Sky';
 import { live, useFraming, useGlobeMotion } from './motion';
 import { useMapNames } from './useMapNames';
 import { PointCloud, type PointCloudHandle } from './PointCloud';
-import { ArcLayer, ArcPool, AMBIENT_STYLE, FOCUS_STYLE, type ArcEndpoints } from './ArcLayer';
+import { ArcLayer, ArcPool, type ArcEndpoints } from './ArcLayer';
 import { usePicking } from './usePicking';
 import { useAnchor } from './useAnchor';
 import { goToProject } from '../camera/goTo';
@@ -99,7 +99,6 @@ export function Scene() {
   const camera = useThree((s) => s.camera);
   const tier = useGlobeStore((s) => s.tier);
   const loadAttempt = useGlobeStore((s) => s.loadAttempt);
-  const showAmbientArcs = useGlobeStore((s) => s.showAmbientArcs);
   const planetWanted = useGlobeStore((s) => s.planetWanted);
 
   const [arrived, setBands] = useState<LoadedBand[]>([]);
@@ -118,13 +117,8 @@ export function Scene() {
   useAnchor(GLOBE_RADIUS);
   useMapNames();
 
-  const ambientPool = useMemo(
-    () => new ArcPool(TIER_BUDGET(tier).ambientArcs, GLOBE_RADIUS, AMBIENT_STYLE),
-    [tier],
-  );
-  const focusPool = useMemo(() => new ArcPool(MAX_LINES, GLOBE_RADIUS, FOCUS_STYLE), []);
+  const focusPool = useMemo(() => new ArcPool(MAX_LINES, GLOBE_RADIUS), []);
 
-  useEffect(() => () => ambientPool.dispose(), [ambientPool]);
   useEffect(() => () => focusPool.dispose(), [focusPool]);
 
   // ---- load what opens the map, then the rest ------------------------------------------------
@@ -148,10 +142,7 @@ export function Scene() {
             if (!sceneIndex.bands.some((x) => x.band === band.band)) sceneIndex.bands = [...sceneIndex.bands, band];
             const placed = sceneIndex.bands;
             setBands(placed);
-            useGlobeStore.getState().setLoaded(
-              placed.map((x) => x.band),
-              placed.reduce((sum, x) => sum + x.tile.count, 0),
-            );
+            useGlobeStore.getState().setLoaded(placed.reduce((sum, x) => sum + x.tile.count, 0));
             // A smaller project may be open already, from search. Now there is a place to fly to.
             const { selectedId, revealed } = useGlobeStore.getState();
             if (revealed && selectedId >= band.idOffset && selectedId < band.idOffset + band.tile.count) goToProject(selectedId);
@@ -159,7 +150,7 @@ export function Scene() {
           onGraph: (graph) => {
             sceneIndex.graph = graph;
             setGraphVersion((v) => v + 1);
-            useGlobeStore.getState().setGraphReady(true, graph.ambientCount);
+            useGlobeStore.getState().setGraphReady(true);
           },
         };
         const opened = await loadOpening(load, location.search);
@@ -185,41 +176,6 @@ export function Scene() {
     };
   }, [tier, loadAttempt]);
 
-  // ---- ambient backbone -----------------------------------------------------
-  useEffect(() => {
-    const graph = sceneIndex.graph;
-    if (!graph || bands.length === 0) return;
-
-    if (!showAmbientArcs) {
-      ambientPool.clear();
-      return;
-    }
-
-    const a = new THREE.Vector3();
-    const b = new THREE.Vector3();
-    const arcs: ArcEndpoints[] = [];
-    const limit = Math.min(graph.ambientCount, ambientPool.capacity);
-
-    for (let i = 0; i < limit; i++) {
-      const nodeA = graph.ambient[i * 2];
-      const nodeB = graph.ambient[i * 2 + 1];
-      // Endpoints can fall outside the loaded LOD bands on a low tier. Skipping
-      // is correct — an arc to a node that isn't drawn points at nothing.
-      if (!sceneIndex.directionInto(nodeA, a) || !sceneIndex.directionInto(nodeB, b)) continue;
-      arcs.push({
-        a: a.clone(),
-        b: b.clone(),
-        weight: 1 - i / limit,
-        nodeA,
-        nodeB,
-        kind: -1,
-      });
-    }
-
-    ambientPool.setArcs(arcs);
-    useGlobeStore.getState().setGraphReady(true, arcs.length);
-  }, [graphVersion, bands, showAmbientArcs, ambientPool]);
-
   // ---- lines of the open project, or the one under the cursor ---------------
   useEffect(() => {
     const a = new THREE.Vector3();
@@ -231,12 +187,10 @@ export function Scene() {
       if (focus === drawn) return;
       drawn = focus;
       live.uGrow.value = 0;
-      ambientPool.setFocus(focus);
 
       const graph = sceneIndex.graph;
       if (!graph || focus < 0 || !sceneIndex.directionInto(focus, a)) {
         focusPool.clear();
-        useGlobeStore.getState().setFocusArcCount(0);
         return;
       }
 
@@ -250,13 +204,10 @@ export function Scene() {
           a: isOut ? origin : b.clone(),
           b: isOut ? b.clone() : origin,
           weight: 0.35 + 0.65 * (weight / 32767),
-          nodeA: isOut ? focus : node,
-          nodeB: isOut ? node : focus,
           kind: ARC_KIND[relation],
         });
       }
       focusPool.setArcs(arcs);
-      useGlobeStore.getState().setFocusArcCount(arcs.length);
     };
 
     // This runs again when the lines or more projects arrive, and one may be open by then.
@@ -276,7 +227,7 @@ export function Scene() {
       window.clearTimeout(timer);
       unsubscribe();
     };
-  }, [ambientPool, focusPool, graphVersion, bands]);
+  }, [focusPool, graphVersion, bands]);
 
   // ---- point clouds ---------------------------------------------------------
   const handleReady = useCallback((handle: PointCloudHandle) => {
@@ -426,14 +377,13 @@ export function Scene() {
           onDispose={handleDispose}
         />
       ))}
-      <ArcLayer pool={ambientPool} radius={GLOBE_RADIUS} />
-      <ArcLayer pool={focusPool} radius={GLOBE_RADIUS} />
+      <ArcLayer pool={focusPool} />
 
       <Marker kind="cursor" />
       <Marker kind="selected" />
       <Rubble />
 
-      <Benchmark />
+      {import.meta.env.DEV && <Benchmark />}
     </>
   );
 }

@@ -11,7 +11,6 @@
  *   aEndB     vec3   endpoint B, unit vector
  *   aParams   vec2   (t along arc 0..1, side -1/+1)
  *   aMeta     vec2   (weight 0..1, edge kind)
- *   aNodes    vec2   (global id of A, global id of B)
  *
  * The ribbon is expanded in world space perpendicular to both the arc tangent
  * and the view direction, with a distance term so screen width stays constant.
@@ -23,18 +22,14 @@ export const ARC_VERT = /* glsl */ `
   attribute vec3 aEndB;
   attribute vec2 aParams;
   attribute vec2 aMeta;
-  attribute vec2 aNodes;
 
   uniform float uRadius;
   uniform float uWidthPx;
   uniform float uWorldPerPixel;   // 2*tan(fov/2) / viewportHeight
   uniform float uLiftBase;
   uniform float uLiftScale;
-  uniform float uFocusNode;
-  uniform float uFocusBoost;
 
   varying float vWeight;
-  varying float vFocus;
   varying float vEdge;
   varying float vFacing;
   varying float vKind;
@@ -96,10 +91,6 @@ export const ARC_VERT = /* glsl */ `
     vT = t;
     vFacing = dot(normalize(p), viewDir);
 
-    float focusA = step(abs(aNodes.x - uFocusNode), 0.5);
-    float focusB = step(abs(aNodes.y - uFocusNode), 0.5);
-    vFocus = max(focusA, focusB) * uFocusBoost;
-
     gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
   }
 `;
@@ -107,14 +98,12 @@ export const ARC_VERT = /* glsl */ `
 export const ARC_FRAG = /* glsl */ `
   precision mediump float;
 
-  uniform vec3  uColor;
   uniform vec3  uKindColor[4];
   uniform float uBaseAlpha;
   uniform highp float uWidthPx;
   uniform float uGrow;
 
   varying float vWeight;
-  varying float vFocus;
   varying float vEdge;
   varying float vFacing;
   varying float vKind;
@@ -125,21 +114,18 @@ export const ARC_FRAG = /* glsl */ `
     float across = clamp(1.0 - abs(vEdge), 0.0, 1.0);
     float profile = across * (2.0 - across);
 
-    // Arcs on the far limb fade rather than pop. The backbone fades well before
-    // it, so the globe keeps a clean outline.
-    float limb = vKind < -0.5
-      ? smoothstep(0.5, 0.85, vFacing)
-      : smoothstep(-0.55, -0.1, vFacing);
+    // Arcs on the far limb fade rather than pop.
+    float limb = smoothstep(-0.55, -0.1, vFacing);
 
     float weight = 0.3 + 0.7 * vWeight;
-    float base = uBaseAlpha * weight * (1.0 + vFocus * 3.0);
+    float base = uBaseAlpha * weight;
     float alpha = base * profile * limb;
 
     float pixelDist = abs(vEdge) * (uWidthPx * 0.5);
     float baseLineWidth = 1.0;
     float shape = 1.0 - smoothstep(baseLineWidth - 0.5, baseLineWidth + 0.5, pixelDist);
 
-    // Kinds 0 and 3, a dependency and a dependent, and -1, the backbone, are solid.
+    // Kinds 0 and 3, a dependency and a dependent, are solid.
     // Kind 2, starred by the same people, is faint and dashed.
     if (vKind > 1.5 && vKind < 2.5) {
        float dash = step(0.5, fract(vT * 30.0));
@@ -148,22 +134,17 @@ export const ARC_FRAG = /* glsl */ `
     }
 
     // A project's lines grow out of it: kind 3 ends there, the others start there.
-    if (vKind > -0.5) {
-      float along = vKind > 2.5 ? 1.0 - vT : vT;
-      float grown = 1.0 - pow(1.0 - uGrow, 3.0);
-      shape *= 1.0 - smoothstep(grown * 1.1 - 0.1, grown * 1.1, along);
-    }
+    float along = vKind > 2.5 ? 1.0 - vT : vT;
+    float grown = 1.0 - pow(1.0 - uGrow, 3.0);
+    shape *= 1.0 - smoothstep(grown * 1.1 - 0.1, grown * 1.1, along);
 
     alpha *= shape;
     if (alpha < 0.003) discard;
 
     // Colour by relationship type.
-    vec3 rgb = uColor;
-    if (vKind > -0.5) {
-      rgb = vec3(0.0);
-      for (int i = 0; i < 4; i++) {
-        rgb += uKindColor[i] * step(abs(float(i) - vKind), 0.5);
-      }
+    vec3 rgb = vec3(0.0);
+    for (int i = 0; i < 4; i++) {
+      rgb += uKindColor[i] * step(abs(float(i) - vKind), 0.5);
     }
 
     gl_FragColor = vec4(rgb, alpha);

@@ -10,6 +10,8 @@ import { live } from './motion';
 import { useGlobeStore } from '../store/useGlobeStore';
 
 const ARRIVE_SECONDS = 1.6;
+/** How large the dots are drawn. Larger, and they run together. */
+const DOT_SCALE = 18;
 
 export interface PointCloudHandle {
   points: THREE.Points;
@@ -70,7 +72,7 @@ export function PointCloud({ band, radius, onReady, onDispose }: Props) {
 
     const shared = {
       uRadius: { value: radius },
-      uSizeScale: { value: 18 },
+      uSizeScale: { value: DOT_SCALE },
       uPixelRatio: { value: Math.min(gl.getPixelRatio(), 2) },
       // Slightly past the true limb so points fade out rather than vanish.
       uCullBias: { value: -0.06 },
@@ -107,7 +109,7 @@ export function PointCloud({ band, radius, onReady, onDispose }: Props) {
         // Separate uniform objects: sharing them would couple the two passes'
         // pixel ratio, and the pick target is always 1:1.
         uRadius: { value: radius },
-        uSizeScale: { value: 18 },
+        uSizeScale: { value: DOT_SCALE },
         uPixelRatio: { value: Math.min(gl.getPixelRatio(), 2) },
         uCullBias: { value: -0.06 },
         uView: live.uView,
@@ -163,17 +165,15 @@ export function PointCloud({ band, radius, onReady, onDispose }: Props) {
   }, [band, displayMaterial, pickMaterial, onReady, onDispose]);
 
   useFrame((_, delta) => {
-    const { hoveredId, selectedId, sizeScale, activeDomain, reducedMotion } = useGlobeStore.getState();
+    const { hoveredId, selectedId, activeDomain, reducedMotion } = useGlobeStore.getState();
     const { uArrive } = displayMaterial.uniforms;
     if (uArrive.value < 1) uArrive.value = reducedMotion ? 1 : Math.min(1, uArrive.value + Math.min(delta, 0.05) / ARRIVE_SECONDS);
     const focusId = selectedId >= 0 ? selectedId : hoveredId;
     const local = focusId >= 0 ? focusId - band.idOffset : -1;
     const inThisBand = local >= 0 && local < band.tile.count;
     displayMaterial.uniforms.uHoverIndex.value = inThisBand ? local : -1;
-    displayMaterial.uniforms.uSizeScale.value = sizeScale;
     // The pick pass must use the same size, or the hit area drifts away from
     // what the user can see and hovering starts missing.
-    pickMaterial.uniforms.uSizeScale.value = sizeScale;
     // The last region stays set while its highlight fades out.
     if (activeDomain >= 0) displayMaterial.uniforms.uDomainFilter.value = activeDomain;
     // Read every frame: the ratio drops when the device cannot keep up.

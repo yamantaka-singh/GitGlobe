@@ -3,12 +3,18 @@ import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 
 import { ARC_FRAG, ARC_VERT } from './arcShaders';
-import { ARC_KIND_COLOR, MARK, rgbOf } from './palette';
+import { ARC_KIND_COLOR, rgbOf } from './palette';
 import { live } from './motion';
 
 const SEGMENTS = 20;
 const VERTS_PER_ARC = (SEGMENTS + 1) * 2;
 const INDICES_PER_ARC = SEGMENTS * 6;
+
+const BASE_ALPHA = 0.95;
+const WIDTH_PX = 7;
+/** How high a line stands over the ground, as shares of the radius: at least, and more the longer it is. */
+const LIFT_BASE = 0.02;
+const LIFT_SCALE = 0.34;
 
 export interface ArcEndpoints {
   /** Unit direction of endpoint A. */
@@ -16,22 +22,8 @@ export interface ArcEndpoints {
   b: THREE.Vector3;
   /** 0..1 — drives brightness and width. */
   weight: number;
-  nodeA: number;
-  nodeB: number;
-  /**
-   * Relationship type: 0=depends_on, 1=similar_to, 2=used_with. Drives the
-   * arc's colour, so a link's appearance says what kind of link it is.
-   */
-  kind?: number;
-}
-
-export interface ArcStyle {
-  color: THREE.Color;
-  baseAlpha: number;
-  widthPx: number;
-  liftBase: number;
-  liftScale: number;
-  focusBoost: number;
+  /** Which kind of link it is: `ARC_KIND_COLOR` in the palette. */
+  kind: number;
 }
 
 /**
@@ -48,13 +40,11 @@ export class ArcPool {
   private readonly endA: THREE.BufferAttribute;
   private readonly endB: THREE.BufferAttribute;
   private readonly meta: THREE.BufferAttribute;
-  private readonly nodes: THREE.BufferAttribute;
   private activeArcs = 0;
 
   constructor(
     readonly capacity: number,
     radius: number,
-    style: ArcStyle,
   ) {
     const verts = capacity * VERTS_PER_ARC;
 
@@ -62,7 +52,6 @@ export class ArcPool {
     const endBArray = new Float32Array(verts * 3);
     const paramsArray = new Float32Array(verts * 2);
     const metaArray = new Float32Array(verts * 2);
-    const nodesArray = new Float32Array(verts * 2);
     const indices = new Uint32Array(capacity * INDICES_PER_ARC);
 
     // `aParams` and the index buffer are pure topology — identical for every
@@ -94,17 +83,14 @@ export class ArcPool {
     this.endA = new THREE.BufferAttribute(endAArray, 3);
     this.endB = new THREE.BufferAttribute(endBArray, 3);
     this.meta = new THREE.BufferAttribute(metaArray, 2);
-    this.nodes = new THREE.BufferAttribute(nodesArray, 2);
     this.endA.setUsage(THREE.DynamicDrawUsage);
     this.endB.setUsage(THREE.DynamicDrawUsage);
     this.meta.setUsage(THREE.DynamicDrawUsage);
-    this.nodes.setUsage(THREE.DynamicDrawUsage);
 
     this.geometry.setAttribute('position', this.endA);
     this.geometry.setAttribute('aEndB', this.endB);
     this.geometry.setAttribute('aParams', new THREE.BufferAttribute(paramsArray, 2));
     this.geometry.setAttribute('aMeta', this.meta);
-    this.geometry.setAttribute('aNodes', this.nodes);
     this.geometry.setIndex(new THREE.BufferAttribute(indices, 1));
     this.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), radius * 1.6);
     this.geometry.setDrawRange(0, 0);
@@ -112,17 +98,14 @@ export class ArcPool {
     this.material = new THREE.ShaderMaterial({
       uniforms: {
         uRadius: { value: radius },
-        uWidthPx: { value: style.widthPx },
+        uWidthPx: { value: WIDTH_PX },
         uWorldPerPixel: { value: 0.002 },
-        uLiftBase: { value: style.liftBase },
-        uLiftScale: { value: style.liftScale },
-        uFocusNode: { value: -1 },
-        uFocusBoost: { value: style.focusBoost },
-        uColor: { value: style.color.clone() },
+        uLiftBase: { value: LIFT_BASE },
+        uLiftScale: { value: LIFT_SCALE },
         uKindColor: {
           value: ARC_KIND_COLOR.map((hex) => new THREE.Vector3(...rgbOf(hex))),
         },
-        uBaseAlpha: { value: style.baseAlpha },
+        uBaseAlpha: { value: BASE_ALPHA },
         uGrow: live.uGrow,
       },
       vertexShader: ARC_VERT,
@@ -145,10 +128,9 @@ export class ArcPool {
     const ea = this.endA.array as Float32Array;
     const eb = this.endB.array as Float32Array;
     const me = this.meta.array as Float32Array;
-    const nd = this.nodes.array as Float32Array;
 
     for (let arc = 0; arc < n; arc++) {
-      const { a, b, weight, nodeA, nodeB, kind = 0 } = arcs[arc];
+      const { a, b, weight, kind } = arcs[arc];
       const vBase = arc * VERTS_PER_ARC;
       for (let v = vBase; v < vBase + VERTS_PER_ARC; v++) {
         ea[v * 3] = a.x;
@@ -159,15 +141,13 @@ export class ArcPool {
         eb[v * 3 + 2] = b.z;
         me[v * 2] = weight;
         me[v * 2 + 1] = kind;
-        nd[v * 2] = nodeA;
-        nd[v * 2 + 1] = nodeB;
       }
     }
 
     // Only the touched range is re-uploaded. Without this, swapping 12 focus
     // arcs would push the whole 256-arc buffer to the GPU every hover.
     const touched = n * VERTS_PER_ARC;
-    for (const attr of [this.endA, this.endB, this.meta, this.nodes]) {
+    for (const attr of [this.endA, this.endB, this.meta]) {
       attr.addUpdateRange(0, touched * attr.itemSize);
       attr.needsUpdate = true;
     }
@@ -181,37 +161,13 @@ export class ArcPool {
     this.geometry.setDrawRange(0, 0);
   }
 
-  setFocus(nodeId: number) {
-    this.material.uniforms.uFocusNode.value = nodeId;
-  }
-
   dispose() {
     this.geometry.dispose();
     this.material.dispose();
   }
 }
 
-const mark = new THREE.Color(...rgbOf(MARK));
-
-export const AMBIENT_STYLE: ArcStyle = {
-  color: mark,
-  baseAlpha: 0.16,
-  widthPx: 1.5,
-  liftBase: 0.012,
-  liftScale: 0.30,
-  focusBoost: 1,
-};
-
-export const FOCUS_STYLE: ArcStyle = {
-  color: mark,
-  baseAlpha: 0.95,
-  widthPx: 7,
-  liftBase: 0.02,
-  liftScale: 0.34,
-  focusBoost: 0,
-};
-
-export function ArcLayer({ pool, radius: _radius }: { pool: ArcPool; radius: number }) {
+export function ArcLayer({ pool }: { pool: ArcPool }) {
   const meshRef = useRef<THREE.Mesh>(null);
   const { camera, size } = useThree();
 
