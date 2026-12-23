@@ -170,7 +170,7 @@ GitGlobe/
 │       ├── camera/                 # the one class allowed to touch the camera
 │       ├── graph/                  # client-side pagerank/format helpers
 │       ├── tile/                   # binary tile format, loader, load order
-│       ├── loading/                # the loading screen: a ring around the planet
+│       ├── loading/                # the loading screen: GL, the planet, BE
 │       ├── search/                 # keyword index: builder, ranking, loader
 │       ├── data/                   # downloads and repository details
 │       ├── share/                  # project and topic addresses

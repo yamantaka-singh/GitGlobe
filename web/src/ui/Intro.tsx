@@ -4,8 +4,8 @@ import { globeCamera } from '../camera/Rig';
 import { PEOPLE } from '../people';
 
 /**
- * The first screen: what this is, one button, and who made it. It arrives behind
- * the ring of `loading/LoadingScreen.tsx`, or says that the load failed.
+ * The first screen: what this is, one button, and who made it. It arrives after the
+ * letters of `loading/LoadingScreen.tsx`, or says that the load failed.
  * It is mounted from the start, because it also sets the camera.
  */
 export function Intro() {
@@ -29,7 +29,7 @@ export function Intro() {
   if (!revealed && !loadError) return null;
 
   return (
-    <div className="intro">
+    <div className={loadError ? 'intro intro--failed' : 'intro'}>
       <span className="wordmark">GitGlobe</span>
 
       <div className="intro__pitch">

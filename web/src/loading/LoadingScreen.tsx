@@ -1,61 +1,101 @@
-import { type CSSProperties, useEffect, useState } from 'react';
+import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
+import { ARRIVAL_SECONDS } from '../globe/opening';
 import { useGlobeStore } from '../store/useGlobeStore';
-import { ringShare, watchLoad } from './watch';
+import { flight, lettersUp } from './flight';
+import { LETTERS } from './letters';
+import { watchLoad } from './watch';
 
 /** After this long, someone who waits deserves a word about it. */
 const SLOW_MS = 15_000;
-/** The ring needs this long to go out: `ring-out` in the stylesheet. */
-const LEAVE_MS = 700;
-/** The first screen has this long to come in before heavy work goes on behind it. */
-const SETTLE_MS = 1600;
+/** From one letter to the next when several are due at once. */
+const BEAT_MS = 90;
+/** The last letter has this long to come up before the word dissolves: `.loading__letter svg` in the stylesheet. */
+const RISE_MS = 340;
+/** How long a letter is on its way into the sky, and how long after the one before it leaves. */
+const FLIGHT_MS = 1900;
+const FOLLOWS_MS = 80;
+const GONE_MS = FLIGHT_MS + FOLLOWS_MS * (LETTERS.length - 1);
 
 /**
- * A ring of light that closes around the dark planet as the map loads. It is one small
- * drawing that the stylesheet moves, so it costs next to nothing beside the planet.
- * "Try again" lights a new one.
+ * GL, the planet, BE: the bare planet is the O of the word, and the letters come up beside
+ * it as the map loads. When it is here, the planet steps out and comes forward, and the
+ * letters drift off and end as stars. "Try again" starts a new word.
+ *
+ * Only `transform` and `opacity` ever change, which the graphics chip does by itself.
  */
 export function LoadingScreen() {
   const attempt = useGlobeStore((s) => s.loadAttempt);
-  return <Ring key={attempt} isFirst={attempt === 0} />;
+  return <Word key={attempt} isFirst={attempt === 0} />;
 }
 
-function Ring({ isFirst }: { isFirst: boolean }) {
+function Word({ isFirst }: { isFirst: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
   const hasFailed = useGlobeStore((s) => s.loadError !== null);
   const isRevealed = useGlobeStore((s) => s.revealed);
-  const isMaking = useGlobeStore((s) => s.planetWanted);
   const percent = useGlobeStore((s) => Math.round(s.loadProgress * 100));
+  const [isReady, setIsReady] = useState(false);
+  const [up, setUp] = useState(0);
   const [isGone, setIsGone] = useState(false);
   const [isLong, setIsLong] = useState(false);
+  const due = lettersUp(percent / 100, isReady);
+
+  useEffect(() => watchLoad(() => setIsReady(true)), []);
 
   useEffect(() => {
-    const timers = [window.setTimeout(setIsLong, SLOW_MS, true)];
-    const stop = watchLoad(() => {
-      const { setRevealed, setSettled, reducedMotion } = useGlobeStore.getState();
-      setRevealed(true);
-      timers.push(
-        window.setTimeout(setIsGone, reducedMotion ? 0 : LEAVE_MS, true),
-        window.setTimeout(setSettled, reducedMotion ? 0 : SETTLE_MS),
-      );
-    });
-    return () => {
-      stop();
-      for (const timer of timers) window.clearTimeout(timer);
-    };
+    const timer = window.setTimeout(setIsLong, SLOW_MS, true);
+    return () => window.clearTimeout(timer);
   }, []);
 
+  // One letter at a time, however fast the map comes.
+  useEffect(() => {
+    if (up >= due) return;
+    const timer = window.setTimeout(setUp, up === 0 ? 0 : BEAT_MS, up + 1);
+    return () => window.clearTimeout(timer);
+  }, [up, due]);
+
+  const isComplete = isReady && up === LETTERS.length;
+  useEffect(() => {
+    if (!isReady) return;
+    const { reducedMotion, setRevealed } = useGlobeStore.getState();
+    if (!reducedMotion && !isComplete) return;
+    const timer = window.setTimeout(setRevealed, reducedMotion ? 0 : RISE_MS, true);
+    return () => window.clearTimeout(timer);
+  }, [isReady, isComplete]);
+
+  useLayoutEffect(() => {
+    if (!isRevealed) return;
+    const { reducedMotion, setSettled } = useGlobeStore.getState();
+    if (!reducedMotion && box.current) letGo(box.current);
+    const gone = window.setTimeout(setIsGone, reducedMotion ? 0 : GONE_MS, true);
+    // Heavy work waits until the planet stands.
+    const settled = window.setTimeout(setSettled, reducedMotion ? 0 : ARRIVAL_SECONDS * 1000);
+    return () => {
+      window.clearTimeout(gone);
+      window.clearTimeout(settled);
+    };
+  }, [isRevealed]);
+
   if (isGone) return null;
-  const state = hasFailed ? 'loading--failed' : isRevealed ? 'loading--open' : isMaking ? 'loading--still' : '';
-  const share = { '--share': ringShare(percent / 100, isRevealed) } as CSSProperties;
+  const state = hasFailed ? 'loading--failed' : isRevealed ? 'loading--open' : '';
   return (
-    <div className={`loading ${isFirst ? 'loading--first' : ''} ${state}`}>
-      <div className="loading__ring" style={share} aria-hidden="true">
-        <svg viewBox="-50 -50 100 100">
-          <circle r="40" className="loading__track" />
-          <circle r="40" pathLength="1" className="loading__fire" />
-          <circle r="40" pathLength="1" className="loading__heat" />
-        </svg>
-        <span className="loading__spark" />
+    <div ref={box} className={`loading ${isFirst ? 'loading--first' : ''} ${state}`}>
+      <div className="loading__word" aria-hidden="true">
+        {[LETTERS.slice(0, 2), LETTERS.slice(2)].map((side, s) => (
+          <div key={s} className="loading__side">
+            {side.map(({ name, width, path }, i) => (
+              <span
+                key={name}
+                className={`loading__letter ${s * 2 + i < up ? 'loading__letter--up' : ''}`}
+                style={{ '--width': width / 100 } as CSSProperties}
+              >
+                <svg viewBox={`0 0 ${width} 100`}>
+                  <path d={path} />
+                </svg>
+              </span>
+            ))}
+          </div>
+        ))}
       </div>
       {!hasFailed && (
         <div className="loading__tag" aria-hidden={isRevealed}>
@@ -67,4 +107,19 @@ function Ring({ isFirst }: { isFirst: boolean }) {
       )}
     </div>
   );
+}
+
+/** Sends the letters off, one after the other. */
+function letGo(box: HTMLElement) {
+  const screen = { width: box.clientWidth, height: box.clientHeight };
+  const { left, top } = box.getBoundingClientRect();
+  box.querySelectorAll<HTMLElement>('.loading__letter').forEach((letter, i) => {
+    const { x, y, width, height } = letter.getBoundingClientRect();
+    if (!height) return; // a browser too old for the sizes in the stylesheet shows no letters
+    letter.animate(flight({ x: x - left, y: y - top, width, height }, i, screen), {
+      duration: FLIGHT_MS,
+      delay: i * FOLLOWS_MS,
+      fill: 'both',
+    });
+  });
 }

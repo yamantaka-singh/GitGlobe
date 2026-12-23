@@ -342,18 +342,18 @@ button {
 
 /* ----------------------------------------------------------------- loading */
 
-/* An eclipse: a ring of light closes around the dark planet as the map loads. The first
-   screen arrives as it goes out. */
+/* GL, the planet, BE: the bare planet stands in for the O. The letters come up beside it as
+   the map loads, and drift off into the sky when it is here. */
 .loading {
   position: absolute;
   inset: 0;
   z-index: 12;
-  container-type: size; /* the planet goes by the size of this box, so the ring does too */
+  container-type: size; /* the planet goes by the size of this box, so the letters do too */
   pointer-events: auto; /* nobody turns or picks anything before the map is here */
 }
 
 /* The page is plain dark until the app starts, and the scene comes up out of that. The
-   ring is here first, so each comes up when it is ready. */
+   letters are here first, so each comes up when it is ready. */
 .loading--first {
   animation: from-dark 700ms var(--ease);
 }
@@ -366,110 +366,106 @@ button {
   pointer-events: none;
 }
 
-/* The words about the failed load take the place of the ring. */
+/* The words about the failed load take the place of the letters. */
 .loading--failed {
   z-index: 10;
   pointer-events: none;
 }
 
-.loading--failed .loading__ring {
+.loading--failed .loading__word {
   opacity: 0;
 }
 
 /* `motion.ts` puts the planet at 44% of the height, with a radius of 19 hundredths of the
-   short side. The ring stands a little off its edge: 40 of the 100 units of the drawing.
-   `index.html` draws the same ring before the script is here. */
-@property --share {
-  syntax: '<number>';
-  inherits: true;
-  initial-value: 0;
+   short side. On an upright screen the word runs from top to bottom. */
+.loading__word {
+  --cap: min(17cqw, 36cqh, (50cqw - 19cqmin - 24px) / 1.85); /* the height of a letter */
+  --beside: calc(19cqmin + 0.13 * var(--cap));
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
 }
 
-.loading__ring {
+/* A browser too old for these units shows the planet and the words under it. */
+@supports not (width: 1cqw) {
+  .loading__word {
+    display: none;
+  }
+}
+
+.loading__side {
   position: absolute;
   top: 44%;
-  left: 50%;
-  width: 52vmin;
-  width: 52cqmin;
-  aspect-ratio: 1;
-  translate: -50% -50%;
-  transition: --share 300ms linear;
+  display: flex;
+  gap: calc(0.13 * var(--cap));
+  translate: 0 -50%;
 }
 
-/* The light it throws, stronger as the ring closes. */
-.loading__ring::before {
-  position: absolute;
-  inset: -30%;
-  content: '';
-  background: radial-gradient(closest-side, transparent 48%, rgb(255 106 31 / 0.34) 50%, rgb(255 106 31 / 0.1) 64%, transparent 92%);
-  opacity: calc(0.15 + 0.85 * var(--share));
+.loading__side:first-child {
+  right: calc(50% + var(--beside));
 }
 
-.loading__ring svg {
-  position: absolute;
-  inset: 0;
+.loading__side:last-child {
+  left: calc(50% + var(--beside));
+}
+
+@container (max-aspect-ratio: 1) {
+  .loading__word {
+    --cap: min(38cqw, (44cqh - 19cqmin - 24px) / 2.32);
+  }
+
+  .loading__side {
+    flex-direction: column;
+    align-items: center;
+    translate: -50% 0;
+  }
+
+  .loading__side:first-child {
+    top: auto;
+    right: auto;
+    bottom: calc(56% + var(--beside));
+    left: 50%;
+  }
+
+  .loading__side:last-child {
+    top: calc(44% + var(--beside));
+    left: 50%;
+  }
+}
+
+.loading__letter {
+  display: block;
+  width: calc(var(--width) * var(--cap));
+  height: var(--cap);
+  overflow: hidden;
+}
+
+/* A letter comes up from behind its own foot. */
+.loading__letter svg {
+  display: block;
+  width: 100%;
+  height: 100%;
   fill: none;
-  transform: rotate(-90deg);
+  stroke: var(--text);
+  stroke-width: 17;
+  transform: translateY(102%);
+  transition: transform 500ms var(--ease);
 }
 
-.loading__track {
-  stroke: rgb(246 242 234 / 0.16);
-  stroke-width: 0.25;
-}
-
-.loading__fire,
-.loading__heat {
-  stroke: #ff6a1f;
-  stroke-width: 1.3;
-  stroke-dasharray: 1;
-  stroke-dashoffset: calc((1 - var(--share)) * 1px); /* not every browser takes a bare number from calc() here */
-}
-
-.loading__heat {
-  stroke: #ffd27a;
-  stroke-width: 0.5;
-}
-
-/* The bright bead at the end of the lit part. */
-.loading__spark {
-  position: absolute;
-  inset: 0;
-  rotate: calc(var(--share) * 1turn);
-}
-
-.loading__spark::before {
-  position: absolute;
-  top: 10%;
-  left: 50%;
-  width: 22%;
-  aspect-ratio: 1;
-  content: '';
-  background: radial-gradient(closest-side, #fff6dc 0 9%, rgb(255 210 122 / 0.75) 14%, rgb(255 106 31 / 0.28) 38%, transparent);
-  translate: -50% -50%;
-  animation: glow 1.4s ease-in-out infinite alternate;
-}
-
-/* The page stops now and then while it makes the planet, and a moving light would show it. */
-.loading--still .loading__spark::before {
-  animation-play-state: paused;
-}
-
-.loading--open .loading__ring {
-  animation: ring-out 700ms var(--ease) forwards;
+.loading__letter--up svg {
+  transform: none;
 }
 
 .loading__tag {
   position: absolute;
-  top: calc(44% + 21vmin + clamp(16px, 4vh, 36px));
-  left: 50%;
-  width: max-content;
-  max-width: calc(100% - 2 * var(--gap));
+  right: var(--gap);
+  bottom: max(20px, var(--bottom));
+  left: var(--gap);
   font-size: 14px;
   line-height: 20px;
   text-align: center;
   color: var(--text);
-  transform: translateX(-50%);
-  transition: opacity 200ms;
+  transition: opacity 300ms;
 }
 
 .loading--open .loading__tag {
@@ -478,7 +474,7 @@ button {
 
 .loading [role='status']:not(:empty) {
   max-width: 34ch;
-  margin-top: 4px;
+  margin: 4px auto 0;
   text-wrap: balance;
 }
 
@@ -633,26 +629,34 @@ button {
   }
 }
 
-/* Everything arrives once, in reading order, while the lands come up. The shade
-   behind the words comes up too, or the sky would jump as the ring goes out. */
+/* Everything arrives once, in reading order, as the planet comes forward: first it moves
+   and the letters go, then the words. The shade behind the words comes up slowly, or the
+   sky would jump. */
 .intro {
-  animation: fade 500ms;
+  --wait: 1000ms;
+  animation: fade 1600ms;
+}
+
+/* Nobody waits for the news that the map could not load. */
+.intro--failed {
+  --wait: 0ms;
+  animation-duration: 500ms;
 }
 
 .intro > * {
-  animation: rise 900ms var(--ease) backwards;
+  animation: rise 1100ms var(--ease) var(--wait) backwards;
 }
 
 .intro__pitch {
-  animation-delay: 250ms;
+  animation-delay: calc(var(--wait) + 150ms);
 }
 
 .intro__go {
-  animation-delay: 450ms;
+  animation-delay: calc(var(--wait) + 400ms);
 }
 
 .intro__team {
-  animation-delay: 650ms;
+  animation-delay: calc(var(--wait) + 650ms);
 }
 
 /* ----------------------------------------------------------------- top bar */
@@ -1289,19 +1293,6 @@ button {
 @keyframes from-nothing {
   from {
     opacity: 0;
-  }
-}
-
-@keyframes glow {
-  from {
-    opacity: 0.6;
-  }
-}
-
-@keyframes ring-out {
-  to {
-    opacity: 0;
-    scale: 1.7;
   }
 }
 

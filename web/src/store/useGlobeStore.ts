@@ -52,13 +52,13 @@ interface GlobeState {
   loadProgress: number;
   /** Goes up by one for each "Try again", and starts the load over. */
   loadAttempt: number;
-  /** The map can open, so the planet is made, inside the ring of the loading screen. */
+  /** The map can open, so the planet is made, between the letters of the loading screen. */
   planetWanted: boolean;
-  /** The ring goes out, and the first screen comes in. */
+  /** The planet comes forward, and the first screen with it. */
   revealed: boolean;
   /** The graphics chip has finished the planet, and not only been told to make it. */
   planetDrawn: boolean;
-  /** The first screen has come in, so heavy work may go on. */
+  /** The planet stands in its place, so heavy work may go on. */
   settled: boolean;
   /** A phone that took long to make the planet. */
   isSlow: boolean;

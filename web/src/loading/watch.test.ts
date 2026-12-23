@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useGlobeStore } from '../store/useGlobeStore';
-import { ringShare, watchLoad } from './watch';
+import { watchLoad } from './watch';
 
 const store = () => useGlobeStore.getState();
 const GOOD_FRAME = 16;
@@ -38,20 +38,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-});
-
-describe('the ring', () => {
-  it('grows with the load and closes only when the map is shown', () => {
-    expect(ringShare(0, false)).toBe(0);
-    expect(ringShare(0.5, false)).toBeGreaterThan(ringShare(0.4, false));
-    expect(ringShare(1, false)).toBeLessThan(1);
-    expect(ringShare(1, true)).toBe(1);
-  });
-
-  it('stays a ring when the count is off', () => {
-    expect(ringShare(-1, false)).toBe(0);
-    expect(ringShare(7, false)).toBe(ringShare(1, false));
-  });
 });
 
 describe('watchLoad', () => {

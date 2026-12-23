@@ -29,7 +29,7 @@ export function reloadOnce(now = Date.now()): boolean {
 /**
  * The loading screen, and the map behind it.
  *
- * The map needs three.js and the whole interface, over a megabyte of code. The ring needs
+ * The map needs three.js and the whole interface, over a megabyte of code. The letters need
  * little, so it comes first and does not wait for the rest.
  */
 export function Page() {

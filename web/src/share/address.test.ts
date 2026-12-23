@@ -268,7 +268,7 @@ describe('followAddress', () => {
     expect([store().selectedId, store().activeDomain]).toEqual([0, -1]);
   });
 
-  it('waits for the ring, then skips the first screen in the same step', () => {
+  it('waits for the planet to come forward, then skips the first screen in the same step', () => {
     visit('?topic=kubernetes');
     expect([store().entered, store().topic]).toEqual([false, -1]);
     store().setRevealed(true);

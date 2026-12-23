@@ -104,7 +104,7 @@ export function Scene() {
 
   const [arrived, setBands] = useState<LoadedBand[]>([]);
   // Putting them on the planet stops the page for a moment, so it waits until
-  // everything is here and the light on the loading screen holds still.
+  // everything is here.
   const bands = planetWanted ? arrived : NO_BANDS;
   const [clouds, setClouds] = useState<PointCloudHandle[]>([]);
   const [graphVersion, setGraphVersion] = useState(0);

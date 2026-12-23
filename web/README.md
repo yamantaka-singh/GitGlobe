@@ -155,8 +155,8 @@ before and after the map began to open with less:
 The opening needs about 1.2 MB of the 5.9 MB in all.
 
 These times still held the breaking glass that the loading screen used to be. Its four
-blows took about two seconds after the data was there. The ring that replaced it adds
-no wait of its own.
+blows took about two seconds after the data was there. Now the last letter comes up in a
+third of a second, and then the planet sets off.
 
 ---
 
@@ -231,8 +231,10 @@ src/                tests sit beside what they test
   index.css         colours, type and layout of the interface
   people.ts         who made GitGlobe
   loading/
-    LoadingScreen.tsx  the ring that closes around the planet
-    watch.ts        follows the load, and says when the first screen may come in
+    LoadingScreen.tsx  GL, the planet, BE: brings the letters up and lets them go
+    letters.ts      the drawings of the four letters
+    flight.ts       when a letter comes up, and its way into the sky
+    watch.ts        follows the load, and says when the map can be shown
   tile/
     format.ts       12 bytes per node — docs/ARCHITECTURE.md §2.6
     order.ts        what is downloaded, and when

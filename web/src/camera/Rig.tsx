@@ -62,6 +62,8 @@ const BASE_ROTATE_SPEED = 0.55;
  */
 /** How fast the globe turns by itself on the map, in radians a second. */
 const MAP_DRIFT = 0.014;
+/** The same on the first screen, where the globe is there to be looked at. */
+const INTRO_DRIFT = 0.035;
 /** Velocity decays to ~5% over 3 time constants, so a flick coasts ~1.4s. */
 const SPIN_DECAY_TAU = 0.47;
 /** Below this the motion is invisible; stopping avoids an endless tail. */
@@ -437,8 +439,8 @@ export function Rig({ radius }: { radius: number }) {
       // A drag may start now. Its throw is measured from here, not from before the move.
       spin.current.lastAzimuth = c.azimuthAngle;
       spin.current.lastPolar = c.polarAngle;
-      const { autoRotate, reducedMotion } = useGlobeStore.getState();
-      if (autoRotate && !reducedMotion && !spin.current.dragging) c.rotate(Math.min(delta, 0.1) * MAP_DRIFT * drift.value, 0, false);
+      const { autoRotate, reducedMotion, entered } = useGlobeStore.getState();
+      if (autoRotate && !reducedMotion && !spin.current.dragging) c.rotate(Math.min(delta, 0.1) * (entered ? MAP_DRIFT : INTRO_DRIFT) * drift.value, 0, false);
       return;
     }
     if (w.goal !== null && Math.abs(end - w.set) > 1e-9) w.goal = null; // a flight or a pinch took over
@@ -514,7 +516,7 @@ export function Rig({ radius }: { radius: number }) {
     // Only while the whole globe is in view. Close up, or with one region chosen,
     // turning would carry off what the visitor came to look at.
     if (entered && (activeDomain >= 0 || live.uNear.value > STILL_ABOVE)) return;
-    c.rotate(Math.min(delta, 0.1) * (entered ? MAP_DRIFT : 0.035) * drift.value, 0, false);
+    c.rotate(Math.min(delta, 0.1) * (entered ? MAP_DRIFT : INTRO_DRIFT) * drift.value, 0, false);
   });
 
   return <CameraControls ref={ref} makeDefault />;

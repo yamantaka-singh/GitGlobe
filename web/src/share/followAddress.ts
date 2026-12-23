@@ -36,7 +36,7 @@ export function followAddress(): () => void {
 
   /** The address moved, or the map has just arrived: the map follows. */
   const read = () => {
-    // Until the ring goes out there is no map to move. It is read again then.
+    // Until the planet comes forward there is no map to move. It is read again then.
     if (!useGlobeStore.getState().revealed) return;
     const place = readAddress(location.search, allNames(), sceneIndex.manifest);
     isEarly = place === null && projectAsked(location.search) !== null && !useGlobeStore.getState().namesSettled;

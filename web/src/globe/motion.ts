@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import * as THREE from 'three';
 
 import { useGlobeStore } from '../store/useGlobeStore';
-import { OPENING_SECONDS, openingEase, type View, viewBetween } from './opening';
+import { ARRIVAL_SECONDS, arrivalEase, OPENING_SECONDS, openingEase, type View, viewBetween } from './opening';
 
 /**
  * Values that move, shared by every material on the globe.
@@ -60,7 +60,7 @@ export function useGlobeMotion(ready: boolean) {
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.1); // a tab coming back must not skip the motion
     const { reducedMotion, activeDomain, selectedId, revealed, settled, isSlow } = useGlobeStore.getState();
-    // The lands wait for the ring to go out, also after "Try again".
+    // The lands wait until the globe sets off, also after "Try again".
     const opens = ready && revealed;
     if (!revealed) live.uReveal.value = 0;
     // Drifting asks for every frame, which a slow phone cannot spare while the first screen comes in.
@@ -98,8 +98,20 @@ export const frame = {
   seen: 0,
 };
 
-/** The move from the first screen to the map, while it lasts. */
-let opening: { from: View; to: View; share: number; dolly: (eased: number) => void } | null = null;
+interface Move {
+  from: View;
+  to: View;
+  share: number;
+  seconds: number;
+  ease: (share: number) => number;
+  /** Moves the camera along, where the move needs that. */
+  dolly?: (eased: number) => void;
+}
+
+/** The move into the first screen, or from there to the map, while it lasts. */
+let opening: Move | null = null;
+/** Whether the globe has left the loading screen. */
+let hasArrived = false;
 
 /** How large the globe is on the screen at scale 1, seen from `distance`: its radius as a share of the short side. */
 function sizeFrom(distance: number, fov: number, w: number, h: number) {
@@ -117,6 +129,8 @@ export function startOpening(distance: number, camera: THREE.PerspectiveCamera, 
     from: { cx: cur.cx, cy: cur.cy, size: cur.scale * sizeFrom(camera.position.length(), camera.fov, w, h) },
     to: { cx: 0.5, cy: 0.5, size: sizeFrom(distance, camera.fov, w, h) },
     share: 0,
+    seconds: OPENING_SECONDS,
+    ease: openingEase,
     dolly,
   };
 }
@@ -147,8 +161,8 @@ function targetFrame(w: number, h: number) {
     return { cx: 0.5 + Math.min(0.23, 192 / w), cy: 0.5, scale: 1 };
   }
   const base = INTRO_RADIUS * Math.min(w, h);
-  // While loading: a bare ball inside the ring. This matches `.loading__ring` in the
-  // stylesheet, and the words hang under both.
+  // While loading: a bare ball, the O between the letters of the loading screen. This
+  // matches `.loading__word` in the stylesheet.
   if (!store.revealed && !store.loadError) return { cx: 0.5, cy: 0.44, scale: (0.19 * Math.min(w, h)) / base };
   if (h > w) {
     // A horizon under the words, running off the bottom. The words need about
@@ -172,34 +186,44 @@ export function useFraming() {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const size = useThree((s) => s.size);
 
+  const { width, height } = size;
   useEffect(() => {
-    // Start in place: only opening the map and opening a project travel.
-    const t = targetFrame(size.width, size.height);
+    // Start in place, also when the window changes: only the arrival, opening the map and
+    // opening a project travel. Not `size` itself: it is a new object each time the canvas
+    // is set up, as when the planet sets off, and the planet would be there at once.
+    const t = targetFrame(width, height);
     cur.cx = t.cx;
     cur.cy = t.cy;
     cur.scale = t.scale;
-  }, [size]);
+  }, [width, height]);
 
   useFrame((_, delta) => {
     const { width: w, height: h } = size;
     // The globe's radius on screen, as a share of the short side.
     const d = camera.position.length();
     const seen = sizeFrom(d, camera.fov, w, h);
+    const { revealed, entered, reducedMotion } = useGlobeStore.getState();
+    if (revealed && !hasArrived && !entered && !reducedMotion) {
+      const { cx, cy, scale } = targetFrame(w, h);
+      const from = { cx: cur.cx, cy: cur.cy, size: cur.scale * seen };
+      opening = { from, to: { cx, cy, size: scale * seen }, share: 0, seconds: ARRIVAL_SECONDS, ease: arrivalEase };
+    }
+    hasArrived = revealed;
     if (opening) {
       // The camera is where the last frame sent it, so the size goes with that.
-      const { from, to } = opening;
-      const view = viewBetween(from, to, openingEase(opening.share));
+      const { from, to, ease: easeOf } = opening;
+      const view = viewBetween(from, to, easeOf(opening.share));
       cur.cx = view.cx;
       cur.cy = view.cy;
       cur.scale = view.size / seen;
       if (opening.share >= 1) opening = null;
       else {
-        opening.share = Math.min(1, opening.share + Math.min(delta, 0.05) / OPENING_SECONDS);
-        opening.dolly(openingEase(opening.share));
+        opening.share = Math.min(1, opening.share + Math.min(delta, 0.05) / opening.seconds);
+        opening.dolly?.(easeOf(opening.share));
       }
     } else {
       const t = targetFrame(w, h);
-      const k = useGlobeStore.getState().reducedMotion ? 1 : 1 - Math.exp(-4.5 * Math.min(delta, 0.1));
+      const k = reducedMotion ? 1 : 1 - Math.exp(-4.5 * Math.min(delta, 0.1));
       cur.cx += (t.cx - cur.cx) * k;
       cur.cy += (t.cy - cur.cy) * k;
       cur.scale += (t.scale - cur.scale) * k;

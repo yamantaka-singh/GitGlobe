@@ -10,13 +10,6 @@ const PATIENCE = 12;
 const MAKE_MS = 8000;
 /** A phone that needs longer than this for the planet gets a lighter one. */
 const SLOW_PHONE_MS = 700;
-/** How far the ring closes before the map is shown. The rest is for the planet, which nobody can count. */
-const LOADED_SHARE = 0.92;
-
-/** How much of the ring is lit, 0 to 1. */
-export function ringShare(progress: number, isRevealed: boolean): number {
-  return isRevealed ? 1 : LOADED_SHARE * Math.min(1, Math.max(0, progress));
-}
 
 const isTouch = (): boolean => window.matchMedia('(pointer: coarse)').matches;
 

@@ -50,7 +50,7 @@
   <!-- `main.tsx` asks for the fonts, so that a slow answer does not keep the page blank. -->
   <!-- The words in #root, for a visitor the script never reaches. -->
   <style>
-    /* The dark ring and the words of `loading/LoadingScreen.tsx`, in the same places. */
+    /* The words of `loading/LoadingScreen.tsx`, in the same place. */
     .boot-cover {
       position: fixed;
       inset: 0;
@@ -62,23 +62,10 @@
 
     .boot-cover span {
       position: absolute;
-      top: calc(44% + 21vmin + clamp(16px, 4vh, 36px));
-      left: 0;
       right: 0;
+      bottom: max(20px, env(safe-area-inset-bottom));
+      left: 0;
       text-align: center;
-    }
-
-    .boot-cover::before {
-      position: absolute;
-      top: 44%;
-      left: 50%;
-      box-sizing: border-box;
-      width: 41.6vmin;
-      height: 41.6vmin;
-      border: 1px solid rgb(246 242 234 / 0.16);
-      border-radius: 50%;
-      transform: translate(-50%, -50%);
-      content: '';
     }
 
     .boot {
