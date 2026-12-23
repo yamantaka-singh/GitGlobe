@@ -4,17 +4,16 @@ name: Site
 # first rechecks a seventh of the snapshot against GitHub.
 # Setup, once: see "Deploying" in the README.
 #
-#   push to main              site
-#   schedule, manual on main  refresh > publish > site and record; alert if one fails
-#   manual on another branch  site, stopping before the deploy
+#   push to main               site
+#   started on main            refresh > publish > site and record; alert if one fails
+#   started on another branch  site, stopping before the deploy
 
 on:
   push:
     branches: [main]
+  # Started once a day by the Worker in `web/starter/`, or by `spare.yml` if that fails.
+  # Also by hand.
   workflow_dispatch:
-  schedule:
-    # Away from the full hour, when GitHub delays or drops scheduled runs.
-    - cron: '43 21 * * *'
 
 permissions:
   contents: read
@@ -182,8 +181,8 @@ jobs:
           gh release upload data-snapshot "$RUNNER_TEMP/handoff/snapshot.jsonl.gz"
           --repo "$GITHUB_REPOSITORY" --clobber
 
-  # GitHub turns a schedule off after 60 days without a commit. A push made with
-  # this token starts no workflow run. `site` does not wait for this job, so a
+  # GitHub turns the schedule of `spare.yml` off after 60 days without a commit. A push
+  # made with this token starts no workflow run. `site` does not wait for this job, so a
   # refused push cannot hold back a deploy.
   record:
     needs: [refresh, publish]
@@ -333,12 +332,12 @@ jobs:
             exit 0
           fi
 
-          gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "A scheduled or manual run on main failed: $RUN_URL
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "A daily or manual run on main failed: $RUN_URL
 
           At least one of these is true. The run shows which job failed.
 
           - **refresh** or **publish**: the data snapshot is missing or more than 3 days old.
           - **site**: the site was not built or deployed. The live site is unchanged.
-          - **record**: the weekly status commit was not made. After 60 days without a commit, GitHub turns off the daily schedule.
+          - **record**: the weekly status commit was not made. After 60 days without a commit, GitHub turns off the spare schedule.
 
           Close this issue once a run succeeds. While it is open, no other one is opened."

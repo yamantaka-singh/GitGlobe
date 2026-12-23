@@ -16,7 +16,8 @@
     "setup": "npm run gen:world && npm run verify",
     "build:data": "tsx scripts/build-data.ts",
     "name:clusters": "tsx scripts/name-clusters.ts",
-    "eval:search": "tsx scripts/eval-search.ts"
+    "eval:search": "tsx scripts/eval-search.ts",
+    "deploy:starter": "wrangler deploy --config starter/wrangler.jsonc"
   },
   "dependencies": {
     "@react-three/drei": "^10.0.0",

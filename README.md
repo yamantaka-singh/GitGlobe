@@ -233,21 +233,22 @@ uv run gitglobe snapshot   # writes web/data/snapshot.jsonl.gz for the site
 
 ## Deploying
 
-`.github/workflows/site.yml` does everything, and nothing in it costs money: standard GitHub Actions runners are free for public repositories, and Cloudflare serves static files for free. Keep the repository public, because a private one has a monthly limit on Actions minutes.
+`.github/workflows/site.yml` does the work, and nothing in it costs money: standard GitHub Actions runners are free for public repositories, and Cloudflare serves static files for free. Keep the repository public, because a private one has a monthly limit on Actions minutes.
 
 **What is automatic**
 
 - Every push to `main` builds, tests and deploys the site.
-- Every day at 21:43 UTC, `gitglobe refresh` asks GitHub about the seventh of the repositories that was checked longest ago, so each one is rechecked about once a week. It updates stars, last push, description, language, topics, license and archived state, and marks repositories that are gone. If the tests pass, the new snapshot is published to the `data-snapshot` release and the site is deployed. You can also start this by hand: run the **Site** workflow on `main`.
+- Every day at 21:43 UTC, a small Cloudflare Worker (`web/starter/`) starts the **Site** workflow on `main`. GitHub's own schedule can run hours late, so it is only the spare: `.github/workflows/spare.yml` starts the refresh at 23:43 UTC or later, if none was published in the last 12 hours.
+- In that run, `gitglobe refresh` asks GitHub about the seventh of the repositories that was checked longest ago, so each one is rechecked about once a week. It updates stars, last push, description, language, topics, license and archived state, and marks repositories that are gone. If the tests pass, the new snapshot is published to the `data-snapshot` release and the site is deployed. You can also start this by hand: run the **Site** workflow on `main`.
 - The snapshot from before the last refresh stays in the release as `snapshot.prev.jsonl.gz`. The build uses it when the current one is missing or damaged.
-- Once a week the job commits `.github/data-status.json`. GitHub turns off a schedule after 60 days without a commit, and this prevents that.
+- Once a week the job commits `.github/data-status.json`. GitHub turns off the spare schedule after 60 days without a commit, and this prevents that.
 - When a daily or manual run on `main` fails, it opens a GitHub issue if the deploy job or the weekly commit job failed or was cancelled. Not every run that leaves the site undeployed opens one: a failed refresh or publish is tried again the next day, and opens an issue only once the snapshot is missing or more than 3 days old. There is never more than one of these issues open.
 
 The site used to live at `gitglobe-yd-mj.vercel.app`. That address redirects to the live site: `web/vercel.json` says so, and Vercel applies it on every push to `main`.
 
 The deploy is the last step, so a failure leaves the live site as it was. A manual run on another branch builds and tests the site without refreshing or deploying.
 
-Runs go one at a time, so a push during a refresh deploys after the refresh ends. Only one run can wait: a newer one, scheduled or manual, replaces a waiting push run, which then shows as cancelled. A scheduled run deploys that push too, but only if its refresh succeeds. To deploy without a refresh, open the newest push run in the **Actions** tab and choose **Re-run all jobs**.
+Runs go one at a time, so a push during a refresh deploys after the refresh ends. Only one run can wait: a newer one, daily or manual, replaces a waiting push run, which then shows as cancelled. A daily run deploys that push too, but only if its refresh succeeds. To deploy without a refresh, open the newest push run in the **Actions** tab and choose **Re-run all jobs**.
 
 **Set up once**
 
@@ -256,10 +257,16 @@ Runs go one at a time, so a push during a refresh deploys after the refresh ends
 3. Under **Account API tokens**, create a token from the **Edit Cloudflare Workers** template, limited to this one account.
 4. In the GitHub repository settings, under **Secrets and variables > Actions**, add the token as the secret `CLOUDFLARE_API_TOKEN` and your account ID as the variable `CLOUDFLARE_ACCOUNT_ID`.
 5. In the repository settings, under **General > Features**, turn on **Issues**. They are off on a fork, and without them the job cannot report a problem.
-6. In the **Actions** tab, enable workflows, which GitHub turns off for forks. Then select **Site** and, if it says the schedule is disabled, enable the workflow.
+6. In the **Actions** tab, enable workflows, which GitHub turns off for forks. Then select **Spare start** and, if it says the schedule is disabled, enable the workflow.
 7. Run the **Site** workflow by hand on `main`. That run does the first refresh and deploy.
+8. To have the refresh start on time, set up the starter. Without it the spare schedule does the job, only later.
+   1. On GitHub, under **Settings > Developer settings > Personal access tokens > Fine-grained tokens**, create a token. Give it access to this repository only, and the one permission **Actions: Read and write**. Note the day it expires: nothing but the warning below tells you later. For another repository, change the name in `web/starter/start.ts` too.
+   2. In `web/`, run `npm ci`, then `npm run deploy:starter`.
+   3. Still in `web/`, run `npx wrangler secret put GITHUB_TOKEN --config starter/wrangler.jsonc` and paste the token when it asks.
 
-The refresh uses the token GitHub gives each run, so there is no key to create or renew for it. If you protect `main`, let GitHub Actions push to it. Otherwise the weekly commit is refused: the site still deploys, but the run fails, an issue opens, and the schedule stops after 60 days without a commit.
+The refresh uses the token GitHub gives each run, so there is no key to create or renew for it. Only the starter holds one. When that key runs out, the refresh starts late again and **Spare start** shows a warning: repeat steps 8.1 and 8.3. To read why a start failed, open the Worker `gitglobe-starter` in Cloudflare, under **Observability**.
+
+If you protect `main`, let GitHub Actions push to it. Otherwise the weekly commit is refused: the site still deploys, but the run fails, an issue opens, and the spare schedule stops after 60 days without a commit.
 
 **If the refresh is refused day after day**
 

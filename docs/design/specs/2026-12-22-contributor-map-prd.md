@@ -147,11 +147,13 @@ The daily refresh makes about 840 requests. The sample ran 40 requests in 50 sec
 
 | Option | Verdict |
 |---|---|
-| GitHub Actions schedule | **Chosen.** Free, runs heavy work, and needs no extra account |
-| Outside cron services | **Fallback only.** They can start a job but not run it, and they must hold a GitHub token |
-| Cloudflare Cron Triggers | **Rejected.** The free plan gives 10 ms of CPU per run |
+| GitHub Actions schedule | **Chosen**, since 2026-12-23 as the spare. Free, runs heavy work, and needs no extra account |
+| Other outside cron services | **Not needed.** They can start a job but not run it, and they must hold a GitHub token |
+| Cloudflare Cron Triggers | **Rejected** for the work itself: the free plan gives 10 ms of CPU per run. **Chosen** on 2026-12-23 to start it |
 
 GitHub turns off schedules after 60 days without repository activity. The weekly status commit provides that activity without a personal token.
+
+**Amended on 2026-12-23.** GitHub started the first scheduled refresh four hours late. A small Worker, `web/starter/`, now starts the job on time. It only sends one request to GitHub, for which 10 ms of CPU is enough, and the work still runs in Actions. INV-2 holds: the site does not call the Worker, and when it fails, the GitHub schedule starts the job later the same night. The price is one GitHub key that has to be renewed. It can start workflows in this repository and cannot change code.
 
 ## Shared nouns and seams
 
@@ -275,7 +277,7 @@ Moves OKR-4. Needs E02 and E03.
 
 | Risk | Response |
 |---|---|
-| GitHub does not define "repository activity", so the weekly commit might not keep schedules on | The site shows its data date, so a stop is visible. An outside cron service is the fallback |
+| GitHub does not define "repository activity", so the weekly commit might not keep schedules on | The site shows its data date, so a stop is visible. Since 2026-12-23 the Worker starts the job, and it does not depend on GitHub's schedule |
 | GitHub forbids using Actions as part of a serverless application | Jobs only build and publish this project's site (INV-8) |
 | People claim issues in comments without being assigned | Show the last update date. Measure it through OKR-1 |
 | Sending visitors to maintainers creates unwanted work | List only issues that maintainers labelled themselves |

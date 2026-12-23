@@ -1,0 +1,45 @@
+name: Spare start
+
+# A small Worker in `web/starter/` starts the daily refresh on time. GitHub's own
+# schedule can run hours late, so it is only the spare. It starts the refresh when none
+# was published in the last 12 hours: the Worker did not start one, or the one it
+# started published nothing and gets a second try.
+
+on:
+  schedule:
+    # In UTC, and two hours after the Worker: a refresh takes about half an hour. If one
+    # is still running, a second one follows it, which does no harm. Away from the full
+    # hour, when GitHub delays or drops scheduled runs.
+    - cron: '43 23 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: spare
+
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # To start the Site workflow. It runs no code of the project here.
+      actions: write
+    steps:
+      - name: Start the refresh if it is due
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # If the release cannot be read, the refresh counts as due: it checks the
+          # release itself and says what is wrong.
+          fresh=$(gh release view data-snapshot --repo "$GITHUB_REPOSITORY" --json assets --jq '
+            [.assets[]
+              | select(.name == "snapshot.jsonl.gz" and .state == "uploaded")
+              | .createdAt | fromdateiso8601] | any(. > now - 12 * 3600)') || fresh=unknown
+          if [ "$fresh" = true ]; then
+            echo "The data was refreshed in the last 12 hours. Nothing to do."
+            exit 0
+          fi
+          echo "::warning::No refresh in the last 12 hours, so this run starts one. If this repeats, see Deploying in the README."
+          gh workflow run site.yml --repo "$GITHUB_REPOSITORY" --ref main

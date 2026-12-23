@@ -195,9 +195,11 @@ and lets browsers keep `/assets/*` for a year. A header set by two matching rule
 sent with both values joined, so do not repeat one. A new outside source, such as a
 font or an API, has to be added to the policy.
 
-`wrangler.jsonc` serves `dist/` as static files, with no Worker code. A missing file
-answers 404 with `404.html`. Keep it that way: answering with `index.html` would hand
-the search code a web page where it expects data.
+`wrangler.jsonc` serves `dist/` as static files, with no Worker code. The Worker in
+`starter/` is a separate one that no visitor reaches: it starts the daily refresh.
+
+A missing file answers 404 with `404.html`. Keep it that way: answering with
+`index.html` would hand the search code a web page where it expects data.
 
 ---
 
@@ -216,6 +218,9 @@ scripts/
   build-pages.ts    the pages and files listed under Generated pages
   gen-tiles.ts      replaced by gen-world.ts; only says so
   verify-tiles.ts   replaced by verify-world.ts; only says so
+starter/            a Worker of its own that starts the daily refresh on time
+  worker.ts         wakes at the time in wrangler.jsonc
+  start.ts          asks GitHub to run the Site workflow
 src/                tests sit beside what they test
   main.tsx, Page.tsx  the entry: the glass, then the map behind it
   App.tsx           the map: the canvas and the interface, in a file of its own

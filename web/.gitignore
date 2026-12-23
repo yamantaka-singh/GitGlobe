@@ -12,5 +12,6 @@ dist/
 /data/
 /public/data/
 
-# Local state of the Cloudflare dev server
-/.wrangler/
+# Local state and keys of the Cloudflare dev server
+.wrangler/
+.dev.vars*

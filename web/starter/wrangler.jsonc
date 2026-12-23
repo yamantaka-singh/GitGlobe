@@ -1,0 +1,17 @@
+{
+  // Starts the daily refresh on time: see "Deploying" in the README. This Worker is
+  // separate from the site, which stays without Worker code. Deployed by hand, because
+  // it hardly ever changes: npm run deploy:starter
+  "name": "gitglobe-starter",
+  "main": "./worker.ts",
+  "compatibility_date": "2026-12-22",
+  // No public address. Only the clock can wake it.
+  "workers_dev": false,
+  "preview_urls": false,
+  "triggers": {
+    // In UTC: 03:13 in India. `spare.yml` has to come at least two hours later.
+    "crons": ["43 21 * * *"]
+  },
+  // Keeps the reason of a failed start readable in the dashboard.
+  "observability": { "enabled": true }
+}
