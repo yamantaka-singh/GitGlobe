@@ -237,6 +237,11 @@ and lets browsers keep `/assets/*` for a year. A header set by two matching rule
 sent with both values joined, so do not repeat one. A new outside source, such as a
 font or an API, has to be added to the policy.
 
+**Counting visits.** Cloudflare Web Analytics counts the page views, with the settings in
+`src/pages/counter.ts`. The generated pages load its script last. The map does so when it
+stands and is calm (`src/loading/count.ts`), so nothing waits for it, and whoever leaves
+before that is not counted. The about page says what it learns: change both together.
+
 `wrangler.jsonc` serves `dist/` as static files, with no Worker code. The Worker in
 `starter/` is a separate one that no visitor reaches: it starts the daily refresh.
 

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildPages, checkLimits, readWorld } from '../../scripts/build-pages';
 import type { RepoDetails, RepoRow } from '../data/repos';
 import { encodeTile } from '../tile/format';
+import { COUNTER_SETTINGS, COUNTER_URL } from './counter';
 
 const row = (name: string, stars: number, more: Partial<RepoRow> = {}): RepoRow => ({
   name,
@@ -274,9 +275,11 @@ describe('buildPages', () => {
     const [crumbs, list] = structured(out);
     expect(crumbs.itemListElement[2].name).toBe(label);
     expect(list.name).toBe(`Projects with the most stars in the ${label} neighbourhood`);
-    expect(out.match(/<script[^>]*>/g)).toEqual([
-      '<script type="application/ld+json">', '<script type="application/ld+json">',
-    ]);
+    // The last one counts the page view, and comes after everything there is to read.
+    const [count, ...data] = out.match(/<script[^>]*>/g)!.reverse();
+    expect(data).toEqual(['<script type="application/ld+json">', '<script type="application/ld+json">']);
+    expect(count).toBe(`<script defer src="${COUNTER_URL}" data-cf-beacon="${COUNTER_SETTINGS.replaceAll('"', '&quot;')}">`);
+    expect(out.indexOf(count!)).toBeGreaterThan(out.indexOf('</footer>'));
 
     expect(page('topics/index.html')).toContain(inert);
     expect(page('topics/c-plus-plus-and-compilers/index.html')).toContain(inert);
@@ -314,9 +317,10 @@ describe('buildPages', () => {
     buildPages(dist);
     const out = page('topics/kubernetes/index.html');
 
-    // Without its own styles and data, the page is only well-formed tags and text.
+    // Without its own styles, data and counter, the page is only well-formed tags and text.
     const tag = /<\/?([a-z][a-z0-9]*)((?: [a-z-]+(?:="[^"<>]*")?)*)>/g;
     const markup = out
+      .replace(`<script defer src="${COUNTER_URL}" data-cf-beacon="${COUNTER_SETTINGS.replaceAll('"', '&quot;')}"></script>`, '')
       .replace('<!doctype html>', '')
       .replace(/<style>.*?<\/style>/s, '')
       .replace(/<script type="application\/ld\+json">[^<>]*<\/script>/g, '');
@@ -474,7 +478,8 @@ describe('the about page', () => {
     const text = visible(out);
     for (const sentence of [
       'No accounts',
-      'No analytics',
+      'Cloudflare Web Analytics counts page views',
+      'no cookies',
       'two notes: that you have seen the introduction',
       'less detail',
       'Fonts come from Google',

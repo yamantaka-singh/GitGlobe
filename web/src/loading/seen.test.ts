@@ -152,6 +152,6 @@ describe('a hard refresh', () => {
 describe('the script before the first paint', () => {
   it('is the one that the security policy allows, by its fingerprint', () => {
     const print = `'sha256-${createHash('sha256').update(script).digest('base64')}'`;
-    expect(read('public/_headers')).toContain(`script-src 'self' ${print};`);
+    expect(read('public/_headers')).toContain(`script-src 'self' ${print} `);
   });
 });

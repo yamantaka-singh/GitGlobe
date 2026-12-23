@@ -1,11 +1,13 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
+import { countVisit } from './loading/count';
 import { noticeHardRefresh } from './loading/seen';
 import { Page } from './Page';
 import './index.css';
 
 noticeHardRefresh();
+countVisit();
 
 const fonts = document.createElement('link');
 fonts.rel = 'stylesheet';

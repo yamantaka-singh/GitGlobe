@@ -160,7 +160,8 @@ ${link ? html`<p class="links"><a href="${link.url}">${link.name}</a></p>` : htm
 <h2>Privacy</h2>
 <ul class="bullets">
 <li>No accounts and no sign-in.</li>
-<li>No analytics and no tracking scripts.</li>
+<li>Cloudflare Web Analytics counts page views: which page, where you came from, your country and browser, and how fast the page was. It sets no cookies and does not follow single visitors.</li>
+<li>It does not learn what you search for, or which projects you open on the map.</li>
 <li>Your browser can keep two notes: that you have seen the introduction, so that it does not open again, and that your device needs the map with less detail.</li>
 <li>Fonts come from Google Fonts, so your browser asks Google for them.</li>
 <li>The site’s files come from Cloudflare, which sees your requests as any web host does.</li>

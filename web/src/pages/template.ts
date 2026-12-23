@@ -1,3 +1,4 @@
+import { COUNTER_SETTINGS, COUNTER_URL } from './counter';
 import { html, jsonLd, type Html } from './escape';
 import { SITE_NAME, SITE_URL } from './site';
 import { STYLE } from './style';
@@ -61,6 +62,10 @@ function forRobots({ path, title, description }: PageParts): Html {
 <meta name="twitter:card" content="summary_large_image">`;
 }
 
+/** Counts the page view, after everything else. Not on the 404 page, which stands for no page. */
+const counter = (path: string | null): Html =>
+  path === null ? html`` : html`<script defer src="${COUNTER_URL}" data-cf-beacon="${COUNTER_SETTINGS}"></script>`;
+
 export function renderPage(parts: PageParts): string {
   const { path, title, crumbs, data, body } = parts;
   const structured = [...(crumbs.length > 0 ? [breadcrumbs(crumbs)] : []), ...data];
@@ -84,6 +89,7 @@ ${structured.map(jsonLd)}
 ${bar(path)}
 ${body}
 <footer><a href="/">Open the map</a><a href="/topics/">All topics</a><a href="/about/">About</a></footer>
+${counter(path)}
 </body>
 </html>
 `.html;
