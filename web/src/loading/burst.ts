@@ -264,48 +264,35 @@ function draw(bit: Bit, height: number, left: number, top: number): HTMLElement 
   return box;
 }
 
-export interface Burst {
-  go: () => void;
-  /** Takes it all away, and brings back the O. */
-  clear: () => void;
+/**
+ * The same way as part of a longer one that starts at the bang: a bit waits for its turn in
+ * the first place, squeezed together with the others.
+ */
+export function wayFromBang(bit: Bit, height: number): Keyframe[] {
+  const { delay, lasts } = bit;
+  const way = wayOf(bit, height);
+  const waits: Keyframe = { ...way[0]!, opacity: bit.isThere ? 1 : 0, offset: 0 };
+  return [waits, ...way.map((frame) => ({ ...frame, offset: (delay + Number(frame.offset) * lasts) / (delay + lasts) }))];
 }
 
 /**
- * Lays the burst out unseen, while the O still shakes. At the bang the drawings only have to
- * set off: making them then would cost a slow phone a tenth of a second, in the worst moment.
+ * Lays the burst out unseen, to go off after `delay` milliseconds, when the O goes too.
+ * Returns what takes it all away.
  */
-export function layBurst(o: HTMLElement): Burst {
+export function layBurst(o: HTMLElement, delay: number): () => void {
   const colours = document.createElement('div');
   colours.innerHTML = COLOURS;
-  o.after(colours);
-  let height = 0;
-  let left = 0;
-  let top = 0;
-  let boxes: HTMLElement[] = [];
-  let gone: Animation | undefined;
-  /** Again only if the O has moved since, as when a phone is turned. */
-  const lay = () => {
-    if (o.offsetHeight === height && o.offsetLeft === left && o.offsetTop === top) return;
-    // The O stands on its middle: `.word__letter[data-letter='O']` in `index.html`.
-    [height, left, top] = [o.offsetHeight, o.offsetLeft, o.offsetTop];
-    for (const box of boxes) box.remove();
-    boxes = height ? BITS.map((bit) => draw(bit, height, left, top)) : [];
-    colours.after(...boxes);
-  };
-  lay();
-  return {
-    go() {
-      lay();
-      gone = o.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 1, fill: 'forwards' });
-      boxes.forEach((box, i) => {
-        const { delay, lasts, isThere } = BITS[i]!;
-        // The parts of the O wait squeezed together. Everything else is not seen before its turn.
-        box.animate(wayOf(BITS[i]!, height), { duration: lasts, delay, fill: isThere ? 'both' : 'forwards' });
-      });
-    },
-    clear() {
-      gone?.cancel();
-      for (const box of [colours, ...boxes]) box.remove();
-    },
+  const height = o.offsetHeight;
+  // The O stands on its middle: `.word__letter[data-letter='O']` in `index.html`.
+  const boxes = height ? BITS.map((bit) => draw(bit, height, o.offsetLeft, o.offsetTop)) : [];
+  o.after(colours, ...boxes);
+  const gone = o.animate([{ opacity: 0 }, { opacity: 0 }], { delay, duration: 1, fill: 'forwards' });
+  boxes.forEach((box, i) => {
+    const bit = BITS[i]!;
+    box.animate(wayFromBang(bit, height), { delay, duration: bit.delay + bit.lasts, fill: 'forwards' });
+  });
+  return () => {
+    gone.cancel();
+    for (const box of [colours, ...boxes]) box.remove();
   };
 }

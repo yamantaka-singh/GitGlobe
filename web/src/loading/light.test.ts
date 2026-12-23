@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { expectedWait, light, lightAll, type Word } from './light';
+import { flicker, FLICKER_MS, light, lightingTime } from './light';
+import type { Word } from './word';
 
 interface Change {
   frames: Keyframe[];
@@ -51,91 +52,58 @@ const litAt = (all: ReturnType<typeof word>['all']): number[] =>
   });
 const isInOrder = (times: number[]): boolean => times.every((time, i) => i === 0 || time > times[i - 1]!);
 
-describe('expectedWait', () => {
+describe('lightingTime', () => {
   it('goes by how long the first script took, within bounds', () => {
-    expect(expectedWait(1000)).toBeGreaterThan(700);
-    expect(expectedWait(2000)).toBeGreaterThan(expectedWait(1000));
-    expect(expectedWait(20)).toBeGreaterThanOrEqual(500);
-    expect(expectedWait(60_000)).toBeLessThanOrEqual(4000);
-  });
-});
-
-describe('lightAll', () => {
-  it('has the whole word lit at once', () => {
-    const { all, elements } = word();
-    expect(lightAll(elements).complete()).toBe(0);
-    expect(all.map((l) => l.changes.map((change) => change.duration))).toEqual([[0], [0], [0], [0], [0]]);
+    expect(lightingTime(2000)).toBeGreaterThan(lightingTime(1500));
+    expect(lightingTime(20)).toBeGreaterThanOrEqual(500);
+    expect(lightingTime(60_000)).toBeLessThanOrEqual(1600);
   });
 });
 
 describe('light', () => {
-  it.each([0, 300, 899])('has the letters lit in the order of the word, with %d ms left for the G', (gNeeds) => {
-    for (const wait of [650, 1000, 4000]) {
+  it.each([0, 300, 899])('has the letters lit in the order of the word, with %d ms left for the G, and says when', (gNeeds) => {
+    for (const wait of [650, 1000, 1600]) {
       const { all, elements } = word(gNeeds);
-      light(elements, wait);
-      expect(isInOrder(litAt(all))).toBe(true);
+      const { lasts } = light(elements, wait);
+      const times = litAt(all);
+      expect(isInOrder(times)).toBe(true);
+      expect(lasts).toBeCloseTo(times.at(-1)!, 6);
     }
-  });
-
-  it.each([0, 200, 899])('keeps that order when the map is here early, and says how long it takes', (gNeeds) => {
-    const { all, elements } = word(gNeeds);
-    const lights = light(elements, 4000);
-    const needs = lights.complete();
-    const times = litAt(all);
-    expect(isInOrder(times.filter((time) => time > 0))).toBe(true);
-    expect(Math.max(...times)).toBeLessThanOrEqual(needs + 1);
-    expect(needs).toBeLessThanOrEqual(600);
-  });
-
-  it('does not wait when the whole word is lit', () => {
-    const { all, elements } = word();
-    const lights = light(elements, 1000);
-    for (const { changes } of all) for (const change of changes) change.currentTime = 5000;
-    expect(lights.complete()).toBe(0);
-  });
-
-  /** When the O flashes, in milliseconds: each time its light falls by a tenth or more. */
-  function flashes() {
-    const { o, elements } = word();
-    const lights = light(elements, 900);
-    const before = [...o.changes];
-    lights.flicker();
-    const parts = o.changes.slice(before.length);
-    const glow = (frame: Keyframe) => Number(frame.opacity) ** 2.2;
-    let from = 0;
-    const falls: number[] = [];
-    for (const { frames, duration } of parts) {
-      frames.forEach((frame, i) => {
-        if (i > 0 && glow(frames[i - 1]!) - glow(frame) >= 0.1) falls.push(from + Number(frame.offset) * duration);
-      });
-      from += duration;
-    }
-    return { falls, parts, whole: from };
-  }
-
-  it('flickers the O unevenly, and leaves it lit', () => {
-    const { falls, parts, whole } = flashes();
-    expect(whole).toBeGreaterThan(900);
-    expect(parts[0]!.frames.at(-1)!.opacity).toBe(1); // it stays lit until the planet is there
-    const gaps = falls.slice(1).map((at, i) => at - falls[i]!);
-    expect(Math.max(...gaps)).toBeGreaterThan(3 * Math.min(...gaps));
-  });
-
-  it('never flashes more than three times in a second, which is the most that is safe for everyone', () => {
-    const { falls } = flashes();
-    for (const at of falls) expect(falls.filter((other) => other >= at && other < at + 1000).length).toBeLessThanOrEqual(3);
   });
 
   it('changes nothing but the light, and takes all of it back when it is stopped', () => {
     const { all, elements } = word();
-    const lights = light(elements, 900);
-    lights.complete();
-    lights.flicker();
-    lights.stop();
+    light(elements, 900).stop();
     for (const { changes } of all)
       for (const change of changes) {
         expect(change.isCancelled).toBe(true);
-        for (const frame of change.frames) expect(Object.keys(frame).filter((key) => key !== 'offset')).toEqual(['opacity']);
+        for (const frame of change.frames) expect(Object.keys(frame)).toEqual(['opacity']);
       }
+  });
+});
+
+describe('flicker', () => {
+  const { o } = word();
+  flicker(o as unknown as HTMLElement, 100);
+  const { frames, delay, duration } = o.changes[0]!;
+  const glow = (frame: Keyframe) => Number(frame.opacity) ** 2.2;
+  /** When the O flashes, in milliseconds: each time its light falls by a tenth or more. */
+  const falls = frames.flatMap((frame, i) => (i > 0 && glow(frames[i - 1]!) - glow(frame) >= 0.1 ? [Number(frame.offset) * duration] : []));
+
+  it('comes after the word is lit, is uneven, and leaves the O lit', () => {
+    expect([delay, duration]).toEqual([100, FLICKER_MS]);
+    expect([frames[0]!.opacity, frames.at(-1)!.opacity]).toEqual([1, 1]);
+    const gaps = falls.slice(1).map((at, i) => at - falls[i]!);
+    expect(Math.max(...gaps)).toBeGreaterThan(3 * Math.min(...gaps));
+  });
+
+  it('has a dark moment that is long enough to be seen', () => {
+    const dark = frames.filter((frame) => Number(frame.opacity) <= 0.1).map((frame) => Number(frame.offset) * duration);
+    expect(dark.at(-1)! - dark.at(-2)!).toBeGreaterThan(150);
+  });
+
+  it('never flashes more than three times in a second, which is the most that is safe for everyone', () => {
+    expect(falls.length).toBeGreaterThanOrEqual(3);
+    for (const at of falls) expect(falls.filter((other) => other >= at && other < at + 1000).length).toBeLessThanOrEqual(3);
   });
 });

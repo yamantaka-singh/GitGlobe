@@ -48,6 +48,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <!-- `main.tsx` asks for the fonts, so that a slow answer does not keep the page blank. -->
+  <!-- Before the first paint: whoever has seen the word burst, or wants no motion, gets the first
+       screen at once. `src/loading/seen.ts` reads the class. `public/_headers` allows this one
+       script by its fingerprint: `head.test.ts` says what that is when it changes. -->
+  <script>try{(localStorage.getItem('gitglobe.seen')||matchMedia('(prefers-reduced-motion: reduce)').matches)&&document.documentElement.classList.add('seen')}catch{}</script>
   <!-- The words in #root, for a visitor the script never reaches. -->
   <style>
     /* Dark until the script is here, with the words of `loading/LoadingScreen.tsx`. */
@@ -83,11 +87,80 @@
       container-type: size;
       transform-origin: 50% 44%;
       pointer-events: none;
-      /* Not at once: the script takes it away when the browser had the map already. */
-      animation: come-up 300ms 350ms backwards;
+      animation: come-up 300ms backwards;
     }
 
-    .word[hidden] {
+    .word[hidden],
+    .seen .word {
+      display: none;
+    }
+
+    /* Pictures of the planet and its sky: `src/loading/poster.ts`. They play the start, and
+       stand in for the map until it is there. They lie over the map and under the words.
+       The planet is where `firstScreen` in `src/globe/opening.ts` puts the real one: change
+       both together. The ball fills 1/1.2 of its picture, and the rest is air. */
+    .poster {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      overflow: hidden;
+      container-type: size;
+      pointer-events: none;
+      transition: opacity 600ms, visibility 600ms;
+    }
+
+    .poster[hidden] {
+      display: none;
+    }
+
+    .poster--off {
+      visibility: hidden;
+      opacity: 0;
+    }
+
+    .poster img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    .poster__sky {
+      object-fit: cover;
+    }
+
+    .poster__planet {
+      --r: min(60cqh, 42cqw);
+      position: absolute;
+      top: calc(58cqh - 1.2 * var(--r));
+      left: calc(50cqw + min(33cqw, 528px) - 1.2 * var(--r));
+      width: calc(2.4 * var(--r));
+      height: calc(2.4 * var(--r));
+    }
+
+    @container (max-aspect-ratio: 0.9999) {
+      .poster__planet {
+        --r: min(72cqw, 37cqh);
+        top: calc(max(40cqh, 290px) - 0.2 * var(--r));
+        left: calc(50cqw - 1.2 * var(--r));
+      }
+    }
+
+    .poster__sky,
+    .poster__planet,
+    .poster__rifts,
+    .poster__full {
+      opacity: 0;
+    }
+
+    .seen .poster__sky,
+    .seen .poster__planet,
+    .seen .poster__full {
+      opacity: 1;
+    }
+
+    .seen .poster__bare,
+    .seen .poster__rifts {
       display: none;
     }
 
@@ -130,7 +203,7 @@
     }
 
     .word__letter[data-letter='G'] {
-      animation: light-up 400ms 500ms ease-in-out forwards;
+      animation: light-up 350ms 200ms ease-in-out forwards;
     }
 
     .word__letter[data-letter='O'] {
@@ -200,7 +273,8 @@
 
     /* A browser too old for these sizes shows the words below alone. */
     @supports not (width: 1cqw) {
-      .word {
+      .word,
+      .poster__planet {
         display: none;
       }
     }
@@ -244,7 +318,8 @@
         display: none;
       }
 
-      .word {
+      .word,
+      .poster {
         display: none;
       }
 
@@ -267,6 +342,23 @@
       </noscript>
       <p><a href="/topics/">All topics</a> <a href="/about/">About GitGlobe</a></p>
     </main>
+  </div>
+  <div id="poster" class="poster" aria-hidden="true">
+    <picture>
+      <source media="(orientation: portrait)" srcset="/src/loading/pictures/sky-tall.webp" />
+      <img class="poster__sky" src="/src/loading/pictures/sky-wide.webp" alt="" fetchpriority="high" />
+    </picture>
+    <div class="poster__planet">
+      <img class="poster__bare" src="/src/loading/pictures/planet-bare.webp" alt="" fetchpriority="high" />
+      <picture>
+        <source media="(orientation: portrait)" srcset="/src/loading/pictures/planet-rifts-tall.webp" />
+        <img class="poster__rifts" src="/src/loading/pictures/planet-rifts-wide.webp" alt="" />
+      </picture>
+      <picture>
+        <source media="(orientation: portrait)" srcset="/src/loading/pictures/planet-full-tall.webp" />
+        <img class="poster__full" src="/src/loading/pictures/planet-full-wide.webp" alt="" fetchpriority="high" />
+      </picture>
+    </div>
   </div>
   <!-- The loading screen: see `.word` above and `src/loading/`. -->
   <div id="word" class="word" aria-hidden="true">

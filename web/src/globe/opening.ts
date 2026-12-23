@@ -1,6 +1,6 @@
 /**
- * The two moves of the globe on the screen. When the map is here, it steps out of the word
- * on the loading screen and comes forward into the first screen. From there to the map it
+ * The two moves of the globe on the screen. A picture of it steps out of the word on the
+ * loading screen and comes forward into the first screen: `loading/show.ts`. From there to the map it
  * backs away into its place: it keeps the side that faces the visitor, and it only ever
  * gets smaller, or it would look like a second globe on its way in.
  */
@@ -19,6 +19,22 @@ export interface View {
 export function inTheWord(w: number, h: number): View {
   const cap = w > h ? Math.min(0.18 * w, 0.38 * h) : Math.min(0.38 * w, 0.122 * h);
   return { cx: 0.5, cy: 0.44, size: cap / 2 / Math.min(w, h) };
+}
+
+/**
+ * Where the globe stands on the first screen. `.poster__planet` in `index.html` has the same
+ * numbers: change both together, or the map and the picture of it do not meet.
+ */
+export function firstScreen(w: number, h: number): View {
+  if (h > w) {
+    // A horizon under the words, running off the bottom. The words need about
+    // 290px however short the screen is.
+    const r = Math.min(0.72 * w, 0.37 * h);
+    return { cx: 0.5, cy: Math.max(0.4, 290 / h) + r / h, size: r / w };
+  }
+  // Beside the words, running off the right. Past 1600px the words stop moving
+  // outward, so the globe does too.
+  return { cx: 0.5 + 0.33 * Math.min(1, 1600 / w), cy: 0.58, size: Math.min(0.6 * h, 0.42 * w) / h };
 }
 
 /** From the loading screen to the first screen. Slow, because something this large moves slowly. */

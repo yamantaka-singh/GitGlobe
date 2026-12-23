@@ -144,28 +144,42 @@ The built site asks for the `.gz` first and unpacks it itself. It takes the plai
 file if the copy is missing or damaged, or the browser cannot unpack. `npm run dev`
 has no copies and uses the plain files.
 
-**Measured** on slowed devices in December 2026, as time until the first screen,
-before and after the map began to open with less:
+**The start does without the map.** Making the planet keeps a phone's graphics chip busy
+for seconds, and nothing moves well beside that. Safari lets a page draw only 30 pictures a
+second while the computer saves power. So everything up to the first screen is a word and
+a few pictures of the real planet, and the browser itself moves them:
 
-| Device | Before | After |
+1. GLOBE stands in `index.html` and lights up (`src/loading/light.ts`).
+2. `src/loading/show.ts` hands every move to the browser in one go: the O flickers, shakes,
+   falls in on itself and bursts, and the planet comes forward. The code of the map loads
+   meanwhile.
+3. When the picture of the planet stands, the map is made under it (`src/Page.tsx`). In
+   Safari that happens during the show, because there it disturbs nothing.
+4. Once the map is made and calm, the picture fades. Both lie in the same place:
+   `firstScreen` in `src/globe/opening.ts` and `.poster__planet` in `index.html`.
+
+Whoever presses **Open the map** before the map is there waits on the first screen, and
+the map then opens by itself.
+
+**Again.** A browser sees the burst once. `src/loading/seen.ts` keeps a note in
+`localStorage`, and a one-line script in the head of the page reads it before the first
+paint. Then the first screen is there at once, also after a hard refresh. To see the burst
+again, use a private window or delete `gitglobe.seen`. `public/_headers` allows that one
+script by its fingerprint. If you change it, a test tells you the new one.
+
+**The pictures** in `src/loading/pictures/` come out of the real scene, through
+`scripts/take-poster.mjs`. Take them again when the planet, the sky or the tiles change.
+
+**Measured** on slowed devices in December 2026, as time until the button of the first
+screen. The map itself is there 1 to 3 seconds later.
+
+| Device | First visit | Again |
 |---|---|---|
-| Laptop | 6.0 s | 3.5 s |
-| Phone on 4 Mbit/s | 14.3 s | 5.0 s |
-| Phone on 1.6 Mbit/s | 32.9 s | 7.6 s |
+| Laptop | 4.4 s | 0.1 s |
+| Phone on 4 Mbit/s | 5.0 s | 0.2 s |
+| Phone on 1.6 Mbit/s | 7.1 s | 0.2 s |
 
-The opening needs about 1.2 MB of the 5.9 MB in all.
-
-These times still held the breaking glass that the loading screen used to be. Its four
-blows took about two seconds after the data was there. Now the letters
-that are still dark light up within half a second, the O flickers for one more while the
-planet is made, shakes for almost another, and bursts. The word itself is in `index.html`, so it
-is there with the page.
-
-**Again.** When the browser has the map already, as after a normal refresh, there is no
-loading screen: `src/loading/cached.ts` asks the browser whether the first script came
-over the network. The first screen then comes up with the finished planet. If the data
-is not there after 1.2 seconds, the letters come up after all. A hard
-refresh and a new version of the site show the letters again.
+The first visit includes 3 seconds of the word and the burst.
 
 ---
 
@@ -235,19 +249,21 @@ starter/            a Worker of its own that starts the daily refresh on time
   worker.ts         wakes at the time in wrangler.jsonc
   start.ts          asks GitHub to run the Site workflow
 src/                tests sit beside what they test
-  main.tsx, Page.tsx  the entry: the loading screen, then the map behind it
+  main.tsx, Page.tsx  the entry: the loading screen, the first screen, and the map behind both
   App.tsx           the map: the canvas and the interface, in a file of its own
   index.css         colours, type and layout of the interface
   people.ts         who made GitGlobe
   loading/
-    LoadingScreen.tsx  GLOBE: lights the letters, bursts the O, lets the others go
+    LoadingScreen.tsx  lights GLOBE, starts the show, and puts the map in the picture's place
+    show.ts         all moves from the lit word to the first screen, and when
+    poster.ts       gets at the pictures of the planet, which stand in index.html
+    seen.ts         whether this browser has seen the burst
     word.ts         gets at the word, which stands in index.html
-    light.ts        lights the letters in order over the wait, and flickers the O
+    light.ts        lights the letters in order, and flickers the O
     buildUp.ts      the O before it bursts: it shakes, cracks and falls in on itself
     burst.ts        the burst of the O: splinters, dust and streaks, all of it uneven
     flight.ts       the way of a letter into the sky
-    cached.ts       whether the browser had the files already
-    watch.ts        follows the load, and says when the map can be shown
+    watch.ts        has the map made, and says when it can be shown
   tile/
     format.ts       12 bytes per node — docs/ARCHITECTURE.md §2.6
     order.ts        what is downloaded, and when
@@ -320,7 +336,7 @@ src/                tests sit beside what they test
     describe.ts     what to say about a project without a summary
     scores.ts       rank and quality for the project panel
   ui/
-    Intro.tsx       the first screen
+    FirstScreen.tsx  the first screen, over the picture and then over the map
     Hud.tsx         search field and menu
     Stats.tsx       how much is on the map
     SearchBox.tsx   search

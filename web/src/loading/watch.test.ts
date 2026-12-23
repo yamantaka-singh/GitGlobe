@@ -32,7 +32,7 @@ beforeEach(() => {
   vi.spyOn(performance, 'now').mockImplementation(() => clock);
   visit();
   store().retryLoad();
-  useGlobeStore.setState({ isSlow: false });
+  useGlobeStore.setState({ dprScale: 1 });
 });
 
 afterEach(() => {
@@ -55,7 +55,7 @@ describe('watchLoad', () => {
     store().setPlanetDrawn();
     draw(5);
     expect(onReady).toHaveBeenCalledOnce();
-    expect(store().isSlow).toBe(false);
+    expect(store().dprScale).toBe(1);
   });
 
   it('starts at once when the map was here first', async () => {
@@ -79,31 +79,16 @@ describe('watchLoad', () => {
   it('gives a lighter planet to a phone that takes long, and to no computer', () => {
     for (const isTouch of [true, false]) {
       store().retryLoad();
-      useGlobeStore.setState({ isSlow: false });
+      useGlobeStore.setState({ dprScale: 1 });
       visit(isTouch);
       const stop = watchLoad(() => {});
       store().setCanOpen();
       draw(60);
       store().setPlanetDrawn();
       draw(5);
-      expect(store().isSlow).toBe(isTouch);
+      expect(store().dprScale < 1).toBe(isTouch);
       stop();
     }
-  });
-
-  it('says when the data is here, and gives the letters the time they ask for before the planet is made', () => {
-    vi.useFakeTimers();
-    const onData = vi.fn(() => 300);
-    const stop = watchLoad(() => {}, onData);
-    expect(onData).not.toHaveBeenCalled();
-    store().setCanOpen();
-    expect(onData).toHaveBeenCalledOnce();
-    vi.advanceTimersByTime(290);
-    expect(store().planetWanted).toBe(false);
-    vi.advanceTimersByTime(20);
-    expect(store().planetWanted).toBe(true);
-    stop();
-    vi.useRealTimers();
   });
 
   it('says nothing more once it is stopped', () => {

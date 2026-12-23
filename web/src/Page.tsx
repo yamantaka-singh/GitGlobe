@@ -1,14 +1,24 @@
 import { type ComponentType, useEffect, useState } from 'react';
 
 import { findTrouble, type Trouble } from './globe/trouble';
-import { LoadingScreen } from './loading/LoadingScreen';
-import { showWord } from './loading/word';
+import { Handover, LoadingScreen } from './loading/LoadingScreen';
+import { hidePoster } from './loading/poster';
+import { hideWord } from './loading/word';
 import { goLite } from './perf/lite';
+import { useGlobeStore } from './store/useGlobeStore';
+import { FirstScreen } from './ui/FirstScreen';
 import { NoMap } from './ui/NoMap';
 
 const RELOADED_KEY = 'gitglobe.reloaded';
 /** Milliseconds. Sooner than this, a second reload would not help either. */
 const RELOAD_AGAIN_AFTER = 60_000;
+
+/**
+ * Safari and every browser on an iPhone. There the system moves the pictures of the show, and
+ * not the process that the map keeps busy, so the map can be made meanwhile. It needs that:
+ * the first time, making it takes these browsers some seconds.
+ */
+const MOVES_APART = typeof window !== 'undefined' && 'GestureEvent' in window;
 
 /**
  * Reloads the page, unless it has just done so. Returns whether it does.
@@ -28,16 +38,20 @@ export function reloadOnce(now = Date.now()): boolean {
 }
 
 /**
- * The loading screen, and the map behind it.
+ * The loading screen, the first screen, and the map behind both.
  *
- * The map needs three.js and the whole interface, over a megabyte of code. The letters need
- * little, so it comes first and does not wait for the rest.
+ * The map needs three.js and the whole interface, over a megabyte of code, and making it
+ * keeps a phone busy for seconds. So everything up to the first screen does without it, and
+ * the map is only made once the picture of the planet stands, or someone asks for it.
  */
 export function Page() {
   const [trouble, setTrouble] = useState<Trouble | null>(findTrouble);
   const [map, setMap] = useState<{ App: ComponentType<{ onTrouble: (trouble: Trouble) => void }> } | null>(null);
   const [isLost, setIsLost] = useState(false);
   const isPossible = trouble === null;
+  const isShown = useGlobeStore((s) => s.stage === 'still');
+  const isTime = useGlobeStore((s) => s.stage === 'still' || s.wantsMap || (s.stage === 'show' && MOVES_APART));
+  const attempt = useGlobeStore((s) => s.loadAttempt);
 
   // The next start is a lighter one, or it would end in the same way.
   useEffect(() => {
@@ -60,15 +74,19 @@ export function Page() {
   }, [isPossible]);
 
   useEffect(() => {
-    if (trouble || isLost) showWord(false);
+    if (!trouble && !isLost) return;
+    hideWord();
+    hidePoster();
   }, [trouble, isLost]);
 
   if (trouble) return <NoMap {...trouble} />;
   if (isLost) return <NoMap cause="unloaded" />;
   return (
     <div className="page">
-      {map && <map.App onTrouble={setTrouble} />}
-      <LoadingScreen />
+      {map && isTime && <map.App onTrouble={setTrouble} />}
+      {map && isTime && (isShown || MOVES_APART) && <Handover key={attempt} />}
+      {!isShown && <LoadingScreen />}
+      <FirstScreen />
     </div>
   );
 }

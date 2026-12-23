@@ -1,23 +1,22 @@
 import { seeded } from '../globe/seeded';
 import { CRACKS, crackLine, HEAVY, between, pathOf, SQUEEZED } from './burst';
-import type { Word } from './light';
+import type { Word } from './word';
 
 /**
  * The O before it bursts: it shakes, cracks, and falls in on itself. The shaking comes in
  * fits. A small tremor, a lull, a jolt, a shorter lull, and then it does not stop any more.
  * An even one would be a machine that hums.
  *
- * It starts when the planet is made and the page is calm, so that nothing makes it stutter.
  * Like the burst, it only moves small drawings that are painted once.
  */
 
 /** How hard it shakes, 0 to 1. [milliseconds, strength] */
 const FITS = [
-  [0, 0], [60, 0.18], [140, 0.22], [185, 0.03], [260, 0.03], [300, 0.42], [395, 0.5],
-  [435, 0.08], [490, 0.1], [535, 0.6], [640, 0.8], [675, 0.55], [720, 0.9], [800, 1],
+  [0, 0], [50, 0.2], [125, 0.24], [165, 0.03], [230, 0.03], [265, 0.42], [350, 0.5],
+  [385, 0.08], [435, 0.1], [475, 0.6], [570, 0.8], [600, 0.55], [640, 0.9], [710, 1],
 ] as const;
 /** The whole word shakes along from here, as the ground does. */
-const ALL_FROM_MS = 480;
+const ALL_FROM_MS = 430;
 export const SHAKE_MS = FITS[FITS.length - 1]![0];
 /** It falls in on itself: slowly for a moment, and then all at once. */
 const IMPLODE_MS = 130;
@@ -31,7 +30,7 @@ const SWELLS = 0.07;
 const REACH_OF_ALL = 0.02;
 
 /** When the cracks open, by how near they are to the heavy side. */
-const OPENS = [[45, 300], [100, 535], [180, 690]] as const;
+const OPENS = [[45, 265], [100, 475], [180, 610]] as const;
 
 const mix = (from: number, to: number, share: number): number => from + (to - from) * share;
 const round = (n: number): number => Math.round(n * 1000) / 1000;
@@ -97,8 +96,8 @@ export function shakeOfAll(height: number): Keyframe[] {
   ];
 }
 
-/** Starts it, and it is squeezed together after `BUILD_UP_MS`. Returns what takes it all back. */
-export function buildUp({ o }: Word): () => void {
+/** Starts it after `delay` milliseconds, and `BUILD_UP_MS` later the O is squeezed together. Returns what takes it all back. */
+export function buildUp({ o }: Word, delay: number): () => void {
   const height = o?.offsetHeight;
   const word = o?.parentElement;
   if (!o || !height || !word) return () => {};
@@ -112,10 +111,11 @@ export function buildUp({ o }: Word): () => void {
     });
     box.innerHTML = `<svg viewBox="-50 -50 100 100">${lines.join('')}</svg>`;
     o.append(box);
-    box.animate([{ opacity: 0 }, { opacity: 1 }], { delay: opens, duration: 50, fill: 'both' });
+    box.animate([{ opacity: 0 }, { opacity: 1 }], { delay: delay + opens, duration: 50, fill: 'both' });
     return box;
   });
-  const timing: KeyframeAnimationOptions = { duration: BUILD_UP_MS, fill: 'forwards' };
+  // It lets go at the end: the burst takes over in that moment, and the letters leave from where they belong.
+  const timing: KeyframeAnimationOptions = { delay, duration: BUILD_UP_MS };
   const shakes = [o.animate(shakeOf(height), timing), word.animate(shakeOfAll(height), timing)];
   return () => {
     for (const shake of shakes) shake.cancel();

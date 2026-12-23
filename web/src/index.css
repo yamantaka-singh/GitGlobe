@@ -342,47 +342,8 @@ button {
 
 /* ----------------------------------------------------------------- loading */
 
-/* The word itself, GLOBE, stands in `index.html`. This lies under it: the dark, the words at
-   the foot of the page, and nobody turns or picks anything before the map is here. */
-.loading {
-  position: absolute;
-  inset: 0;
-  z-index: 12;
-  pointer-events: auto;
-}
-
-/* Dark until the word is whole. Then the planet is in the place of the O, and the sky around it. */
-.loading__veil {
-  position: absolute;
-  inset: 0;
-  background: var(--space);
-  transition: opacity 160ms ease-out; /* the burst lights up the sky */
-}
-
-.loading__veil--off {
-  opacity: 0;
-}
-
-.loading--open {
-  pointer-events: none;
-}
-
-/* The files were here already: dark for a moment, then the first screen. */
-.loading--quick {
-  background: var(--space);
-  transition: opacity 250ms;
-}
-
-.loading--quick.loading--open {
-  opacity: 0;
-}
-
-/* The words about the failed load are on the first screen. */
-.loading--failed {
-  z-index: 10;
-  pointer-events: none;
-}
-
+/* The word itself, GLOBE, and the pictures of the planet stand in `index.html`. These are the
+   words at the foot of the page. */
 .loading__tag {
   position: absolute;
   right: var(--gap);
@@ -390,20 +351,14 @@ button {
   left: var(--gap);
   font-size: 14px;
   line-height: 20px;
+  z-index: 12;
   text-align: center;
   color: var(--text);
   transition: opacity 300ms;
 }
 
-.loading--open .loading__tag,
 .loading__tag--off {
   opacity: 0;
-}
-
-.loading [role='status']:not(:empty) {
-  max-width: 34ch;
-  margin: 4px auto 0;
-  text-wrap: balance;
 }
 
 /* ------------------------------------------------------------ first screen */
@@ -421,8 +376,6 @@ button {
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: var(--top) max(24px, var(--right)) max(16px, var(--bottom)) max(24px, var(--left));
-  visibility: hidden;
-  opacity: 0;
   /* Clears stars and ground from behind the words. */
   background: linear-gradient(
     rgb(5 7 6 / 0.8) 24%,
@@ -435,10 +388,10 @@ button {
     visibility 350ms;
 }
 
-.app--intro .intro {
-  visibility: visible;
-  opacity: 1;
-  pointer-events: auto;
+.intro--gone {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .intro .wordmark {
@@ -558,38 +511,38 @@ button {
 }
 
 /* Everything arrives once, in reading order, as the planet comes forward: first it moves
-   and the letters go, then the words. The shade behind the words comes up slowly, or the
-   sky would jump. */
+   and the letters go, then the words. `FirstScreen.tsx` sets when. The shade behind the words
+   comes up slowly, or the sky would jump. */
 .intro {
-  --wait: 1000ms;
-  animation: fade 1600ms;
-}
-
-/* Nobody waits for the news that the map could not load, or for a map that was here already. */
-.intro--now {
-  --wait: 0ms;
-  animation-duration: 250ms;
+  animation: fade 1300ms calc(var(--wait) - 600ms) backwards;
 }
 
 .intro > * {
-  animation: rise 1100ms var(--ease) var(--wait) backwards;
+  animation: arrive 1000ms var(--ease) var(--wait) backwards;
 }
 
 .intro__pitch {
-  animation-delay: calc(var(--wait) + 150ms);
+  animation-delay: calc(var(--wait) + 80ms);
 }
 
 .intro__go {
-  animation-delay: calc(var(--wait) + 400ms);
+  animation-delay: calc(var(--wait) + 160ms);
 }
 
 .intro__team {
-  animation-delay: calc(var(--wait) + 650ms);
+  animation-delay: calc(var(--wait) + 320ms);
 }
 
+/* Someone who comes back has it with the page. */
+.intro--now,
 .intro--now > * {
-  animation-duration: 450ms;
-  animation-delay: 0ms;
+  animation: none;
+}
+
+.intro__wait {
+  min-height: 24px;
+  margin-top: 10px;
+  color: var(--text-2);
 }
 
 /* ----------------------------------------------------------------- top bar */
@@ -1180,6 +1133,14 @@ button {
 @keyframes fade {
   from {
     opacity: 0;
+  }
+}
+
+/* `rise` for a page that is busy: the browser runs this one on its own. */
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
   }
 }
 

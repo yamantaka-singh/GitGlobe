@@ -18,13 +18,14 @@ export default defineConfig({
     {
       // What the map opens with, asked for together with the script and not after it.
       // The packed files exist in the build only. The weakest phones do not draw band 1,
-      // but the head cannot know that, and everyone else gains a round trip.
+      // but the head cannot know that, and everyone else gains a round trip. The pictures of
+      // the start go first: the map is made after them.
       name: 'preload-opening',
       apply: 'build',
       transformIndexHtml: () =>
         ['manifest.json', 'band-0.bin.gz', 'band-1.bin.gz'].map((file) => ({
           tag: 'link',
-          attrs: { rel: 'preload', as: 'fetch', href: `/tiles/${file}`, crossorigin: 'anonymous' },
+          attrs: { rel: 'preload', as: 'fetch', href: `/tiles/${file}`, crossorigin: 'anonymous', fetchpriority: 'low' },
           injectTo: 'head' as const,
         })),
     },

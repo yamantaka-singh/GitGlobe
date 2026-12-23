@@ -10,12 +10,12 @@ const during = (from: number, to: number) => mean(all.filter(({ at }) => at >= f
 
 describe('the shaking before the burst', () => {
   it('comes in fits, each stronger than the one before, with lulls between them', () => {
-    const [tremor, lull, jolt, shortLull, end] = [strengthAt(140), strengthAt(220), strengthAt(395), strengthAt(450), strengthAt(SHAKE_MS)];
+    const [tremor, lull, jolt, shortLull, end] = [strengthAt(125), strengthAt(190), strengthAt(350), strengthAt(400), strengthAt(SHAKE_MS)];
     expect(jolt).toBeGreaterThan(2 * tremor);
     expect(end).toBeGreaterThan(1.8 * jolt);
     expect(lull).toBeLessThan(tremor / 4);
     expect(shortLull).toBeLessThan(jolt / 4);
-    expect(during(540, 800)).toBeGreaterThan(3 * during(0, 180));
+    expect(during(475, SHAKE_MS)).toBeGreaterThan(3 * during(0, 160));
   });
 
   it('is not even: neither the time between two jolts nor the way they go', () => {

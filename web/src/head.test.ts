@@ -141,13 +141,13 @@ describe('the head of the page', () => {
     expect(apply).toBe('build');
     // `fetch` takes a preloaded file only if both ask in the same way.
     expect(transformIndexHtml().map(({ attrs }) => attrs)).toEqual(
-      ['manifest.json', 'band-0.bin.gz', 'band-1.bin.gz'].map((name) => ({ rel: 'preload', as: 'fetch', href: `/tiles/${name}`, crossorigin: 'anonymous' })),
+      ['manifest.json', 'band-0.bin.gz', 'band-1.bin.gz'].map((name) => ({ rel: 'preload', as: 'fetch', href: `/tiles/${name}`, crossorigin: 'anonymous', fetchpriority: 'low' })),
     );
   });
 
-  it('has no inline script but the data block, as the security policy demands', () => {
+  it('has no inline script but the data block and the one that the security policy names: `seen.test.ts`', () => {
     const inline = tags('script', source).filter((t) => !t.src);
-    expect(inline).toEqual([{ type: 'application/ld+json' }]);
+    expect(inline).toEqual([{ type: 'application/ld+json' }, {}]);
   });
 });
 

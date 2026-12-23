@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { between, type Bit, BITS, boxOf, crackLine, CRACKS, HEAVY, SQUEEZED, wayOf } from './burst';
+import { between, type Bit, BITS, boxOf, crackLine, CRACKS, HEAVY, SQUEEZED, wayFromBang, wayOf } from './burst';
 
 const numbers = (transform: unknown): number[] => String(transform).match(/-?\d+(\.\d+)?/g)!.map(Number);
 const shell = BITS.filter((bit) => bit.isThere);
@@ -106,6 +106,25 @@ describe('the way of a bit', () => {
       const far = spots.map(([x, y]) => Math.hypot(x! - spots[0]![0]!, y! - spots[0]![1]!));
       const steps = far.slice(1).map((at, i) => at - far[i]!);
       steps.slice(1).forEach((step, i) => expect(step).toBeLessThan(steps[i]! + 0.01));
+    }
+  });
+});
+
+describe('the way of a bit from the bang on', () => {
+  it('has the parts of the O wait in their place, squeezed together, and hides everything else until its turn', () => {
+    for (const bit of BITS) {
+      const [waits, starts] = wayFromBang(bit, 200);
+      expect(waits!.opacity).toBe(bit.isThere ? 1 : 0);
+      expect(waits!.transform).toBe(starts!.transform);
+      expect(Number(starts!.offset) * (bit.delay + bit.lasts)).toBeCloseTo(bit.delay, 6);
+    }
+  });
+
+  it('has its steps in order, from the bang to the end', () => {
+    for (const bit of BITS) {
+      const at = wayFromBang(bit, 200).map(({ offset }) => Number(offset));
+      expect([at[0], at.at(-1)]).toEqual([0, 1]);
+      at.slice(1).forEach((time, i) => expect(time).toBeGreaterThanOrEqual(at[i]!));
     }
   });
 });

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-import { hasMapAlready } from '../loading/cached';
+import { hasSeen } from '../loading/seen';
 
 export type Tier = 'low' | 'mid' | 'high';
 
@@ -51,18 +51,22 @@ interface GlobeState {
   loadProgress: number;
   /** Goes up by one for each "Try again", and starts the load over. */
   loadAttempt: number;
-  /** The map can open, so the planet is made, between the letters of the loading screen. */
+  /** The map can open, so the planet is made. */
   planetWanted: boolean;
-  /** The planet comes forward, and the first screen with it. */
+  /** The map is there and calm, and takes over from the picture of it. */
   revealed: boolean;
   /** The graphics chip has finished the planet, and not only been told to make it. */
   planetDrawn: boolean;
-  /** The planet stands in its place, so heavy work may go on. */
+  /** The picture is gone, so heavy work may go on. */
   settled: boolean;
-  /** The browser had the code already, so the map opens without the word and the slow arrival. */
-  isQuick: boolean;
-  /** A phone that took long to make the planet. */
-  isSlow: boolean;
+  /**
+   * `word`: GLOBE lights up. `show`: it bursts, and the planet comes forward, all in pictures.
+   * `still`: the picture of the planet stands, and the map can be made under it. Someone who
+   * comes back starts there.
+   */
+  stage: 'word' | 'show' | 'still';
+  /** "Open the map" was pressed. It opens as soon as it is there. */
+  wantsMap: boolean;
 
   // --- interaction ---
   hoveredId: number;
@@ -105,8 +109,8 @@ interface GlobeState {
   setLoadError: (message: string | null) => void;
   setLoadProgress: (share: number) => void;
   retryLoad: () => void;
-  /** The data takes its time after all, so the word comes up. */
-  setNotQuick: () => void;
+  setStage: (stage: GlobeState['stage']) => void;
+  setWantsMap: () => void;
   setPlanetWanted: (on: boolean) => void;
   setRevealed: (on: boolean) => void;
   setPlanetDrawn: () => void;
@@ -145,8 +149,8 @@ export const useGlobeStore = create<GlobeState>((set) => ({
   revealed: false,
   planetDrawn: false,
   settled: false,
-  isQuick: hasMapAlready(),
-  isSlow: false,
+  stage: hasSeen() ? 'still' : 'word',
+  wantsMap: false,
 
   hoveredId: -1,
   selectedId: -1,
@@ -193,15 +197,16 @@ export const useGlobeStore = create<GlobeState>((set) => ({
       revealed: false,
       planetDrawn: false,
       settled: false,
-      isQuick: false,
+      wantsMap: false,
     })),
-  setNotQuick: () => set({ isQuick: false }),
+  setStage: (stage) => set({ stage }),
+  setWantsMap: () => set({ wantsMap: true }),
   setPlanetWanted: (planetWanted) => set({ planetWanted }),
   setRevealed: (revealed) => set({ revealed }),
   setPlanetDrawn: () => set({ planetDrawn: true }),
   setSettled: () => set({ settled: true }),
   // The frame rate would bring it down to this anyway, after some seconds of stutter.
-  setSlow: () => set((s) => ({ isSlow: true, dprScale: Math.min(s.dprScale, 0.75) })),
+  setSlow: () => set((s) => ({ dprScale: Math.min(s.dprScale, 0.75) })),
   // Guarded so a 30Hz pick loop doesn't publish an identical value and wake
   // every subscriber for nothing.
   setHovered: (id) => set((s) => (s.hoveredId === id ? s : { hoveredId: id })),

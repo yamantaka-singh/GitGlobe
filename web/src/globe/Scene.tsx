@@ -35,8 +35,6 @@ const HOVER_MS = 140;
 const NO_BANDS: readonly LoadedBand[] = [];
 /** While the map loads, each change is drawn this many times: what arrives with it is ready a frame later. */
 const DRAWS_PER_CHANGE = 4;
-/** Milliseconds between two pictures of the planet on a slow phone, while the first screen comes in. */
-const FALL_PACE_MS = 50;
 
 export interface PointRef {
   id: number;
@@ -250,12 +248,6 @@ export function Scene() {
   }, [revealed, bands, clouds, graphVersion, invalidate]);
 
   const settled = useGlobeStore((s) => s.settled);
-  const isSlow = useGlobeStore((s) => s.isSlow);
-  useEffect(() => {
-    if (!isSlow || !revealed || settled) return;
-    const timer = window.setInterval(() => invalidate(), FALL_PACE_MS);
-    return () => window.clearInterval(timer);
-  }, [isSlow, revealed, settled, invalidate]);
 
   const isPlaced = complete && clouds.length === bands.length;
   const draws = useRef(0);

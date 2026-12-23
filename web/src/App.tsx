@@ -51,11 +51,9 @@ const RESTORE_MS = 8000;
 export function App({ onTrouble }: { onTrouble: (trouble: Trouble) => void }) {
   const wrapper = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(true);
-  const entered = useGlobeStore((s) => s.entered);
-  // While the map loads, the planet stands still. Drawing the same picture over and over
-  // would only keep the graphics chip from making it.
-  // A slow phone does not manage every frame as the first screen comes in: `Scene` then sets the pace.
-  const isWaiting = useGlobeStore((s) => !(s.isSlow ? s.settled : s.revealed) && s.loadError === null);
+  // While the map loads, the planet stands still under the picture of it. Drawing it over and
+  // over would only keep the graphics chip from making it.
+  const isWaiting = useGlobeStore((s) => !s.revealed && s.loadError === null);
   const dprCap = useGlobeStore((s) => TIER_BUDGET(s.tier).dprCap);
   const dprScale = useGlobeStore((s) => s.dprScale);
   const [contextLost, setContextLost] = useState(false);
@@ -92,7 +90,7 @@ export function App({ onTrouble }: { onTrouble: (trouble: Trouble) => void }) {
   }, []);
 
   return (
-    <div className={entered ? 'app' : 'app app--intro'} ref={wrapper}>
+    <div className="app" ref={wrapper}>
       <Canvas
         key={glKey}
         frameloop={!visible ? 'never' : isWaiting ? 'demand' : 'always'}

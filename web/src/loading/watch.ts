@@ -15,15 +15,14 @@ const isTouch = (): boolean => window.matchMedia('(pointer: coarse)').matches;
 
 /**
  * Follows the load. Once the map can open, it has the planet made, waits for the page to
- * be calm, and calls `onReady` once. `onData` comes before that, and returns for how many
- * milliseconds the planet has to wait: making it takes the page and the graphics chip for a
- * moment, and the letters are to be lit by then. Returns what stops it early.
+ * be calm, and calls `onReady` once. Making it takes the page and the graphics chip for a
+ * moment, on a slow phone for seconds, so nothing may move meanwhile: `Handover` starts it
+ * when the picture of the planet stands. Returns what stops it early.
  *
  * Nothing in here may keep a visitor out, so every wait has an end.
  */
-export function watchLoad(onReady: () => void, onData?: () => number): () => void {
+export function watchLoad(onReady: () => void): () => void {
   let raf = 0;
-  let timer: ReturnType<typeof setTimeout> | undefined;
   let hasStarted = false;
   let isStopped = false;
 
@@ -49,17 +48,11 @@ export function watchLoad(onReady: () => void, onData?: () => number): () => voi
     raf = requestAnimationFrame(tick);
   };
 
-  const make = () => {
-    useGlobeStore.getState().setPlanetWanted(true);
-    waitForCalm();
-  };
-
   const check = () => {
     if (hasStarted || isStopped || !useGlobeStore.getState().canOpen) return;
     hasStarted = true;
-    const wait = onData?.() ?? 0;
-    if (wait > 0) timer = setTimeout(make, wait);
-    else make();
+    useGlobeStore.getState().setPlanetWanted(true);
+    waitForCalm();
   };
 
   const unsubscribe = useGlobeStore.subscribe(check);
@@ -68,7 +61,6 @@ export function watchLoad(onReady: () => void, onData?: () => number): () => voi
   return () => {
     isStopped = true;
     unsubscribe();
-    clearTimeout(timer);
     cancelAnimationFrame(raf);
   };
 }

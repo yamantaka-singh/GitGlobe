@@ -1,9 +1,10 @@
-import type { Word } from './light';
+/** GLOBE in `index.html`, its letters in order, and the O once more. */
+export interface Word {
+  letters: readonly HTMLElement[];
+  o: HTMLElement | null;
+}
 
-/**
- * GLOBE stands in `index.html`, so it is there with the page and before any script. This is
- * how the script gets at it.
- */
+/** GLOBE stands in `index.html`, so it is there with the page and before any script. This is how the script gets at it. */
 const word = (): HTMLElement | null => document.getElementById('word');
 
 export function wordOf(): Word {
@@ -11,8 +12,8 @@ export function wordOf(): Word {
   return { letters, o: letters.find((letter) => letter.dataset.letter === 'O') ?? null };
 }
 
-/** Shows the word, or takes it away at once. */
-export function showWord(isShown: boolean): void {
+/** Takes the word away at once. */
+export function hideWord(): void {
   const el = word();
-  if (el) el.hidden = !isShown;
+  if (el) el.hidden = true;
 }

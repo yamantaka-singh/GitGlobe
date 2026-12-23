@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 
+import { globeCamera } from '../camera/Rig';
 import { Menu as MenuIcon } from 'lucide-react';
 
 import { useGlobeStore } from '../store/useGlobeStore';
@@ -10,7 +11,6 @@ import { SpeedTest } from '../bench/SpeedTest';
 import { followAddress } from '../share/followAddress';
 import { nameLayer } from '../globe/useMapNames';
 import { Reticle } from './Reticle';
-import { Intro } from './Intro';
 import { RepoDetailPanel } from './RepoDetailPanel';
 import { SearchBox } from './SearchBox';
 import { Stats } from './Stats';
@@ -34,13 +34,13 @@ export function Hud() {
   const { manifest } = sceneIndex;
 
   useEffect(followAddress, []);
+  useFirstScreen();
 
   return (
     // `main` rather than `div`: with the canvas hidden from assistive tech, this
     // subtree is the only content a screen reader has, so it needs to be the
     // page's main landmark rather than an anonymous container.
     <main className="hud">
-      <Intro />
       {entered && (
         <>
           <MapNames />
@@ -71,6 +71,27 @@ export function Hud() {
       )}
     </main>
   );
+}
+
+/** What the map does while the first screen lies over it: `FirstScreen.tsx`. */
+function useFirstScreen() {
+  const entered = useGlobeStore((s) => s.entered);
+  // Not before the picture is gone, or a still planet would lie over the one that moves.
+  const opens = useGlobeStore((s) => s.wantsMap && s.settled);
+
+  // Hold the globe far out until the user commits.
+  useEffect(() => {
+    if (entered) return;
+    useGlobeStore.getState().setAutoRotate(true);
+    void globeCamera.establish();
+  }, [entered]);
+
+  useEffect(() => {
+    const { entered: isIn, reducedMotion, setEntered } = useGlobeStore.getState();
+    if (!opens || isIn) return;
+    setEntered(true);
+    globeCamera.open(reducedMotion);
+  }, [opens]);
 }
 
 /** Holds the names on the ground. `globe/useMapNames.ts` writes them. */
