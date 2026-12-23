@@ -137,9 +137,11 @@ class TestLane(unittest.IsolatedAsyncioTestCase):
     async def test_a_minute_limit_waits_as_long_as_the_server_says_and_slows_down(self):
         lane = self.lane(refused("RequestsPerMinutePerProject"), httpx.Response(200, json={}))
         before = lane.interval
-        await lane.post("x", {})
+        with self.assertLogs("gitglobe.summaries.gemini", "INFO") as logs:
+            await lane.post("x", {})
         self.assertGreater(max(self.naps), 6)
         self.assertGreater(lane.interval, before)
+        self.assertIn("RequestsPerMinutePerProject", " ".join(logs.output))
         self.assertIsNone(lane.closed)
 
     async def test_a_day_limit_closes_the_lane(self):

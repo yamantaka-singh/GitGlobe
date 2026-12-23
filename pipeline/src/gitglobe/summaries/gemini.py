@@ -63,7 +63,8 @@ def _error_facts(response: httpx.Response) -> tuple[str, float]:
     wait = DEFAULT_WAIT_SECONDS
     for detail in details:
         words.append(str(detail.get("reason") or ""))
-        words.extend(str(v.get("quotaId") or "") for v in detail.get("violations") or [] if isinstance(v, dict))
+        violations = [v for v in detail.get("violations") or [] if isinstance(v, dict)]
+        words.extend(f"{v.get('quotaId') or ''} {v.get('quotaValue') or ''}".strip() for v in violations)
         delay = re.fullmatch(r"(\d+(?:\.\d+)?)s", str(detail.get("retryDelay") or ""))
         if delay:
             wait = min(float(delay[1]), MAX_WAIT_SECONDS)
@@ -99,14 +100,14 @@ class Lane:
             return self._close(f"{self._failures} failures in a row, the last one: {reason}")
         return RequestFailed(reason)
 
-    def _slow_down(self) -> None:
+    def _slow_down(self, facts: str) -> None:
         """Once per pause: the requests already under way are refused together."""
         now = asyncio.get_running_loop().time()
         if now < self._paused_until:
             return
         self._limiter.interval = min(self._limiter.interval * SLOWDOWN, MAX_INTERVAL_SECONDS)
         self._paused_until = now + self._limiter.interval
-        log.info("%s now sends one request every %.1f s", self.label, self._limiter.interval)
+        log.info("%s now sends one request every %.1f s: %s", self.label, self._limiter.interval, facts)
 
     async def _wait_or_raise(self, response: httpx.Response, attempt: int) -> None:
         """After an error: wait if the same request may work later, raise if not."""
@@ -115,7 +116,7 @@ class Lane:
         if status == 429:
             if "PerDay" in facts:
                 raise self._close("the limit for the day is used up")
-            self._slow_down()
+            self._slow_down(facts)
             await _sleep(wait + random.random())
         elif status >= 500:
             await _sleep(min(2.0**attempt, MAX_BACKOFF_SECONDS) * (0.5 + 0.5 * random.random()))

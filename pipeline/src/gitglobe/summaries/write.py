@@ -30,9 +30,9 @@ from .sentence import is_thin, problem
 
 log = logging.getLogger(__name__)
 
-#: Both are hosted by the Gemini API and free there. The pace is a third-party
-#: reading (30 a minute, 14,400 a day, October 2026) with some room left.
-WRITERS = (("gemma-4-31b-it", 25.0), ("gemma-4-26b-a4b-it", 25.0))
+#: Both are hosted by the Gemini API and free there. Google does not publish their limits.
+#: In the trial on 2026-12-24 each was refused after 12 to 17 requests in a minute.
+WRITERS = (("gemma-4-31b-it", 14.0), ("gemma-4-26b-a4b-it", 14.0))
 
 #: Free: 200 requests and 50,000 tokens a minute, 10,000 requests a day. A cleaned
 #: README has 2,000 letters on average, so this pace stays under the token limit.
