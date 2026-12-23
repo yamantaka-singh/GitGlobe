@@ -1,13 +1,15 @@
 import { useGlobeStore } from '../store/useGlobeStore';
 
-/** Seconds. A longer frame means that the page is still busy with the planet. */
-const BUSY_FRAME = 0.05;
+/** A longer frame means that the page is still busy with the planet. */
+const BUSY_FRAME_MS = 50;
 /** The page is calm after this many good frames in a row. */
 const CALM_FRAMES = 3;
 /** Or after this many frames of any kind: some devices have no good ones. */
 const PATIENCE = 12;
 /** The graphics chip has this long to finish the planet. */
 const MAKE_MS = 8000;
+/** A longer pause between two frames counts as this much: nobody looked at the page. */
+const LONGEST_FRAME_MS = 1000;
 /** A phone that needs longer than this for the planet gets a lighter one. */
 const SLOW_PHONE_MS = 1500;
 
@@ -27,17 +29,19 @@ export function watchLoad(onReady: () => void): () => void {
   let isStopped = false;
 
   const waitForCalm = () => {
-    const from = performance.now();
-    let last = from;
+    let last = performance.now();
+    let making = 0;
     let isMade = false;
     let calm = 0;
     let waited = 0;
     const tick = (at: number) => {
-      const wasMade = isMade;
-      isMade = useGlobeStore.getState().planetDrawn || at - from > MAKE_MS;
-      if (isMade && !wasMade && at - from > SLOW_PHONE_MS && isTouch()) useGlobeStore.getState().setSlow();
-      calm = isMade && (at - last) / 1000 < BUSY_FRAME ? calm + 1 : 0;
+      const took = Math.min(at - last, LONGEST_FRAME_MS);
       last = at;
+      const wasMade = isMade;
+      if (!isMade) making += took;
+      isMade = isMade || useGlobeStore.getState().planetDrawn || making > MAKE_MS;
+      if (isMade && !wasMade && making > SLOW_PHONE_MS && isTouch()) useGlobeStore.getState().setSlow();
+      calm = isMade && took < BUSY_FRAME_MS ? calm + 1 : 0;
       if (isMade) waited++;
       if (calm >= CALM_FRAMES || waited >= PATIENCE) {
         onReady();

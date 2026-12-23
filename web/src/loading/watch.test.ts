@@ -76,6 +76,23 @@ describe('watchLoad', () => {
     expect(onReady).toHaveBeenCalledOnce();
   });
 
+  it('does not count the time in which nobody looks at the page', () => {
+    visit(true);
+    const onReady = vi.fn();
+    watchLoad(onReady);
+    store().setCanOpen();
+    draw(5);
+    // Without a frame for a minute: the visitor is in another tab.
+    draw(1, 60_000);
+    draw(20);
+    expect(onReady).not.toHaveBeenCalled();
+
+    store().setPlanetDrawn();
+    draw(5);
+    expect(onReady).toHaveBeenCalledOnce();
+    expect(store().dprScale).toBe(1);
+  });
+
   it('gives a lighter planet to a phone that takes long, and to no computer', () => {
     for (const isTouch of [true, false]) {
       store().retryLoad();
