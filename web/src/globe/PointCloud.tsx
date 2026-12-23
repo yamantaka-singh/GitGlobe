@@ -10,7 +10,8 @@ import { live } from './motion';
 import { useGlobeStore } from '../store/useGlobeStore';
 
 const ARRIVE_SECONDS = 1.6;
-/** How large the dots are drawn. Larger, and they run together. */
+/** How large the dots are drawn. Larger, and they run together. The pick pass uses the same
+    size, or the area to hit drifts away from what the user can see. */
 const DOT_SCALE = 18;
 
 export interface PointCloudHandle {
@@ -172,8 +173,6 @@ export function PointCloud({ band, radius, onReady, onDispose }: Props) {
     const local = focusId >= 0 ? focusId - band.idOffset : -1;
     const inThisBand = local >= 0 && local < band.tile.count;
     displayMaterial.uniforms.uHoverIndex.value = inThisBand ? local : -1;
-    // The pick pass must use the same size, or the hit area drifts away from
-    // what the user can see and hovering starts missing.
     // The last region stays set while its highlight fades out.
     if (activeDomain >= 0) displayMaterial.uniforms.uDomainFilter.value = activeDomain;
     // Read every frame: the ratio drops when the device cannot keep up.

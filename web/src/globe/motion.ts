@@ -191,6 +191,7 @@ export function useFraming() {
 
   const invalidate = useThree((s) => s.invalidate);
   const attempt = useGlobeStore((s) => s.loadAttempt);
+  const isQuick = useGlobeStore((s) => s.isQuick);
   const { width, height } = size;
   useEffect(() => {
     // Start in place, also when the window changes or the load starts over: only the
@@ -203,7 +204,7 @@ export function useFraming() {
     cur.cy = t.cy;
     cur.scale = t.scale;
     invalidate();
-  }, [width, height, attempt, invalidate]);
+  }, [width, height, attempt, isQuick, invalidate]);
 
   useFrame((_, delta) => {
     const { width: w, height: h } = size;

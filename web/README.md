@@ -160,9 +160,10 @@ blows took about two seconds after the data was there. Now the last letter light
 third of a second, and then the planet sets off. The word itself is in `index.html`, so it
 is there with the page.
 
-**Again.** When the browser has the files already, as after a normal refresh, there is no
+**Again.** When the browser has the map already, as after a normal refresh, there is no
 loading screen: `src/loading/cached.ts` asks the browser whether the first script came
-over the network. The first screen then comes up with the finished planet. A hard
+over the network. The first screen then comes up with the finished planet. If the data
+is not there after 1.2 seconds, the letters come up after all. A hard
 refresh and a new version of the site show the letters again.
 
 ---

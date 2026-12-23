@@ -58,10 +58,10 @@ The values live in code. This file records the rules behind them.
 
 ## Motion
 
-- The loading screen is one word: GL, the bare planet as the O, BE. It stands there from the first moment, like a sign that is not lit, and all round it is dark. The letters light up one after the other over the whole wait, and the last one when the map can be shown. On an upright screen the word runs from top to bottom. No number is on the screen.
+- The loading screen is one word: GL, the bare planet as the O, BE. It stands there from the first moment, like a sign with only its G lit, and all round it is dark. The others light up one after the other over the whole wait, and the last one when the map can be shown. On an upright screen the word runs from top to bottom. No number is on the screen.
 - Nothing moves while the map loads. The page and the graphics chip are at their busiest then, and a letter that slides in would stutter. Nobody sees a missing picture in a change of light.
 - Only when the word is whole, the sky comes up and the planet sets off. It comes forward slowly, with a soft start and a soft end, and the letters drift off round it, shrink, and end as stars. The rifts open and the lands come up while it moves, and the words follow.
-- Only someone who has to wait sees the word. When the browser has the files already, the first screen comes up at once with the finished planet.
+- Only someone who has to wait sees the word. When the browser has the map already, the first screen comes up at once with the finished planet.
 - The letters are drawn, not typed, so they do not wait for the typeface. Only light and, on the way out, place and size change: no canvas, no worker, no blur. Keep it that way, because a phone needs its one graphics chip for the planet.
 - If the load fails, the words about it take the place of the letters, at once.
 - Opening the map pushes that same globe back into its place. The same side stays toward the visitor, and the globe only gets smaller.

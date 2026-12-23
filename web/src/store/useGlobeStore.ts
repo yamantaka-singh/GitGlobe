@@ -61,7 +61,7 @@ interface GlobeState {
   planetDrawn: boolean;
   /** The planet stands in its place, so heavy work may go on. */
   settled: boolean;
-  /** The browser had the files already, so the map opens without the letters and the slow arrival. */
+  /** The browser had the code already, so the map opens without the word and the slow arrival. */
   isQuick: boolean;
   /** A phone that took long to make the planet. */
   isSlow: boolean;
@@ -108,6 +108,8 @@ interface GlobeState {
   setLoadProgress: (share: number) => void;
   retryLoad: () => void;
   setSkyDrawn: () => void;
+  /** The data takes its time after all, so the word comes up. */
+  setNotQuick: () => void;
   setPlanetWanted: (on: boolean) => void;
   setRevealed: (on: boolean) => void;
   setPlanetDrawn: () => void;
@@ -198,6 +200,7 @@ export const useGlobeStore = create<GlobeState>((set) => ({
       isQuick: false,
     })),
   setSkyDrawn: () => set({ skyDrawn: true }),
+  setNotQuick: () => set({ isQuick: false }),
   setPlanetWanted: (planetWanted) => set({ planetWanted }),
   setRevealed: (revealed) => set({ revealed }),
   setPlanetDrawn: () => set({ planetDrawn: true }),

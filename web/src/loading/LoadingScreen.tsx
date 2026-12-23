@@ -19,10 +19,15 @@ const FOLLOWS_MS = 80;
 const GONE_MS = FLIGHT_MS + FOLLOWS_MS * 3;
 /** `.loading--quick` in the stylesheet: how long the dark takes to clear. */
 const CLEAR_MS = 250;
+/**
+ * It is dark for no longer than this. If the browser has the code and not the data, the word
+ * comes up. If a slow phone is still making the planet, a line says what is going on.
+ */
+const DARK_MS = 1200;
 
 /**
- * GL, the planet, BE: the bare planet is the O of the word. It stands there unlit from the
- * first moment (`index.html`), and the letters light up in the dark as the map loads. When
+ * GL, the planet, BE: the bare planet is the O of the word. It stands there from the first
+ * moment (`index.html`), only its G lit, and the others light up in the dark as the map loads. When
  * the map is here and the word is whole, the sky comes up, the planet steps out and comes
  * forward, and the letters drift off and end as stars.
  *
@@ -35,16 +40,26 @@ export function LoadingScreen() {
 }
 
 /**
- * Plain dark for the moment in which the planet is made, when the browser had all files
- * already. Someone with a slow device gets a word after a while.
+ * Plain dark for the moment in which the planet is made, when the browser had the code
+ * already. Whoever has to wait for the data after all gets the word.
  */
 function Curtain() {
   const isRevealed = useGlobeStore((s) => s.revealed);
   const hasFailed = useGlobeStore((s) => s.loadError !== null);
   const [isGone, setIsGone] = useState(false);
+  const [isLong, setIsLong] = useState(false);
 
   useLayoutEffect(() => showWord(false), []);
   useEffect(() => watchLoad(() => useGlobeStore.getState().setRevealed(true)), []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const { canOpen, loadError, setNotQuick } = useGlobeStore.getState();
+      if (!canOpen && loadError === null) setNotQuick();
+      else setIsLong(true);
+    }, DARK_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     if (!isRevealed) return;
@@ -59,7 +74,7 @@ function Curtain() {
   return (
     <div className={`loading loading--quick ${isRevealed ? 'loading--open' : ''}`}>
       <div className="loading__tag" aria-hidden={isRevealed}>
-        <p role="status">Loading the map</p>
+        <p role="status">{isLong && !isRevealed && 'Loading the map'}</p>
       </div>
     </div>
   );

@@ -77,7 +77,7 @@ Five ideas do the heavy lifting:
 
 **3. The camera never takes a raw coordinate from outside the renderer.** Search results and domain filters resolve to real point positions and hand `globeCamera` a set of directions to frame — never a caller-supplied lat/lon. That's the same contract an agent would need if one were wired up to fly the camera: it would emit repository IDs, not coordinates, so it structurally cannot hallucinate a position. See [ADR-006](docs/ARCHITECTURE.md#adr-006-agent-camera-control-protocol).
 
-**4. Edges are demand-loaded.** 198k nodes carry 206,247 directed edges, and drawing them all is neither possible nor useful — it's a hairball. A low-density "backbone" web (a few hundred to two thousand ambient arcs, tuned down further on touch devices) hints at structure at rest; a node's full neighborhood only lights up once it's focused.
+**4. Edges are demand-loaded.** 198k nodes carry 206,247 directed edges, and drawing them all is neither possible nor useful — it's a hairball. The globe shows none at rest; a node's full neighborhood lights up once it's focused.
 
 **5. The ranking model is blindfolded to popularity.** An LLM teacher rates a stratified sample of repositories against a six-dimension rubric; a gradient-boosted regressor written from scratch in NumPy distils those judgements to the whole corpus. Star and fork counts are stripped from both the teacher's prompt and the student's features, enforced by tests — without that, the model just relearns stars under a new name. A dimension is only stored if its held-out RMSE beats predicting the mean by more than sampling noise.
 
@@ -130,7 +130,6 @@ These are the numbers the architecture is designed around. If a design choice br
 | Points rendered | 1,000,000 (currently 198,731) | LOD bands, positions quantized to 2×`int16` lat/lon, xyz reconstructed in the vertex shader |
 | Frame time | < 16.7 ms | One draw call per band, back-hemisphere culled in the vertex shader |
 | Hover / tap pick | < 1 frame | GPU picking into a small render target, nearest-hit search within it |
-| Ambient arcs on screen | ≤ 2,000 (≤ 800 on touch) | A low-density backbone at rest; a node's full neighborhood only on focus |
 
 Scaling to the full 1,000,000-point target is open work — see Roadmap.
 

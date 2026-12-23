@@ -381,10 +381,6 @@ button {
   opacity: 0;
 }
 
-.loading--quick .loading__tag {
-  animation: fade 300ms 1200ms backwards;
-}
-
 /* The words about the failed load are on the first screen. */
 .loading--failed {
   z-index: 10;
