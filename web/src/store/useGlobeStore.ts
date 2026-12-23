@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 
+import { hasMapAlready } from '../loading/cached';
+
 export type Tier = 'low' | 'mid' | 'high';
 
 export interface BenchResult {
@@ -57,6 +59,8 @@ interface GlobeState {
   planetDrawn: boolean;
   /** The planet stands in its place, so heavy work may go on. */
   settled: boolean;
+  /** The browser had the files already, so the map opens without the letters and the slow arrival. */
+  isQuick: boolean;
   /** A phone that took long to make the planet. */
   isSlow: boolean;
 
@@ -139,6 +143,7 @@ export const useGlobeStore = create<GlobeState>((set) => ({
   revealed: false,
   planetDrawn: false,
   settled: false,
+  isQuick: hasMapAlready(),
   isSlow: false,
 
   hoveredId: -1,
@@ -186,6 +191,7 @@ export const useGlobeStore = create<GlobeState>((set) => ({
       revealed: false,
       planetDrawn: false,
       settled: false,
+      isQuick: false,
     })),
   setPlanetWanted: (planetWanted) => set({ planetWanted }),
   setRevealed: (revealed) => set({ revealed }),

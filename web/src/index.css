@@ -366,6 +366,20 @@ button {
   pointer-events: none;
 }
 
+/* The files were here already: dark for a moment, then the first screen. */
+.loading--quick {
+  background: var(--space);
+  transition: opacity 250ms;
+}
+
+.loading--quick.loading--open {
+  opacity: 0;
+}
+
+.loading--quick .loading__tag {
+  animation: fade 300ms 1200ms backwards;
+}
+
 /* The words about the failed load take the place of the letters. */
 .loading--failed {
   z-index: 10;
@@ -637,10 +651,10 @@ button {
   animation: fade 1600ms;
 }
 
-/* Nobody waits for the news that the map could not load. */
-.intro--failed {
+/* Nobody waits for the news that the map could not load, or for a map that was here already. */
+.intro--now {
   --wait: 0ms;
-  animation-duration: 500ms;
+  animation-duration: 250ms;
 }
 
 .intro > * {
@@ -657,6 +671,11 @@ button {
 
 .intro__team {
   animation-delay: calc(var(--wait) + 650ms);
+}
+
+.intro--now > * {
+  animation-duration: 450ms;
+  animation-delay: 0ms;
 }
 
 /* ----------------------------------------------------------------- top bar */

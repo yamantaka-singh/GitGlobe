@@ -12,6 +12,7 @@ export function Intro() {
   const entered = useGlobeStore((s) => s.entered);
   const revealed = useGlobeStore((s) => s.revealed);
   const loadError = useGlobeStore((s) => s.loadError);
+  const isQuick = useGlobeStore((s) => s.isQuick);
 
   // Hold the globe far out until the user commits.
   useEffect(() => {
@@ -29,7 +30,7 @@ export function Intro() {
   if (!revealed && !loadError) return null;
 
   return (
-    <div className={loadError ? 'intro intro--failed' : 'intro'}>
+    <div className={loadError || isQuick ? 'intro intro--now' : 'intro'}>
       <span className="wordmark">GitGlobe</span>
 
       <div className="intro__pitch">

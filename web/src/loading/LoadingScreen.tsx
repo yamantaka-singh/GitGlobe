@@ -26,7 +26,41 @@ const GONE_MS = FLIGHT_MS + FOLLOWS_MS * (LETTERS.length - 1);
  */
 export function LoadingScreen() {
   const attempt = useGlobeStore((s) => s.loadAttempt);
-  return <Word key={attempt} isFirst={attempt === 0} />;
+  const isQuick = useGlobeStore((s) => s.isQuick);
+  return isQuick ? <Curtain /> : <Word key={attempt} isFirst={attempt === 0} />;
+}
+
+/** `.loading--quick` in the stylesheet: how long the dark takes to clear. */
+const CLEAR_MS = 250;
+
+/**
+ * Plain dark for the moment in which the planet is made, when the browser had all files
+ * already. Letters would only take time. Someone with a slow device gets a word after a while.
+ */
+function Curtain() {
+  const isRevealed = useGlobeStore((s) => s.revealed);
+  const hasFailed = useGlobeStore((s) => s.loadError !== null);
+  const [isGone, setIsGone] = useState(false);
+
+  useEffect(() => watchLoad(() => useGlobeStore.getState().setRevealed(true)), []);
+
+  useEffect(() => {
+    if (!isRevealed) return;
+    const timer = window.setTimeout(() => {
+      useGlobeStore.getState().setSettled();
+      setIsGone(true);
+    }, CLEAR_MS);
+    return () => window.clearTimeout(timer);
+  }, [isRevealed]);
+
+  if (isGone || hasFailed) return null;
+  return (
+    <div className={`loading loading--quick ${isRevealed ? 'loading--open' : ''}`}>
+      <div className="loading__tag" aria-hidden={isRevealed}>
+        <p role="status">Loading the map</p>
+      </div>
+    </div>
+  );
 }
 
 function Word({ isFirst }: { isFirst: boolean }) {

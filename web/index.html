@@ -62,6 +62,17 @@
       background: #050706;
     }
 
+    /* Not at once: the script takes this down again when the browser had the map already. */
+    .boot-cover > * {
+      animation: boot 200ms 350ms backwards;
+    }
+
+    @keyframes boot {
+      from {
+        opacity: 0;
+      }
+    }
+
     .boot-cover span {
       position: absolute;
       right: 0;

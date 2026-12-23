@@ -28,7 +28,8 @@ Open the map, drag to turn it, and scroll to zoom. **Rest the cursor on a projec
 to see what it is and light up its connections; **click** to pin it.
 
 Open **Stats** in the menu and press **Run speed test**. That is the exit criterion,
-measured rather than eyeballed.
+measured rather than eyeballed. It is there with `npm run dev` only: visitors see how
+much is on the map, and the switch for the turning globe.
 
 ### The stress run — this is the one that matters
 
@@ -156,7 +157,12 @@ The opening needs about 1.2 MB of the 5.9 MB in all.
 
 These times still held the breaking glass that the loading screen used to be. Its four
 blows took about two seconds after the data was there. Now the last letter comes up in a
-third of a second, and then the planet sets off.
+quarter of a second, and then the planet sets off.
+
+**Again.** When the browser has the files already, as after a normal refresh, there is no
+loading screen: `src/loading/cached.ts` asks the browser whether the first script came
+over the network. The first screen then comes up with the finished planet. A hard
+refresh and a new version of the site show the letters again.
 
 ---
 
@@ -234,6 +240,7 @@ src/                tests sit beside what they test
     LoadingScreen.tsx  GL, the planet, BE: brings the letters up and lets them go
     letters.ts      the drawings of the four letters
     flight.ts       when a letter comes up, and its way into the sky
+    cached.ts       whether the browser had the files already
     watch.ts        follows the load, and says when the map can be shown
   tile/
     format.ts       12 bytes per node — docs/ARCHITECTURE.md §2.6
@@ -308,7 +315,8 @@ src/                tests sit beside what they test
     scores.ts       rank and quality for the project panel
   ui/
     Intro.tsx       the first screen
-    Hud.tsx         search field, menu, stats
+    Hud.tsx         search field and menu
+    Stats.tsx       how much is on the map
     SearchBox.tsx   search
     RepoDetailPanel.tsx  the open project
     Reticle.tsx     hover card
@@ -316,7 +324,7 @@ src/                tests sit beside what they test
     CopyLink.tsx, CloseButton.tsx, num.ts  small parts
   store/useGlobeStore.ts  shared state
   perf/useDeviceTier.ts   what this device can draw
-  bench/Benchmark.tsx     the speed test
+  bench/            the speed test, for `npm run dev`
 ```
 
 `globe/` also holds `*.check.mjs` checks of picking and of the fade of dots.
@@ -400,9 +408,9 @@ only its two endpoints and its position along the arc; the shader slerps the
 great circle, lifts it, and expands the ribbon toward the camera. The processor
 has nothing to do per frame, however many lines there are.
 
-**Arcs are two buffers, one shader.** `ambient` is static (the PageRank
-backbone); `focus` is a 64-arc pool whose endpoints are rewritten on hover.
-Neither ever reallocates geometry.
+**Arcs are one buffer.** It is a small pool whose endpoints are rewritten on hover, and
+it never reallocates geometry. `graph.bin` also holds the strongest links of all, its
+`ambient` part, which the map no longer draws.
 
 **Depth does the occlusion.** The core sphere is opaque and writes depth, so arcs
 passing behind the globe are hidden correctly without any sorting.
@@ -446,7 +454,7 @@ intended.
 **Layout version mismatch** — regenerate; tiles and graph must come from the
 same run.
 
-**Dots run together** — turn **Dot size** down in Stats. The default is 18.
+**Dots run together** — turn `DOT_SCALE` down in `globe/PointCloud.tsx`.
 
 **Hover highlights the wrong node** — the display and pick passes have drifted
 apart. Both materials must get the same `uSizeScale` and `uRadius`, and
