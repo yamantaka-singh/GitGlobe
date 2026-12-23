@@ -62,3 +62,18 @@ export function watchLoad(onReady: () => void): () => void {
     cancelAnimationFrame(raf);
   };
 }
+
+/** The files that `index.html` asks for together: the map's code, and the dots it opens with. */
+const OPENING_FILES = /\/(?:assets\/(?:App|three)-[^/]+\.js|tiles\/band-[01]\.bin(?:\.gz)?)$/;
+
+/** Tells how many of the opening files have arrived, also before any code of the map runs. Returns what stops it. */
+export function watchFiles(onCount: (count: number) => void): () => void {
+  if (typeof PerformanceObserver === 'undefined') return () => {};
+  const here = new Set<string>();
+  const observer = new PerformanceObserver((list) => {
+    for (const { name } of list.getEntries()) if (OPENING_FILES.test(name)) here.add(name);
+    onCount(here.size);
+  });
+  observer.observe({ type: 'resource', buffered: true });
+  return () => observer.disconnect();
+}

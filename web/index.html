@@ -50,10 +50,12 @@
   <!-- `main.tsx` asks for the fonts, so that a slow answer does not keep the page blank. -->
   <!-- The words in #root, for a visitor the script never reaches. -->
   <style>
-    /* The words of `loading/LoadingScreen.tsx`, in the same place. */
+    /* The words and the first letter of `loading/LoadingScreen.tsx`, in the same places as
+       `.loading` in the stylesheet has them. The other letters follow with the script. */
     .boot-cover {
       position: fixed;
       inset: 0;
+      container-type: size;
       margin: 0;
       font: 14px/20px Georgia, serif;
       color: #f6f2ea;
@@ -66,6 +68,35 @@
       bottom: max(20px, env(safe-area-inset-bottom));
       left: 0;
       text-align: center;
+    }
+
+    .boot-cover svg {
+      --cap: min(17cqw, 36cqh, (50cqw - 19cqmin - 24px) / 1.85);
+      position: absolute;
+      top: 44%;
+      right: calc(50% + 19cqmin + 0.84 * var(--cap));
+      height: var(--cap);
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 17;
+      transform: translateY(-50%);
+    }
+
+    @container (max-aspect-ratio: 1) {
+      .boot-cover svg {
+        --cap: min(38cqw, (44cqh - 19cqmin - 24px) / 2.32);
+        top: auto;
+        right: auto;
+        bottom: calc(56% + 19cqmin + 1.26 * var(--cap));
+        left: 50%;
+        transform: translateX(-50%);
+      }
+    }
+
+    @supports not (width: 1cqw) {
+      .boot-cover svg {
+        display: none;
+      }
     }
 
     .boot {
@@ -117,7 +148,10 @@
 <body style="margin:0;background:#050706">
   <!-- React replaces all of this. Until then only the cover shows. -->
   <div id="root">
-    <p class="boot-cover"><span>Loading the map</span></p>
+    <div class="boot-cover">
+      <svg viewBox="0 0 101 100" aria-hidden="true"><path d="M80.5 22.5A41.5 41.5 0 1 0 91.5 52H54" /></svg>
+      <span>Loading the map</span>
+    </div>
     <main class="boot">
       <h1>Find open-source projects near the ones you know</h1>
       <p>200,000 GitHub projects on one planet. Projects that do the same work share the same ground.</p>

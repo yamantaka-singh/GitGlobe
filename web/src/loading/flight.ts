@@ -6,12 +6,29 @@ export interface Box {
   height: number;
 }
 
-/** How much of the map has to be here for the second and the third letter. The first is there at once. */
-const MARKS = [0.3, 0.65];
+export interface Loaded {
+  /** How many of the files that the map opens with are here: `watchFiles`. */
+  files: number;
+  /** How much of the data has been read, 0 to 1. It says nothing before the map's code runs. */
+  progress: number;
+  /** The map can be shown. */
+  isReady: boolean;
+}
 
-/** How many of the four letters stand. The last one completes the word when the map can be shown. */
-export function lettersUp(progress: number, isReady: boolean): number {
-  return isReady ? 4 : 1 + MARKS.filter((mark) => progress >= mark).length;
+/** Without word of the files: how much of the data has to be here for the third letter. */
+const MARK = 0.5;
+
+/**
+ * How many of the four letters stand, so that they come at even steps of the whole wait.
+ *
+ * The first is in `index.html`, so it is there with the page. The second comes with the
+ * first script, which runs this. The map opens with four files that come side by side, and
+ * the third letter comes with the second of them. The last completes the word when the map
+ * can be shown.
+ */
+export function lettersUp({ files, progress, isReady }: Loaded): number {
+  if (isReady) return 4;
+  return files >= 2 || progress >= MARK ? 3 : 2;
 }
 
 /**

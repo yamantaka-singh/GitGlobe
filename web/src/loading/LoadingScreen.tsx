@@ -4,14 +4,14 @@ import { ARRIVAL_SECONDS } from '../globe/opening';
 import { useGlobeStore } from '../store/useGlobeStore';
 import { flight, lettersUp } from './flight';
 import { LETTERS } from './letters';
-import { watchLoad } from './watch';
+import { watchFiles, watchLoad } from './watch';
 
 /** After this long, someone who waits deserves a word about it. */
 const SLOW_MS = 15_000;
 /** From one letter to the next when several are due at once. */
-const BEAT_MS = 90;
-/** The last letter has this long to come up before the word dissolves: `.loading__letter svg` in the stylesheet. */
-const RISE_MS = 340;
+const BEAT_MS = 60;
+/** The planet sets off this long after the last letter starts to come up, which then has nearly stopped. */
+const RISE_MS = 240;
 /** How long a letter is on its way into the sky, and how long after the one before it leaves. */
 const FLIGHT_MS = 1900;
 const FOLLOWS_MS = 80;
@@ -34,13 +34,15 @@ function Word({ isFirst }: { isFirst: boolean }) {
   const hasFailed = useGlobeStore((s) => s.loadError !== null);
   const isRevealed = useGlobeStore((s) => s.revealed);
   const percent = useGlobeStore((s) => Math.round(s.loadProgress * 100));
+  const [files, setFiles] = useState(0);
   const [isReady, setIsReady] = useState(false);
-  const [up, setUp] = useState(0);
+  const [up, setUp] = useState(isFirst ? 1 : 0); // `index.html` has shown the first one
   const [isGone, setIsGone] = useState(false);
   const [isLong, setIsLong] = useState(false);
-  const due = lettersUp(percent / 100, isReady);
+  const due = lettersUp({ files, progress: percent / 100, isReady });
 
   useEffect(() => watchLoad(() => setIsReady(true)), []);
+  useEffect(() => watchFiles(setFiles), []);
 
   useEffect(() => {
     const timer = window.setTimeout(setIsLong, SLOW_MS, true);

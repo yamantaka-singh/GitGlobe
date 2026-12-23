@@ -103,6 +103,8 @@ interface Move {
   to: View;
   share: number;
   seconds: number;
+  /** A frame that comes later than this many seconds counts as this long. */
+  maxStep: number;
   ease: (share: number) => number;
   /** Moves the camera along, where the move needs that. */
   dolly?: (eased: number) => void;
@@ -130,6 +132,7 @@ export function startOpening(distance: number, camera: THREE.PerspectiveCamera, 
     to: { cx: 0.5, cy: 0.5, size: sizeFrom(distance, camera.fov, w, h) },
     share: 0,
     seconds: OPENING_SECONDS,
+    maxStep: 0.05,
     ease: openingEase,
     dolly,
   };
@@ -186,16 +189,21 @@ export function useFraming() {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const size = useThree((s) => s.size);
 
+  const invalidate = useThree((s) => s.invalidate);
+  const attempt = useGlobeStore((s) => s.loadAttempt);
   const { width, height } = size;
   useEffect(() => {
-    // Start in place, also when the window changes: only the arrival, opening the map and
-    // opening a project travel. Not `size` itself: it is a new object each time the canvas
-    // is set up, as when the planet sets off, and the planet would be there at once.
+    // Start in place, also when the window changes or the load starts over: only the
+    // arrival, opening the map and opening a project travel. Not `size` itself: it is a new
+    // object each time the canvas is set up, as when the planet sets off, and the planet
+    // would be there at once.
+    if (opening && !opening.dolly) opening = null; // an arrival knows only the old window
     const t = targetFrame(width, height);
     cur.cx = t.cx;
     cur.cy = t.cy;
     cur.scale = t.scale;
-  }, [width, height]);
+    invalidate();
+  }, [width, height, attempt, invalidate]);
 
   useFrame((_, delta) => {
     const { width: w, height: h } = size;
@@ -206,7 +214,8 @@ export function useFraming() {
     if (revealed && !hasArrived && !entered && !reducedMotion) {
       const { cx, cy, scale } = targetFrame(w, h);
       const from = { cx: cur.cx, cy: cur.cy, size: cur.scale * seen };
-      opening = { from, to: { cx, cy, size: scale * seen }, share: 0, seconds: ARRIVAL_SECONDS, ease: arrivalEase };
+      // A slow phone has to be there on time too: heavy work waits for the end of it.
+      opening = { from, to: { cx, cy, size: scale * seen }, share: 0, seconds: ARRIVAL_SECONDS, maxStep: 0.12, ease: arrivalEase };
     }
     hasArrived = revealed;
     if (opening) {
@@ -218,7 +227,7 @@ export function useFraming() {
       cur.scale = view.size / seen;
       if (opening.share >= 1) opening = null;
       else {
-        opening.share = Math.min(1, opening.share + Math.min(delta, 0.05) / opening.seconds);
+        opening.share = Math.min(1, opening.share + Math.min(delta, opening.maxStep) / opening.seconds);
         opening.dolly?.(easeOf(opening.share));
       }
     } else {
