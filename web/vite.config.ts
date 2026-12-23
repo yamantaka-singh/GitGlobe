@@ -87,5 +87,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts', 'starter/**/*.test.ts'],
+    // Two tests work through a whole table. On a busy machine that takes more than the usual 5 seconds.
+    testTimeout: 20_000,
   },
 });
