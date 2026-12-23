@@ -6,55 +6,68 @@ const LIGHT: Keyframe[] = [{ opacity: UNLIT }, { opacity: 1 }];
 const SHARE_OF_SCRIPT = 0.95;
 const SHORTEST_MS = 650;
 const LONGEST_MS = 4000;
-/** The third letter follows after this share of the wait. */
-const THIRD_AFTER = 0.4;
-/** The last letter, and the first one when it was dark again. */
-const ONE_MS = 320;
+/** L, B and E light up over the wait. Each takes this share of it, and the next one starts half-way through. */
+const EACH = 0.5;
+/** The O, and whatever is still dark when the map is here. */
+const ONE_MS = 300;
+/** How long the O takes to make way for the planet, and how long it waits until that can be seen. */
+const WAY_MS = 500;
+const WAY_AFTER_MS = 180;
 
 /** Milliseconds until the data is here, by the milliseconds until the first script ran: a slow line is slow for both. */
 export function expectedWait(untilScript: number): number {
   return Math.min(LONGEST_MS, Math.max(SHORTEST_MS, untilScript * SHARE_OF_SCRIPT));
 }
 
+/** The letters without the O, and the O: `wordOf` in `word.ts`. */
+export interface Word {
+  letters: readonly HTMLElement[];
+  o: HTMLElement | null;
+}
+
 export interface Lights {
-  /** The map is here: the last letter lights up, and the others are done by then too. */
+  /** The map is here: the O lights up and completes the word. */
   complete: () => void;
+  /** The O goes, and the planet is in its place. */
+  makeWay: () => void;
   stop: () => void;
 }
 
 /**
- * Lights the letters one after the other over the whole wait. The word itself stands still:
- * the page is at its busiest now, and a letter that moved would stutter. Nobody sees a
- * missing picture in a change of light.
+ * Lights L, B and E one after the other over the whole wait, and the O at the end. The page
+ * lights the G itself, before any script. The word stands still: the page is at its busiest
+ * now, and a letter that moved would stutter. Nobody sees a missing picture in a change of
+ * light.
  */
-export function light(letters: readonly HTMLElement[], wait: number, isFirstLit: boolean): Lights {
+export function light({ letters, o }: Word, wait: number): Lights {
   const changes: Animation[] = [];
-  const turnOn = (letter: HTMLElement | undefined, delay: number, duration: number) => {
-    if (letter) changes.push(letter.animate(LIGHT, { delay, duration, easing: 'ease-in-out', fill: 'both' }));
+  const change = (letter: HTMLElement | null, frames: Keyframe[], delay: number, duration: number) => {
+    if (letter) changes.push(letter.animate(frames, { delay, duration, easing: 'ease-in-out', fill: 'both' }));
   };
-  if (!isFirstLit) turnOn(letters[0], 0, ONE_MS);
-  turnOn(letters[1], 0, wait * (1 - THIRD_AFTER));
-  turnOn(letters[2], wait * THIRD_AFTER, wait * (1 - THIRD_AFTER));
+  letters.slice(1).forEach((letter, i) => change(letter, LIGHT, i * wait * (EACH / 2), wait * EACH));
 
   return {
     complete() {
-      for (const change of changes) {
-        const left = Number(change.effect?.getComputedTiming().endTime ?? 0) - Number(change.currentTime ?? 0);
-        if (left > ONE_MS) change.updatePlaybackRate(left / ONE_MS);
+      for (const running of changes) {
+        const left = Number(running.effect?.getComputedTiming().endTime ?? 0) - Number(running.currentTime ?? 0);
+        if (left > ONE_MS / 2) running.updatePlaybackRate(left / (ONE_MS / 2));
       }
-      turnOn(letters[3], 0, ONE_MS);
+      change(o, LIGHT, ONE_MS / 2, ONE_MS);
     },
+    makeWay: () => change(o, [{ opacity: 1 }, { opacity: 0 }], WAY_AFTER_MS, WAY_MS),
     stop() {
-      for (const change of changes) change.cancel();
+      for (const running of changes) running.cancel();
     },
   };
 }
 
 /** The whole word lit, without a change that anyone sees. */
-export function lightAll(letters: readonly HTMLElement[]): Lights {
-  const changes = letters.map((letter) => letter.animate(LIGHT, { duration: 0, fill: 'both' }));
+export function lightAll({ letters, o }: Word): Lights {
+  const all = o ? [...letters, o] : letters;
+  const changes = all.map((letter) => letter.animate(LIGHT, { duration: 0, fill: 'both' }));
   return {
     complete: () => {},
+    makeWay: () => {},
     stop: () => {
       for (const change of changes) change.cancel();
     },

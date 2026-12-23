@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import * as THREE from 'three';
 
 import { useGlobeStore } from '../store/useGlobeStore';
-import { ARRIVAL_SECONDS, arrivalEase, OPENING_SECONDS, openingEase, type View, viewBetween } from './opening';
+import { ARRIVAL_SECONDS, arrivalEase, inTheWord, OPENING_SECONDS, openingEase, type View, viewBetween } from './opening';
 
 /**
  * Values that move, shared by every material on the globe.
@@ -164,9 +164,11 @@ function targetFrame(w: number, h: number) {
     return { cx: 0.5 + Math.min(0.23, 192 / w), cy: 0.5, scale: 1 };
   }
   const base = INTRO_RADIUS * Math.min(w, h);
-  // While loading: a bare ball, the O between the letters of the loading screen. This
-  // matches `.word` in `index.html` and `.loading` in the stylesheet.
-  if (!store.revealed && !store.loadError && !store.isQuick) return { cx: 0.5, cy: 0.44, scale: (0.19 * Math.min(w, h)) / base };
+  // While loading: a bare ball in the place of the O.
+  if (!store.revealed && !store.loadError && !store.isQuick) {
+    const { cx, cy, size } = inTheWord(w, h);
+    return { cx, cy, scale: size / INTRO_RADIUS };
+  }
   if (h > w) {
     // A horizon under the words, running off the bottom. The words need about
     // 290px however short the screen is.

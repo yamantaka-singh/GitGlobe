@@ -12,6 +12,15 @@ export interface View {
   size: number;
 }
 
+/**
+ * The bare planet on the loading screen: it takes the place of the O in the word, at the same
+ * size. The letters are this high, `--cap` of `.word` in `index.html`: change both together.
+ */
+export function inTheWord(w: number, h: number): View {
+  const cap = w > h ? Math.min(0.18 * w, 0.38 * h) : Math.min(0.38 * w, (0.44 * h - 24) / 2.9);
+  return { cx: 0.5, cy: 0.44, size: cap / 2 / Math.min(w, h) };
+}
+
 /** From the loading screen to the first screen. Slow, because something this large moves slowly. */
 export const ARRIVAL_SECONDS = 2.8;
 export const OPENING_SECONDS = 1.7;

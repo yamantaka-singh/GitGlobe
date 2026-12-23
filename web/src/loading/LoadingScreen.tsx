@@ -5,12 +5,14 @@ import { useGlobeStore } from '../store/useGlobeStore';
 import { flight } from './flight';
 import { expectedWait, light, lightAll } from './light';
 import { watchLoad } from './watch';
-import { lettersOf, showBall, showWord } from './word';
+import { showWord, wordOf } from './word';
 
 /** After this long, someone who waits deserves a word about it. */
 const SLOW_MS = 15_000;
-/** The last letter is lit after this time. Only then the sky comes up and the planet sets off. */
-const LAST_MS = 340;
+/** The O is lit this long after the map is here. Then it turns into the planet, and the sky comes up. */
+const WHOLE_MS = 460;
+/** The planet sets off this long after that. */
+const SETS_OFF_MS = 450;
 /** The wait after "Try again", which says nothing about the line. */
 const NEXT_WAIT_MS = 1200;
 /** How long a letter is on its way into the sky, and how long after the one before it leaves. */
@@ -26,10 +28,10 @@ const CLEAR_MS = 250;
 const DARK_MS = 1200;
 
 /**
- * GL, the planet, BE: the bare planet is the O of the word. It stands there from the first
- * moment (`index.html`), only its G lit, and the others light up in the dark as the map loads. When
- * the map is here and the word is whole, the sky comes up, the planet steps out and comes
- * forward, and the letters drift off and end as stars.
+ * GLOBE stands in the dark from the first moment (`index.html`), and nothing of it is lit.
+ * G, L, B and E light up as the map loads, and the O when it is here. Then the O turns into
+ * the planet and the sky comes up around it. The planet comes forward into the first
+ * screen, and the letters drift off and end as stars.
  *
  * Someone who does not have to wait does not see it. "Try again" starts it over.
  */
@@ -83,8 +85,8 @@ function Curtain() {
 function Wait({ isFirst }: { isFirst: boolean }) {
   const hasFailed = useGlobeStore((s) => s.loadError !== null);
   const isRevealed = useGlobeStore((s) => s.revealed);
-  const isSkyUp = useGlobeStore((s) => s.skyDrawn);
   const percent = useGlobeStore((s) => Math.round(s.loadProgress * 100));
+  const [isWhole, setIsWhole] = useState(false);
   const [isGone, setIsGone] = useState(false);
   const [isLong, setIsLong] = useState(false);
 
@@ -92,20 +94,29 @@ function Wait({ isFirst }: { isFirst: boolean }) {
     const { reducedMotion, setRevealed } = useGlobeStore.getState();
     showWord(true);
     const wait = isFirst ? expectedWait(performance.now()) : NEXT_WAIT_MS;
-    const lights = reducedMotion ? lightAll(lettersOf()) : light(lettersOf(), wait, isFirst);
-    let timer = 0;
+    const lights = reducedMotion ? lightAll(wordOf()) : light(wordOf(), wait);
+    const timers: number[] = [];
     const stop = watchLoad(() => {
+      if (reducedMotion) {
+        setIsWhole(true);
+        setRevealed(true);
+        return;
+      }
       lights.complete();
-      timer = window.setTimeout(setRevealed, reducedMotion ? 0 : LAST_MS, true);
+      timers.push(
+        window.setTimeout(() => {
+          lights.makeWay();
+          setIsWhole(true);
+        }, WHOLE_MS),
+        window.setTimeout(setRevealed, WHOLE_MS + SETS_OFF_MS, true),
+      );
     });
     return () => {
       stop();
-      window.clearTimeout(timer);
+      for (const timer of timers) window.clearTimeout(timer);
       lights.stop();
     };
   }, [isFirst]);
-
-  useEffect(() => showBall(!isSkyUp), [isSkyUp]);
 
   useEffect(() => {
     if (hasFailed) showWord(false);
@@ -137,12 +148,13 @@ function Wait({ isFirst }: { isFirst: boolean }) {
   const state = hasFailed ? 'loading--failed' : isRevealed ? 'loading--open' : '';
   return (
     <div className={`loading ${state}`}>
+      <div className={`loading__veil ${isWhole || hasFailed ? 'loading__veil--off' : ''}`} />
       {!hasFailed && (
-        <div className="loading__tag" aria-hidden={isRevealed}>
+        <div className={`loading__tag ${isWhole ? 'loading__tag--off' : ''}`} aria-hidden={isWhole}>
           <p role="progressbar" aria-label="Loading the map" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
             Loading the map
           </p>
-          <p role="status">{isLong && !isRevealed && 'This is taking longer than usual. The map is still on its way.'}</p>
+          <p role="status">{isLong && !isWhole && 'This is taking longer than usual. The map is still on its way.'}</p>
         </div>
       )}
     </div>
@@ -152,7 +164,7 @@ function Wait({ isFirst }: { isFirst: boolean }) {
 /** Sends the letters off, one after the other. */
 function letGo(): Animation[] {
   const screen = { width: window.innerWidth, height: window.innerHeight };
-  return lettersOf().flatMap((letter, i) => {
+  return wordOf().letters.flatMap((letter, i) => {
     const { x, y, width, height } = letter.getBoundingClientRect();
     if (!height) return []; // a browser too old for the sizes in `index.html` shows no letters
     const way = flight({ x, y, width, height }, i, screen);

@@ -21,7 +21,8 @@ function letter() {
 }
 const word = () => {
   const letters = [letter(), letter(), letter(), letter()];
-  return { letters, elements: letters as unknown as HTMLElement[] };
+  const o = letter();
+  return { letters, o, elements: { letters: letters as unknown as HTMLElement[], o: o as unknown as HTMLElement } };
 };
 
 describe('expectedWait', () => {
@@ -35,46 +36,55 @@ describe('expectedWait', () => {
 
 describe('lightAll', () => {
   it('has the whole word lit at once', () => {
-    const { letters, elements } = word();
+    const { letters, o, elements } = word();
     lightAll(elements).complete();
-    expect(letters.map((l) => l.changes.map((change) => change.duration))).toEqual([[0], [0], [0], [0]]);
+    expect([...letters, o].map((l) => l.changes.map((change) => change.duration))).toEqual([[0], [0], [0], [0], [0]]);
   });
 });
 
 describe('light', () => {
-  it('spreads the two letters in the middle over the wait, each starting before the last one is lit', () => {
-    const { letters, elements } = word();
-    light(elements, 2000, true);
-    expect(letters.map((l) => l.changes.length)).toEqual([0, 1, 1, 0]);
-    const [l, b] = [letters[1]!.changes[0]!, letters[2]!.changes[0]!];
-    expect(l.delay).toBe(0);
-    expect(b.delay).toBeGreaterThan(0);
-    expect(b.delay).toBeLessThan(l.duration);
-    expect(b.delay + b.duration).toBeCloseTo(2000);
+  const [, l, b, e] = [0, 1, 2, 3];
+
+  it('spreads L, B and E over the wait, each starting before the last one is lit', () => {
+    const { letters, o, elements } = word();
+    light(elements, 2000);
+    expect(letters.map((letter) => letter.changes.length)).toEqual([0, 1, 1, 1]); // the page lights the G
+    const starts = [l!, b!, e!].map((i) => letters[i]!.changes[0]!);
+    expect(starts[0]!.delay).toBe(0);
+    for (let i = 1; i < starts.length; i++) {
+      expect(starts[i]!.delay).toBeGreaterThan(starts[i - 1]!.delay);
+      expect(starts[i]!.delay).toBeLessThan(starts[i - 1]!.delay + starts[i - 1]!.duration);
+    }
+    expect(starts[2]!.delay + starts[2]!.duration).toBeCloseTo(2000);
+    expect(o.changes).toHaveLength(0);
+  });
+
+  it('lights the O last, when the map is here, however much was left to light', () => {
+    const { letters, o, elements } = word();
+    const lights = light(elements, 4000);
+    letters[3]!.changes[0]!.currentTime = 1000;
+    lights.complete();
+    const last = letters[3]!.changes[0]!;
+    expect((4000 - 1000) / last.rate).toBeLessThanOrEqual(o.changes[0]!.delay + o.changes[0]!.duration);
+    expect(o.changes[0]!.frames.at(-1)).toEqual({ opacity: 1 });
+  });
+
+  it('lets the O go for the planet, and takes all of it back when it is stopped', () => {
+    const { letters, o, elements } = word();
+    const lights = light(elements, 900);
+    lights.complete();
+    lights.makeWay();
+    expect(o.changes.at(-1)!.frames.at(-1)).toEqual({ opacity: 0 });
+    lights.stop();
+    for (const { changes } of [...letters, o]) for (const change of changes) expect(change.isCancelled).toBe(true);
   });
 
   it('changes nothing but the light, so that a missing picture is not seen', () => {
-    const { letters, elements } = word();
-    light(elements, 900, false).complete();
-    for (const { changes } of letters)
-      for (const { frames } of changes) for (const frame of frames) expect(Object.keys(frame)).toEqual(['opacity']);
-  });
-
-  it('lights the first one too when the word was dark again', () => {
-    const { letters, elements } = word();
-    light(elements, 900, false);
-    expect(letters[0]!.changes).toHaveLength(1);
-  });
-
-  it('completes the word when the map is here, however much was left to light', () => {
-    const { letters, elements } = word();
-    const lights = light(elements, 4000, true);
-    letters[2]!.changes[0]!.currentTime = 1000;
+    const { letters, o, elements } = word();
+    const lights = light(elements, 900);
     lights.complete();
-    const third = letters[2]!.changes[0]!;
-    const last = letters[3]!.changes[0]!;
-    expect((4000 - 1000) / third.rate).toBeLessThanOrEqual(last.duration + 1);
-    lights.stop();
-    for (const { changes } of letters) for (const change of changes) expect(change.isCancelled).toBe(true);
+    lights.makeWay();
+    for (const { changes } of [...letters, o])
+      for (const { frames } of changes) for (const frame of frames) expect(Object.keys(frame)).toEqual(['opacity']);
   });
 });

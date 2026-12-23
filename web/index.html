@@ -69,12 +69,12 @@
       animation: come-up 300ms 350ms backwards;
     }
 
-    /* The loading screen: GL, the planet, BE. It stands here and not in the script, so that
-       the whole word is there with the page, only its G lit. `src/loading/` lights the others
-       and lets them all go. On an upright screen the word runs from top to bottom.
+    /* The loading screen: GLOBE. It stands here and not in the script, so that the whole word
+       is there with the page, unlit. The page lights the G, `src/loading/` lights the others
+       and lets them go. On an upright screen the word runs from top to bottom.
 
-       `globe/motion.ts` puts the real planet at 44% of the height, with a radius of 19
-       hundredths of the short side. */
+       The planet takes the place of the O at the same size, so `inTheWord` in
+       `src/globe/opening.ts` has the same numbers: 44% of the height, and `--cap`. */
     .word {
       position: fixed;
       inset: 0;
@@ -96,9 +96,18 @@
       }
     }
 
+    @keyframes light-up {
+      to {
+        opacity: 1;
+      }
+    }
+
+    .word__side,
+    .word__letter {
+      --cap: min(18cqw, 38cqh); /* the height of a letter */
+    }
+
     .word__side {
-      --cap: min(17cqw, 36cqh, (50cqw - 19cqmin - 24px) / 1.85); /* the height of a letter */
-      --beside: calc(19cqmin + 0.13 * var(--cap));
       position: absolute;
       top: 44%;
       display: flex;
@@ -107,20 +116,27 @@
     }
 
     .word__side:first-child {
-      right: calc(50% + var(--beside));
+      right: calc(50% + 0.63 * var(--cap));
     }
 
     .word__side:last-child {
-      left: calc(50% + var(--beside));
+      left: calc(50% + 0.63 * var(--cap));
     }
 
     .word__letter {
       height: var(--cap);
-      opacity: 0.16;
+      opacity: 0.14;
     }
 
-    .word__letter--lit {
-      opacity: 1;
+    .word__letter[data-letter='G'] {
+      animation: light-up 450ms 650ms ease-in-out forwards;
+    }
+
+    .word__letter[data-letter='O'] {
+      position: absolute;
+      top: 44%;
+      left: 50%;
+      transform: translate(-50%, -50%);
     }
 
     .word__letter svg {
@@ -131,48 +147,33 @@
       stroke-width: 17;
     }
 
-    /* The O until the real planet is drawn, lit in the same way. */
-    .word__ball {
-      position: absolute;
-      top: 44%;
-      left: 50%;
-      width: 38cqmin;
-      height: 38cqmin;
-      background: radial-gradient(circle at 24% 20%, #303533, #1a1d1c 42%, #020303 78%);
-      border-radius: 50%;
-      box-shadow:
-        inset 3px 3px 7px rgb(79 206 134 / 0.3),
-        -3px -3px 14px rgb(79 206 134 / 0.16);
-      transform: translate(-50%, -50%);
-      transition: opacity 500ms;
-    }
-
-    .word--sky .word__ball {
-      opacity: 0;
-    }
-
     @container (max-aspect-ratio: 1) {
+      .word__side,
+      .word__letter {
+        --cap: min(38cqw, (44cqh - 24px) / 2.9);
+      }
+
       .word__side {
-        --cap: min(38cqw, (44cqh - 19cqmin - 24px) / 2.32);
         flex-direction: column;
         align-items: center;
+        gap: calc(0.17 * var(--cap));
         transform: translateX(-50%);
       }
 
       .word__side:first-child {
         top: auto;
         right: auto;
-        bottom: calc(56% + var(--beside));
+        bottom: calc(56% + 0.67 * var(--cap));
         left: 50%;
       }
 
       .word__side:last-child {
-        top: calc(44% + var(--beside));
+        top: calc(44% + 0.67 * var(--cap));
         left: 50%;
       }
     }
 
-    /* A browser too old for these sizes shows the planet alone. */
+    /* A browser too old for these sizes shows the words below alone. */
     @supports not (width: 1cqw) {
       .word {
         display: none;
@@ -245,10 +246,10 @@
   <!-- The loading screen: see `.word` above and `src/loading/`. -->
   <div id="word" class="word" aria-hidden="true">
     <div class="word__side">
-      <div class="word__letter word__letter--lit" data-letter="G"><svg viewBox="0 0 101 100"><path d="M80.5 22.5A41.5 41.5 0 1 0 91.5 52H54" /></svg></div>
+      <div class="word__letter" data-letter="G"><svg viewBox="0 0 101 100"><path d="M80.5 22.5A41.5 41.5 0 1 0 91.5 52H54" /></svg></div>
       <div class="word__letter" data-letter="L"><svg viewBox="0 0 58 100"><path d="M8.5 0V91.5H58" /></svg></div>
     </div>
-    <div class="word__ball"></div>
+    <div class="word__letter" data-letter="O"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="41.5" /></svg></div>
     <div class="word__side">
       <div class="word__letter" data-letter="B"><svg viewBox="0 0 71 100"><path d="M8.5 0V100M8.5 8.5H37A20 20 0 0 1 37 48.5H8.5M8.5 48.5H41A21.5 21.5 0 0 1 41 91.5H8.5" /></svg></div>
       <div class="word__letter" data-letter="E"><svg viewBox="0 0 62 100"><path d="M8.5 0V100M8.5 8.5H61M8.5 49.5H55M8.5 91.5H62" /></svg></div>

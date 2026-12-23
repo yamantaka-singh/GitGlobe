@@ -342,28 +342,24 @@ button {
 
 /* ----------------------------------------------------------------- loading */
 
-/* The word itself, GL, the planet, BE, stands in `index.html`. This lies under it: the words
-   at the foot of the page, and nobody turns or picks anything before the map is here. */
+/* The word itself, GLOBE, stands in `index.html`. This lies under it: the dark, the words at
+   the foot of the page, and nobody turns or picks anything before the map is here. */
 .loading {
   position: absolute;
   inset: 0;
   z-index: 12;
-  container-type: size;
   pointer-events: auto;
 }
 
-/* Dark all round the planet until the word is whole. Then the sky comes up, as the planet
-   sets off. `motion.ts` puts the planet at 44% of the height, with a radius of 19 hundredths
-   of the short side; the rest is for the glow of its edge. */
-.loading:not(.loading--quick)::before {
+/* Dark until the word is whole. Then the planet is in the place of the O, and the sky around it. */
+.loading__veil {
   position: absolute;
   inset: 0;
-  content: '';
-  background: radial-gradient(circle at 50% 44%, transparent 19.4cqmin, var(--space) 21.5cqmin);
-  transition: opacity 1300ms ease-in-out;
+  background: var(--space);
+  transition: opacity 650ms ease-out;
 }
 
-.loading:is(.loading--open, .loading--failed)::before {
+.loading__veil--off {
   opacity: 0;
 }
 
@@ -399,7 +395,8 @@ button {
   transition: opacity 300ms;
 }
 
-.loading--open .loading__tag {
+.loading--open .loading__tag,
+.loading__tag--off {
   opacity: 0;
 }
 

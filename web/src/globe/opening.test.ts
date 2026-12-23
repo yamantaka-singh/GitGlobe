@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { arrivalEase, openingEase, viewBetween } from './opening';
+import { arrivalEase, inTheWord, openingEase, viewBetween } from './opening';
 
 const steps = Array.from({ length: 101 }, (_, i) => i / 100);
 
@@ -29,7 +29,7 @@ describe('opening the map', () => {
 });
 
 describe('the arrival of the planet', () => {
-  const waiting = { cx: 0.5, cy: 0.44, size: 0.19 };
+  const waiting = inTheWord(1440, 900);
   const first = { cx: 0.83, cy: 0.58, size: 0.6 };
   const sizes = steps.map((t) => viewBetween(waiting, first, arrivalEase(t)).size);
 
@@ -44,9 +44,20 @@ describe('the arrival of the planet', () => {
     const grows = sizes.slice(1).map((size, i) => size / sizes[i]!);
     for (const by of grows) {
       expect(by).toBeGreaterThanOrEqual(1);
-      expect(by).toBeLessThan(1.02);
+      expect(by).toBeLessThan(1.025);
     }
     expect(grows[0]).toBeLessThan(1.001);
     expect(grows.at(-1)).toBeLessThan(1.001);
+  });
+});
+
+describe('the planet as the O of the word', () => {
+  it.each([[1440, 900], [844, 390], [390, 844], [320, 568], [1000, 1000]])('leaves room for the other letters at %d by %d', (w, h) => {
+    const { cx, cy, size } = inTheWord(w, h);
+    const cap = 2 * size * Math.min(w, h);
+    // From the middle of the O: half of it, two letters and two gaps.
+    if (w > h) expect(cx * w - 2.35 * cap).toBeGreaterThan(0);
+    else expect(cy * h - 2.82 * cap).toBeGreaterThan(0);
+    expect(cap).toBeGreaterThan(60);
   });
 });

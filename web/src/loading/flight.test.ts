@@ -50,11 +50,12 @@ describe.each([['wide', E_WIDE, WIDE], ['tall', E_TALL, TALL]] as const)('a lett
 });
 
 describe('the word in the page', () => {
-  it('has the four letters, in the order of their stars', () => {
+  it('has five letters, and a star for all but the O', () => {
     const page = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
     const names = [...page.matchAll(/class="word__letter[^"]*" data-letter="(\w)"/g)].map(([, name]) => name);
-    expect(names).toEqual(['G', 'L', 'B', 'E']);
-    expect(STARS.wide).toHaveLength(names.length);
-    expect(STARS.tall).toHaveLength(names.length);
+    expect(names).toEqual(['G', 'L', 'O', 'B', 'E']);
+    // The O becomes the planet, and the others become stars.
+    expect(STARS.wide).toHaveLength(names.length - 1);
+    expect(STARS.tall).toHaveLength(names.length - 1);
   });
 });
