@@ -66,11 +66,11 @@ The values live in code. This file records the rules behind them.
 - The burst is quiet: stone in the colour of the letters, dust in the colours of the sky. Fire is only a thin line where something breaks, as in the rifts. No fireballs. After the bang everything is slow: the planet comes forward with a soft end, and the letters, knocked aside, drift off round it, shrink, and end as stars. The rifts open and the lands come up while it moves, and the words follow.
 - A browser sees the word and its burst once. After that the first screen is there at once, with the finished planet: on a refresh, and on the way back from the topics or the about page. Never a dark screen. Someone who wants no motion gets that from the start.
 - The letters are drawn, not typed, so they do not wait for the typeface. Only light and, on the way out, place and size change: no canvas, no worker, no blur. The bits of the burst are laid out while the O shakes, painted once, and then only moved. `burst.test.ts` holds how much they paint. Keep it that way, because a phone needs its one graphics chip for the planet.
-- If the load fails, the words about it take the place of the letters, at once.
+- If the load fails, the first screen says so in the place of its button, over the picture of the planet.
 - Opening the map pushes that same globe back into its place. The same side stays toward the visitor, and the globe only gets smaller.
 - After that, motion explains something. The camera travels to a project, the ring closes onto it, its lines grow out of it, and panels come from the edge they live on.
 - Three things move on their own: the slow turn of the whole globe, the glow of the rifts, and the drifting rubble. Zoomed in, the globe holds still.
-- With reduced motion nothing eases, turns, glows or drifts. The word is lit from the start, and a plain cut follows.
+- With reduced motion nothing eases, turns, glows or drifts. There is no word and no burst: the first screen is there from the start.
 
 ## The generated pages
 
