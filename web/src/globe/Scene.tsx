@@ -266,6 +266,12 @@ export function Scene() {
     };
   }, [isPlaced, isMade, gl, scene, camera, invalidate]);
 
+  // The map can take over from the picture before all is made: `MAKE_MS` in `watch.ts`. Then what
+  // there is of the planet is better than an empty sky. Not after a lost context, where the map
+  // was open before: that planet is made anew in the background.
+  const [isRebuild] = useState(revealed);
+  const isLate = revealed && !isRebuild;
+
   const draws = useRef(0);
   useFrame(() => {
     if (!isPlaced || !isMade) draws.current = 0;
@@ -370,7 +376,7 @@ export function Scene() {
       {/* DRIVEN — the single owner of the camera */}
       <Rig radius={GLOBE_RADIUS} />
 
-      <group visible={isMade}>
+      <group visible={isMade || isLate}>
       {/* STATIC — never changes */}
       <Sky />
       <Planet radius={GLOBE_RADIUS} bands={complete ? bands : NO_BANDS} />

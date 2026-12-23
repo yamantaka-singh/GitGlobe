@@ -6,8 +6,11 @@ const BUSY_FRAME_MS = 50;
 const CALM_FRAMES = 3;
 /** Or after this many frames of any kind: some devices have no good ones. */
 const PATIENCE = 12;
-/** The graphics chip has this long to finish the planet. */
-const MAKE_MS = 8000;
+/**
+ * The graphics chip has this long to finish the planet. Only there for one that never does:
+ * a slow phone may well need ten seconds, and the picture of the planet stands meanwhile.
+ */
+const MAKE_MS = 30_000;
 /** A longer pause between two frames counts as this much: nobody looked at the page. */
 const LONGEST_FRAME_MS = 1000;
 /** A phone that needs longer than this for the planet gets a lighter one. */

@@ -72,7 +72,21 @@ describe('watchLoad', () => {
     const onReady = vi.fn();
     watchLoad(onReady);
     store().setCanOpen();
-    draw(100, 200);
+    draw(200, 200);
+    expect(onReady).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the picture for a phone that needs long to make the planet', () => {
+    visit(true);
+    const onReady = vi.fn();
+    watchLoad(onReady);
+    store().setCanOpen();
+    // Twenty seconds.
+    draw(200, 100);
+    expect(onReady).not.toHaveBeenCalled();
+
+    store().setPlanetDrawn();
+    draw(5);
     expect(onReady).toHaveBeenCalledOnce();
   });
 
