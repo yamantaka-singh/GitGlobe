@@ -22,7 +22,10 @@ log = logging.getLogger(__name__)
 
 BASE_URL = "https://generativelanguage.googleapis.com/v1beta/"
 
-MAX_TRIES = 8
+#: In the trial on 2026-12-24 about half the requests met a busy server (503). This many
+#: tries, with the waits below, last about five minutes.
+MAX_TRIES = 12
+MAX_BACKOFF_SECONDS = 60.0
 #: One refused project says something about that project. This many say the lane is broken.
 MAX_FAILURES_IN_A_ROW = 20
 
@@ -115,7 +118,7 @@ class Lane:
             self._slow_down()
             await _sleep(wait + random.random())
         elif status >= 500:
-            await _sleep(min(2.0**attempt, 32.0) * (0.5 + 0.5 * random.random()))
+            await _sleep(min(2.0**attempt, MAX_BACKOFF_SECONDS) * (0.5 + 0.5 * random.random()))
         elif status in (401, 403, 404) or "API_KEY" in facts:
             raise self._close(f"the key or the model was refused, status {status} {facts}".strip())
         else:
@@ -135,7 +138,7 @@ class Lane:
                     self._limiter.interval = max(self._shortest, self._limiter.interval * SPEEDUP)
                     return payload
             except (httpx.TransportError, ValueError):
-                await _sleep(min(2.0**attempt, 32.0) * (0.5 + 0.5 * random.random()))
+                await _sleep(min(2.0**attempt, MAX_BACKOFF_SECONDS) * (0.5 + 0.5 * random.random()))
                 continue
             await self._wait_or_raise(response, attempt)
         raise self._fail(f"no answer after {MAX_TRIES} tries")

@@ -39,8 +39,8 @@ WRITERS = (("gemma-4-31b-it", 25.0), ("gemma-4-26b-a4b-it", 25.0))
 JUDGE = "gemini-decision-2"
 JUDGE_PER_MINUTE = 50.0
 
-#: At 25 requests a minute this keeps a lane busy while an answer takes up to 20 seconds.
-WORKERS_PER_LANE = 8
+#: Most of them wait for a busy server. The lane's pace still holds for all of them.
+WORKERS_PER_LANE = 20
 #: Repositories per README query. Each one costs GitHub several file reads.
 README_BATCH = 20
 QUEUE_SIZE = 40
