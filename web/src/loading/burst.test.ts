@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { between, type Bit, BITS, boxOf, CRACKS, HEAVY, SQUEEZED, wayOf } from './burst';
+import { between, type Bit, BITS, boxOf, crackLine, CRACKS, HEAVY, SQUEEZED, wayOf } from './burst';
 
 const numbers = (transform: unknown): number[] => String(transform).match(/-?\d+(\.\d+)?/g)!.map(Number);
 const shell = BITS.filter((bit) => bit.isThere);
@@ -21,6 +21,35 @@ describe('the burst of the O', () => {
         expect(Math.hypot(x, y)).toBeLessThan(0.501);
       }
     }
+  });
+
+  it('has a line of fire on both broken ends of every part, on the part and not beside it', () => {
+    for (const { shapes, pivot } of shell) {
+      const lines = shapes.slice(1);
+      expect(lines).toHaveLength(2);
+      const far = Math.hypot(...pivot);
+      const shifts = lines.map(({ points }) => {
+        // First the crack itself, then, backwards, the same line moved onto the part.
+        const [from, to] = [points[0]!, points.at(-1)!];
+        return ((to[1] - from[1]) * pivot[0] - (to[0] - from[0]) * pivot[1]) / far;
+      });
+      // Round the ring the way the hands of a clock go: on from where the part begins, and back from where it ends.
+      expect(shifts[0]).toBeGreaterThan(0.01);
+      expect(shifts[1]).toBeLessThan(-0.01);
+    }
+  });
+
+  it('shows every crack before that as a line of the same width, inside the ring', () => {
+    CRACKS.forEach((_, i) => {
+      const points = crackLine(i);
+      const area = Math.abs(points.reduce((sum, [x, y], k) => {
+        const [nextX, nextY] = points[(k + 1) % points.length]!;
+        return sum + x * nextY - nextX * y;
+      }, 0)) / 2;
+      expect(area / 0.17).toBeGreaterThan(0.014); // the ring is 0.17 wide
+      expect(area / 0.17).toBeLessThan(0.03);
+      for (const [x, y] of points) expect(Math.hypot(x, y)).toBeLessThan(0.502);
+    });
   });
 
   it('is not even: splinters on the heavy side, and one great piece across from it', () => {

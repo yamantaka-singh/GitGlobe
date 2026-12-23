@@ -70,8 +70,10 @@ export const CRACKS = [6, 24, 71, 86, 124, 199, 211, 254, 279, 291, 306, 315, 32
 
 /** A thin line of fire along a crack, on the side of the piece that ends there. */
 const EDGE = 0.014;
+/** How wide a crack is that has opened. */
+const CRACK = 0.02;
 const edgeOf = (crack: readonly Point[], middle: number, side: 1 | -1): Point[] => {
-  const [x, y] = spot(middle + side * 90, side * EDGE);
+  const [x, y] = spot(middle + 90, side * EDGE);
   return [...crack, ...[...crack].reverse().map(([a, b]): Point => [a + x, b + y])];
 };
 
@@ -83,8 +85,9 @@ const LINES: readonly (readonly Point[])[] = CRACKS.map((at) =>
 
 /** A crack that has opened and not yet given way, as a thin shape. */
 export function crackLine(crack: number): Point[] {
-  const middle = CRACKS[crack]!;
-  return [...edgeOf(LINES[crack]!, middle - 90, 1).slice(3).reverse(), ...edgeOf(LINES[crack]!, middle + 90, 1).slice(3)];
+  const [x, y] = spot(CRACKS[crack]! + 90, CRACK / 2);
+  const line = LINES[crack]!;
+  return [...line.map(([a, b]): Point => [a + x, b + y]), ...[...line].reverse().map(([a, b]): Point => [a - x, b - y])];
 }
 
 /** The ring in pieces that fit each other: two neighbours have the same ragged edge. */
@@ -272,15 +275,27 @@ export interface Burst {
  * set off: making them then would cost a slow phone a tenth of a second, in the worst moment.
  */
 export function layBurst(o: HTMLElement): Burst {
-  const height = o.offsetHeight;
   const colours = document.createElement('div');
   colours.innerHTML = COLOURS;
-  // The O stands on its middle: `.word__letter[data-letter='O']` in `index.html`.
-  const boxes = height ? BITS.map((bit) => draw(bit, height, o.offsetLeft, o.offsetTop)) : [];
-  o.after(colours, ...boxes);
+  o.after(colours);
+  let height = 0;
+  let left = 0;
+  let top = 0;
+  let boxes: HTMLElement[] = [];
   let gone: Animation | undefined;
+  /** Again only if the O has moved since, as when a phone is turned. */
+  const lay = () => {
+    if (o.offsetHeight === height && o.offsetLeft === left && o.offsetTop === top) return;
+    // The O stands on its middle: `.word__letter[data-letter='O']` in `index.html`.
+    [height, left, top] = [o.offsetHeight, o.offsetLeft, o.offsetTop];
+    for (const box of boxes) box.remove();
+    boxes = height ? BITS.map((bit) => draw(bit, height, left, top)) : [];
+    colours.after(...boxes);
+  };
+  lay();
   return {
     go() {
+      lay();
       gone = o.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 1, fill: 'forwards' });
       boxes.forEach((box, i) => {
         const { delay, lasts, isThere } = BITS[i]!;
