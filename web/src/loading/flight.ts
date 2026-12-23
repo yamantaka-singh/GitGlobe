@@ -6,31 +6,6 @@ export interface Box {
   height: number;
 }
 
-export interface Loaded {
-  /** How many of the files that the map opens with are here: `watchFiles`. */
-  files: number;
-  /** How much of the data has been read, 0 to 1. It says nothing before the map's code runs. */
-  progress: number;
-  /** The map can be shown. */
-  isReady: boolean;
-}
-
-/** Without word of the files: how much of the data has to be here for the third letter. */
-const MARK = 0.5;
-
-/**
- * How many of the four letters stand, so that they come at even steps of the whole wait.
- *
- * The first is in `index.html`, so it is there with the page. The second comes with the
- * first script, which runs this. The map opens with four files that come side by side, and
- * the third letter comes with the second of them. The last completes the word when the map
- * can be shown.
- */
-export function lettersUp({ files, progress, isReady }: Loaded): number {
-  if (isReady) return 4;
-  return files >= 2 || progress >= MARK ? 3 : 2;
-}
-
 /**
  * Where each letter ends as a star, as shares of the screen. They go round the planet the
  * way the hands of a clock do, into sky that it does not cover before they are gone, and

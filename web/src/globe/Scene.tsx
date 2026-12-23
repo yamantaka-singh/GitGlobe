@@ -257,6 +257,12 @@ export function Scene() {
     return () => window.clearInterval(timer);
   }, [isSlow, revealed, settled, invalidate]);
 
+  const pictures = useRef(0);
+  useFrame(() => {
+    // This runs before each picture, so the second time the first one is there.
+    if (pictures.current < 2 && ++pictures.current === 2) useGlobeStore.getState().setSkyDrawn();
+  });
+
   const isPlaced = complete && clouds.length === bands.length;
   const draws = useRef(0);
   useFrame(() => {

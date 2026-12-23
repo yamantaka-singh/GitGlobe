@@ -165,7 +165,7 @@ function targetFrame(w: number, h: number) {
   }
   const base = INTRO_RADIUS * Math.min(w, h);
   // While loading: a bare ball, the O between the letters of the loading screen. This
-  // matches `.loading__word` in the stylesheet.
+  // matches `.word` in `index.html` and `.loading` in the stylesheet.
   if (!store.revealed && !store.loadError && !store.isQuick) return { cx: 0.5, cy: 0.44, scale: (0.19 * Math.min(w, h)) / base };
   if (h > w) {
     // A horizon under the words, running off the bottom. The words need about

@@ -342,24 +342,29 @@ button {
 
 /* ----------------------------------------------------------------- loading */
 
-/* GL, the planet, BE: the bare planet stands in for the O. The letters come up beside it as
-   the map loads, and drift off into the sky when it is here. */
+/* The word itself, GL, the planet, BE, stands in `index.html`. This lies under it: the words
+   at the foot of the page, and nobody turns or picks anything before the map is here. */
 .loading {
   position: absolute;
   inset: 0;
   z-index: 12;
-  container-type: size; /* the planet goes by the size of this box, so the letters do too */
-  pointer-events: auto; /* nobody turns or picks anything before the map is here */
+  container-type: size;
+  pointer-events: auto;
 }
 
-/* The page is plain dark until the app starts, and the scene comes up out of that. The
-   letters are here first, so each comes up when it is ready. */
-.loading--first {
-  animation: from-dark 700ms var(--ease);
+/* Dark all round the planet until the word is whole. Then the sky comes up, as the planet
+   sets off. `motion.ts` puts the planet at 44% of the height, with a radius of 19 hundredths
+   of the short side; the rest is for the glow of its edge. */
+.loading:not(.loading--quick)::before {
+  position: absolute;
+  inset: 0;
+  content: '';
+  background: radial-gradient(circle at 50% 44%, transparent 19.4cqmin, var(--space) 21.5cqmin);
+  transition: opacity 1300ms ease-in-out;
 }
 
-.app--intro > :first-child {
-  animation: from-nothing 700ms var(--ease);
+.loading:is(.loading--open, .loading--failed)::before {
+  opacity: 0;
 }
 
 .loading--open {
@@ -380,94 +385,10 @@ button {
   animation: fade 300ms 1200ms backwards;
 }
 
-/* The words about the failed load take the place of the letters. */
+/* The words about the failed load are on the first screen. */
 .loading--failed {
   z-index: 10;
   pointer-events: none;
-}
-
-.loading--failed .loading__word {
-  opacity: 0;
-}
-
-/* `motion.ts` puts the planet at 44% of the height, with a radius of 19 hundredths of the
-   short side. On an upright screen the word runs from top to bottom. */
-.loading__word {
-  --cap: min(17cqw, 36cqh, (50cqw - 19cqmin - 24px) / 1.85); /* the height of a letter */
-  --beside: calc(19cqmin + 0.13 * var(--cap));
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-}
-
-/* A browser too old for these units shows the planet and the words under it. */
-@supports not (width: 1cqw) {
-  .loading__word {
-    display: none;
-  }
-}
-
-.loading__side {
-  position: absolute;
-  top: 44%;
-  display: flex;
-  gap: calc(0.13 * var(--cap));
-  translate: 0 -50%;
-}
-
-.loading__side:first-child {
-  right: calc(50% + var(--beside));
-}
-
-.loading__side:last-child {
-  left: calc(50% + var(--beside));
-}
-
-@container (max-aspect-ratio: 1) {
-  .loading__word {
-    --cap: min(38cqw, (44cqh - 19cqmin - 24px) / 2.32);
-  }
-
-  .loading__side {
-    flex-direction: column;
-    align-items: center;
-    translate: -50% 0;
-  }
-
-  .loading__side:first-child {
-    top: auto;
-    right: auto;
-    bottom: calc(56% + var(--beside));
-    left: 50%;
-  }
-
-  .loading__side:last-child {
-    top: calc(44% + var(--beside));
-    left: 50%;
-  }
-}
-
-.loading__letter {
-  display: block;
-  width: calc(var(--width) * var(--cap));
-  height: var(--cap);
-  overflow: hidden;
-}
-
-/* A letter comes up from behind its own foot. */
-.loading__letter svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  fill: none;
-  stroke: var(--text);
-  stroke-width: 17;
-  transform: translateY(102%);
-  transition: transform 400ms var(--ease);
-}
-
-.loading__letter--up svg {
-  transform: none;
 }
 
 .loading__tag {
@@ -1266,18 +1187,6 @@ button {
 @keyframes fade {
   from {
     opacity: 0;
-  }
-}
-
-@keyframes from-nothing {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes from-dark {
-  from {
-    background: var(--space);
   }
 }
 

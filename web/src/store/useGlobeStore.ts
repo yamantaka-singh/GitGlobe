@@ -51,6 +51,8 @@ interface GlobeState {
   loadProgress: number;
   /** Goes up by one for each "Try again", and starts the load over. */
   loadAttempt: number;
+  /** The first picture of the bare planet is there, so the drawn one can go. */
+  skyDrawn: boolean;
   /** The map can open, so the planet is made, between the letters of the loading screen. */
   planetWanted: boolean;
   /** The planet comes forward, and the first screen with it. */
@@ -105,6 +107,7 @@ interface GlobeState {
   setLoadError: (message: string | null) => void;
   setLoadProgress: (share: number) => void;
   retryLoad: () => void;
+  setSkyDrawn: () => void;
   setPlanetWanted: (on: boolean) => void;
   setRevealed: (on: boolean) => void;
   setPlanetDrawn: () => void;
@@ -139,6 +142,7 @@ export const useGlobeStore = create<GlobeState>((set) => ({
   loadError: null,
   loadProgress: 0,
   loadAttempt: 0,
+  skyDrawn: false,
   planetWanted: false,
   revealed: false,
   planetDrawn: false,
@@ -193,6 +197,7 @@ export const useGlobeStore = create<GlobeState>((set) => ({
       settled: false,
       isQuick: false,
     })),
+  setSkyDrawn: () => set({ skyDrawn: true }),
   setPlanetWanted: (planetWanted) => set({ planetWanted }),
   setRevealed: (revealed) => set({ revealed }),
   setPlanetDrawn: () => set({ planetDrawn: true }),

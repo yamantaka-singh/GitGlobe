@@ -58,16 +58,16 @@ The values live in code. This file records the rules behind them.
 
 ## Motion
 
-- The loading screen is one word: GL, the bare planet as the O, BE. The letters come up from behind their own feet at even steps of the wait, and the last one completes the word when the map can be shown. On an upright screen the word runs from top to bottom. No number is on the screen.
-- Then the word dissolves. The planet steps out and comes forward slowly, with a soft start and a soft end, and the letters drift off round it, shrink, and end as stars. The rifts open and the lands come up while it moves, and the words follow.
+- The loading screen is one word: GL, the bare planet as the O, BE. It stands there from the first moment, like a sign that is not lit, and all round it is dark. The letters light up one after the other over the whole wait, and the last one when the map can be shown. On an upright screen the word runs from top to bottom. No number is on the screen.
+- Nothing moves while the map loads. The page and the graphics chip are at their busiest then, and a letter that slides in would stutter. Nobody sees a missing picture in a change of light.
+- Only when the word is whole, the sky comes up and the planet sets off. It comes forward slowly, with a soft start and a soft end, and the letters drift off round it, shrink, and end as stars. The rifts open and the lands come up while it moves, and the words follow.
 - Only someone who has to wait sees the word. When the browser has the files already, the first screen comes up at once with the finished planet.
-- The letters are drawn, not typed, so they do not wait for the typeface. They change only in place, size and opacity: no canvas, no worker, no blur. Keep it that way, because a phone needs its one graphics chip for the planet.
-- The galaxy stands still while the map loads: the page stops now and then while it unpacks the map, and a moving sky would show every stop.
+- The letters are drawn, not typed, so they do not wait for the typeface. Only light and, on the way out, place and size change: no canvas, no worker, no blur. Keep it that way, because a phone needs its one graphics chip for the planet.
 - If the load fails, the words about it take the place of the letters, at once.
 - Opening the map pushes that same globe back into its place. The same side stays toward the visitor, and the globe only gets smaller.
 - After that, motion explains something. The camera travels to a project, the ring closes onto it, its lines grow out of it, and panels come from the edge they live on.
 - Three things move on their own: the slow turn of the whole globe, the glow of the rifts, and the drifting rubble. Zoomed in, the globe holds still.
-- With reduced motion nothing eases, turns, glows or drifts. The letters are just there, and a plain cut follows.
+- With reduced motion nothing eases, turns, glows or drifts. The word is lit from the start, and a plain cut follows.
 
 ## The generated pages
 

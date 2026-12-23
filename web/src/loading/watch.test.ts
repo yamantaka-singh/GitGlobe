@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useGlobeStore } from '../store/useGlobeStore';
-import { watchFiles, watchLoad } from './watch';
+import { watchLoad } from './watch';
 
 const store = () => useGlobeStore.getState();
 const GOOD_FRAME = 16;
@@ -100,44 +100,5 @@ describe('watchLoad', () => {
     draw(20);
     expect(onReady).not.toHaveBeenCalled();
     expect(frames.size).toBe(0);
-  });
-});
-
-describe('watchFiles', () => {
-  /** A browser that reports these files, first those it already has. */
-  function browser() {
-    let tell: (names: string[]) => void = () => {};
-    const disconnect = vi.fn();
-    vi.stubGlobal('PerformanceObserver', class {
-      constructor(callback: (list: { getEntries: () => { name: string }[] }) => void) {
-        tell = (names) => callback({ getEntries: () => names.map((name) => ({ name })) });
-      }
-      observe = () => {};
-      disconnect = disconnect;
-    });
-    return { tell: (...names: string[]) => tell(names.map((name) => `https://site.test${name}`)), disconnect };
-  }
-
-  it('counts the files that the map opens with, each of them once', () => {
-    const { tell } = browser();
-    const counts: number[] = [];
-    watchFiles((count) => counts.push(count));
-    tell('/assets/index-abc.js', '/tiles/manifest.json', '/icon.svg');
-    tell('/tiles/band-0.bin.gz');
-    tell('/assets/App-x1.js', '/assets/three-y2.js');
-    tell('/assets/App-x1.js', '/tiles/band-1.bin.gz');
-    expect(counts.at(-1)).toBe(4);
-    expect(counts).toEqual([...counts].sort((a, b) => a - b));
-  });
-
-  it('stops when it is told to', () => {
-    const { disconnect } = browser();
-    watchFiles(() => {})();
-    expect(disconnect).toHaveBeenCalledOnce();
-  });
-
-  it('does without where the browser cannot tell', () => {
-    vi.stubGlobal('PerformanceObserver', undefined);
-    expect(() => watchFiles(() => {})()).not.toThrow();
   });
 });

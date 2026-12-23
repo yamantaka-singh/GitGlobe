@@ -1,47 +1,49 @@
-import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 
 import { ARRIVAL_SECONDS } from '../globe/opening';
 import { useGlobeStore } from '../store/useGlobeStore';
-import { flight, lettersUp } from './flight';
-import { LETTERS } from './letters';
-import { watchFiles, watchLoad } from './watch';
+import { flight } from './flight';
+import { expectedWait, light, lightAll } from './light';
+import { watchLoad } from './watch';
+import { lettersOf, showBall, showWord } from './word';
 
 /** After this long, someone who waits deserves a word about it. */
 const SLOW_MS = 15_000;
-/** From one letter to the next when several are due at once. */
-const BEAT_MS = 60;
-/** The planet sets off this long after the last letter starts to come up, which then has nearly stopped. */
-const RISE_MS = 240;
+/** The last letter is lit after this time. Only then the sky comes up and the planet sets off. */
+const LAST_MS = 340;
+/** The wait after "Try again", which says nothing about the line. */
+const NEXT_WAIT_MS = 1200;
 /** How long a letter is on its way into the sky, and how long after the one before it leaves. */
 const FLIGHT_MS = 1900;
 const FOLLOWS_MS = 80;
-const GONE_MS = FLIGHT_MS + FOLLOWS_MS * (LETTERS.length - 1);
-
-/**
- * GL, the planet, BE: the bare planet is the O of the word, and the letters come up beside
- * it as the map loads. When it is here, the planet steps out and comes forward, and the
- * letters drift off and end as stars. "Try again" starts a new word.
- *
- * Only `transform` and `opacity` ever change, which the graphics chip does by itself.
- */
-export function LoadingScreen() {
-  const attempt = useGlobeStore((s) => s.loadAttempt);
-  const isQuick = useGlobeStore((s) => s.isQuick);
-  return isQuick ? <Curtain /> : <Word key={attempt} isFirst={attempt === 0} />;
-}
-
+const GONE_MS = FLIGHT_MS + FOLLOWS_MS * 3;
 /** `.loading--quick` in the stylesheet: how long the dark takes to clear. */
 const CLEAR_MS = 250;
 
 /**
+ * GL, the planet, BE: the bare planet is the O of the word. It stands there unlit from the
+ * first moment (`index.html`), and the letters light up in the dark as the map loads. When
+ * the map is here and the word is whole, the sky comes up, the planet steps out and comes
+ * forward, and the letters drift off and end as stars.
+ *
+ * Someone who does not have to wait does not see it. "Try again" starts it over.
+ */
+export function LoadingScreen() {
+  const attempt = useGlobeStore((s) => s.loadAttempt);
+  const isQuick = useGlobeStore((s) => s.isQuick);
+  return isQuick ? <Curtain /> : <Wait key={attempt} isFirst={attempt === 0} />;
+}
+
+/**
  * Plain dark for the moment in which the planet is made, when the browser had all files
- * already. Letters would only take time. Someone with a slow device gets a word after a while.
+ * already. Someone with a slow device gets a word after a while.
  */
 function Curtain() {
   const isRevealed = useGlobeStore((s) => s.revealed);
   const hasFailed = useGlobeStore((s) => s.loadError !== null);
   const [isGone, setIsGone] = useState(false);
 
+  useLayoutEffect(() => showWord(false), []);
   useEffect(() => watchLoad(() => useGlobeStore.getState().setRevealed(true)), []);
 
   useEffect(() => {
@@ -63,76 +65,63 @@ function Curtain() {
   );
 }
 
-function Word({ isFirst }: { isFirst: boolean }) {
-  const box = useRef<HTMLDivElement>(null);
+function Wait({ isFirst }: { isFirst: boolean }) {
   const hasFailed = useGlobeStore((s) => s.loadError !== null);
   const isRevealed = useGlobeStore((s) => s.revealed);
+  const isSkyUp = useGlobeStore((s) => s.skyDrawn);
   const percent = useGlobeStore((s) => Math.round(s.loadProgress * 100));
-  const [files, setFiles] = useState(0);
-  const [isReady, setIsReady] = useState(false);
-  const [up, setUp] = useState(isFirst ? 1 : 0); // `index.html` has shown the first one
   const [isGone, setIsGone] = useState(false);
   const [isLong, setIsLong] = useState(false);
-  const due = lettersUp({ files, progress: percent / 100, isReady });
 
-  useEffect(() => watchLoad(() => setIsReady(true)), []);
-  useEffect(() => watchFiles(setFiles), []);
+  useLayoutEffect(() => {
+    const { reducedMotion, setRevealed } = useGlobeStore.getState();
+    showWord(true);
+    const wait = isFirst ? expectedWait(performance.now()) : NEXT_WAIT_MS;
+    const lights = reducedMotion ? lightAll(lettersOf()) : light(lettersOf(), wait, isFirst);
+    let timer = 0;
+    const stop = watchLoad(() => {
+      lights.complete();
+      timer = window.setTimeout(setRevealed, reducedMotion ? 0 : LAST_MS, true);
+    });
+    return () => {
+      stop();
+      window.clearTimeout(timer);
+      lights.stop();
+    };
+  }, [isFirst]);
+
+  useEffect(() => showBall(!isSkyUp), [isSkyUp]);
+
+  useEffect(() => {
+    if (hasFailed) showWord(false);
+  }, [hasFailed]);
 
   useEffect(() => {
     const timer = window.setTimeout(setIsLong, SLOW_MS, true);
     return () => window.clearTimeout(timer);
   }, []);
 
-  // One letter at a time, however fast the map comes.
-  useEffect(() => {
-    if (up >= due) return;
-    const timer = window.setTimeout(setUp, up === 0 ? 0 : BEAT_MS, up + 1);
-    return () => window.clearTimeout(timer);
-  }, [up, due]);
-
-  const isComplete = isReady && up === LETTERS.length;
-  useEffect(() => {
-    if (!isReady) return;
-    const { reducedMotion, setRevealed } = useGlobeStore.getState();
-    if (!reducedMotion && !isComplete) return;
-    const timer = window.setTimeout(setRevealed, reducedMotion ? 0 : RISE_MS, true);
-    return () => window.clearTimeout(timer);
-  }, [isReady, isComplete]);
-
   useLayoutEffect(() => {
     if (!isRevealed) return;
     const { reducedMotion, setSettled } = useGlobeStore.getState();
-    if (!reducedMotion && box.current) letGo(box.current);
-    const gone = window.setTimeout(setIsGone, reducedMotion ? 0 : GONE_MS, true);
+    const ways = reducedMotion ? [] : letGo();
+    const gone = window.setTimeout(() => {
+      showWord(false);
+      setIsGone(true);
+    }, reducedMotion ? 0 : GONE_MS);
     // Heavy work waits until the planet stands.
     const settled = window.setTimeout(setSettled, reducedMotion ? 0 : ARRIVAL_SECONDS * 1000);
     return () => {
       window.clearTimeout(gone);
       window.clearTimeout(settled);
+      for (const way of ways) way.cancel();
     };
   }, [isRevealed]);
 
   if (isGone) return null;
   const state = hasFailed ? 'loading--failed' : isRevealed ? 'loading--open' : '';
   return (
-    <div ref={box} className={`loading ${isFirst ? 'loading--first' : ''} ${state}`}>
-      <div className="loading__word" aria-hidden="true">
-        {[LETTERS.slice(0, 2), LETTERS.slice(2)].map((side, s) => (
-          <div key={s} className="loading__side">
-            {side.map(({ name, width, path }, i) => (
-              <span
-                key={name}
-                className={`loading__letter ${s * 2 + i < up ? 'loading__letter--up' : ''}`}
-                style={{ '--width': width / 100 } as CSSProperties}
-              >
-                <svg viewBox={`0 0 ${width} 100`}>
-                  <path d={path} />
-                </svg>
-              </span>
-            ))}
-          </div>
-        ))}
-      </div>
+    <div className={`loading ${state}`}>
       {!hasFailed && (
         <div className="loading__tag" aria-hidden={isRevealed}>
           <p role="progressbar" aria-label="Loading the map" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
@@ -146,16 +135,12 @@ function Word({ isFirst }: { isFirst: boolean }) {
 }
 
 /** Sends the letters off, one after the other. */
-function letGo(box: HTMLElement) {
-  const screen = { width: box.clientWidth, height: box.clientHeight };
-  const { left, top } = box.getBoundingClientRect();
-  box.querySelectorAll<HTMLElement>('.loading__letter').forEach((letter, i) => {
+function letGo(): Animation[] {
+  const screen = { width: window.innerWidth, height: window.innerHeight };
+  return lettersOf().flatMap((letter, i) => {
     const { x, y, width, height } = letter.getBoundingClientRect();
-    if (!height) return; // a browser too old for the sizes in the stylesheet shows no letters
-    letter.animate(flight({ x: x - left, y: y - top, width, height }, i, screen), {
-      duration: FLIGHT_MS,
-      delay: i * FOLLOWS_MS,
-      fill: 'both',
-    });
+    if (!height) return []; // a browser too old for the sizes in `index.html` shows no letters
+    const way = flight({ x, y, width, height }, i, screen);
+    return letter.animate(way, { duration: FLIGHT_MS, delay: i * FOLLOWS_MS, fill: 'both' });
   });
 }

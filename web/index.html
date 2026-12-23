@@ -50,27 +50,14 @@
   <!-- `main.tsx` asks for the fonts, so that a slow answer does not keep the page blank. -->
   <!-- The words in #root, for a visitor the script never reaches. -->
   <style>
-    /* The words and the first letter of `loading/LoadingScreen.tsx`, in the same places as
-       `.loading` in the stylesheet has them. The other letters follow with the script. */
+    /* Dark until the script is here, with the words of `loading/LoadingScreen.tsx`. */
     .boot-cover {
       position: fixed;
       inset: 0;
-      container-type: size;
       margin: 0;
       font: 14px/20px Georgia, serif;
       color: #f6f2ea;
       background: #050706;
-    }
-
-    /* Not at once: the script takes this down again when the browser had the map already. */
-    .boot-cover > * {
-      animation: boot 200ms 350ms backwards;
-    }
-
-    @keyframes boot {
-      from {
-        opacity: 0;
-      }
     }
 
     .boot-cover span {
@@ -79,33 +66,115 @@
       bottom: max(20px, env(safe-area-inset-bottom));
       left: 0;
       text-align: center;
+      animation: come-up 300ms 350ms backwards;
     }
 
-    .boot-cover svg {
-      --cap: min(17cqw, 36cqh, (50cqw - 19cqmin - 24px) / 1.85);
-      position: absolute;
-      top: 44%;
-      right: calc(50% + 19cqmin + 0.84 * var(--cap));
-      height: var(--cap);
-      fill: none;
-      stroke: currentColor;
-      stroke-width: 17;
-      transform: translateY(-50%);
+    /* The loading screen: GL, the planet, BE. It stands here and not in the script, so that
+       the whole word is there with the page, unlit. `src/loading/` lights the letters and
+       lets them go. On an upright screen the word runs from top to bottom.
+
+       `globe/motion.ts` puts the real planet at 44% of the height, with a radius of 19
+       hundredths of the short side. */
+    .word {
+      position: fixed;
+      inset: 0;
+      z-index: 13;
+      overflow: hidden;
+      container-type: size;
+      pointer-events: none;
+      /* Not at once: the script takes it away when the browser had the map already. */
+      animation: come-up 300ms 350ms backwards;
     }
 
-    @container (max-aspect-ratio: 1) {
-      .boot-cover svg {
-        --cap: min(38cqw, (44cqh - 19cqmin - 24px) / 2.32);
-        top: auto;
-        right: auto;
-        bottom: calc(56% + 19cqmin + 1.26 * var(--cap));
-        left: 50%;
-        transform: translateX(-50%);
+    .word[hidden] {
+      display: none;
+    }
+
+    @keyframes come-up {
+      from {
+        opacity: 0;
       }
     }
 
+    .word__side {
+      --cap: min(17cqw, 36cqh, (50cqw - 19cqmin - 24px) / 1.85); /* the height of a letter */
+      --beside: calc(19cqmin + 0.13 * var(--cap));
+      position: absolute;
+      top: 44%;
+      display: flex;
+      gap: calc(0.13 * var(--cap));
+      transform: translateY(-50%);
+    }
+
+    .word__side:first-child {
+      right: calc(50% + var(--beside));
+    }
+
+    .word__side:last-child {
+      left: calc(50% + var(--beside));
+    }
+
+    .word__letter {
+      height: var(--cap);
+      opacity: 0.16;
+    }
+
+    .word__letter--lit {
+      opacity: 1;
+    }
+
+    .word__letter svg {
+      display: block;
+      height: 100%;
+      fill: none;
+      stroke: #f6f2ea;
+      stroke-width: 17;
+    }
+
+    /* The O until the real planet is drawn, lit in the same way. */
+    .word__ball {
+      position: absolute;
+      top: 44%;
+      left: 50%;
+      width: 38cqmin;
+      height: 38cqmin;
+      background: radial-gradient(circle at 24% 20%, #303533, #1a1d1c 42%, #020303 78%);
+      border-radius: 50%;
+      box-shadow:
+        inset 3px 3px 7px rgb(79 206 134 / 0.3),
+        -3px -3px 14px rgb(79 206 134 / 0.16);
+      transform: translate(-50%, -50%);
+      transition: opacity 500ms;
+    }
+
+    .word--sky .word__ball {
+      opacity: 0;
+    }
+
+    @container (max-aspect-ratio: 1) {
+      .word__side {
+        --cap: min(38cqw, (44cqh - 19cqmin - 24px) / 2.32);
+        flex-direction: column;
+        align-items: center;
+        transform: translateX(-50%);
+      }
+
+      .word__side:first-child {
+        top: auto;
+        right: auto;
+        bottom: calc(56% + var(--beside));
+        left: 50%;
+      }
+
+      .word__side:last-child {
+        top: calc(44% + var(--beside));
+        left: 50%;
+      }
+    }
+
+    /* A browser too old for these sizes shows the planet alone. */
     @supports not (width: 1cqw) {
-      .boot-cover svg {
+      .word {
         display: none;
       }
     }
@@ -149,6 +218,10 @@
         display: none;
       }
 
+      .word {
+        display: none;
+      }
+
       .boot {
         visibility: visible;
       }
@@ -159,10 +232,7 @@
 <body style="margin:0;background:#050706">
   <!-- React replaces all of this. Until then only the cover shows. -->
   <div id="root">
-    <div class="boot-cover">
-      <svg viewBox="0 0 101 100" aria-hidden="true"><path d="M80.5 22.5A41.5 41.5 0 1 0 91.5 52H54" /></svg>
-      <span>Loading the map</span>
-    </div>
+    <p class="boot-cover"><span>Loading the map</span></p>
     <main class="boot">
       <h1>Find open-source projects near the ones you know</h1>
       <p>200,000 GitHub projects on one planet. Projects that do the same work share the same ground.</p>
@@ -171,6 +241,18 @@
       </noscript>
       <p><a href="/topics/">All topics</a> <a href="/about/">About GitGlobe</a></p>
     </main>
+  </div>
+  <!-- The loading screen: see `.word` above and `src/loading/`. -->
+  <div id="word" class="word" aria-hidden="true">
+    <div class="word__side">
+      <div class="word__letter word__letter--lit" data-letter="G"><svg viewBox="0 0 101 100"><path d="M80.5 22.5A41.5 41.5 0 1 0 91.5 52H54" /></svg></div>
+      <div class="word__letter" data-letter="L"><svg viewBox="0 0 58 100"><path d="M8.5 0V91.5H58" /></svg></div>
+    </div>
+    <div class="word__ball"></div>
+    <div class="word__side">
+      <div class="word__letter" data-letter="B"><svg viewBox="0 0 71 100"><path d="M8.5 0V100M8.5 8.5H37A20 20 0 0 1 37 48.5H8.5M8.5 48.5H41A21.5 21.5 0 0 1 41 91.5H8.5" /></svg></div>
+      <div class="word__letter" data-letter="E"><svg viewBox="0 0 62 100"><path d="M8.5 0V100M8.5 8.5H61M8.5 49.5H55M8.5 91.5H62" /></svg></div>
+    </div>
   </div>
   <script type="module" src="/src/main.tsx"></script>
 </body>

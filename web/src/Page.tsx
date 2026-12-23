@@ -2,6 +2,7 @@ import { type ComponentType, useEffect, useState } from 'react';
 
 import { findTrouble, type Trouble } from './globe/trouble';
 import { LoadingScreen } from './loading/LoadingScreen';
+import { showWord } from './loading/word';
 import { goLite } from './perf/lite';
 import { NoMap } from './ui/NoMap';
 
@@ -57,6 +58,10 @@ export function Page() {
       isGone = true;
     };
   }, [isPossible]);
+
+  useEffect(() => {
+    if (trouble || isLost) showWord(false);
+  }, [trouble, isLost]);
 
   if (trouble) return <NoMap {...trouble} />;
   if (isLost) return <NoMap cause="unloaded" />;

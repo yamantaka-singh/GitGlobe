@@ -156,8 +156,9 @@ before and after the map began to open with less:
 The opening needs about 1.2 MB of the 5.9 MB in all.
 
 These times still held the breaking glass that the loading screen used to be. Its four
-blows took about two seconds after the data was there. Now the last letter comes up in a
-quarter of a second, and then the planet sets off.
+blows took about two seconds after the data was there. Now the last letter lights up in a
+third of a second, and then the planet sets off. The word itself is in `index.html`, so it
+is there with the page.
 
 **Again.** When the browser has the files already, as after a normal refresh, there is no
 loading screen: `src/loading/cached.ts` asks the browser whether the first script came
@@ -237,9 +238,10 @@ src/                tests sit beside what they test
   index.css         colours, type and layout of the interface
   people.ts         who made GitGlobe
   loading/
-    LoadingScreen.tsx  GL, the planet, BE: brings the letters up and lets them go
-    letters.ts      the drawings of the four letters
-    flight.ts       when a letter comes up, and its way into the sky
+    LoadingScreen.tsx  GL, the planet, BE: lights the letters and lets them go
+    word.ts         gets at the word, which stands in index.html
+    light.ts        lights the letters one after the other over the wait
+    flight.ts       the way of a letter into the sky
     cached.ts       whether the browser had the files already
     watch.ts        follows the load, and says when the map can be shown
   tile/
