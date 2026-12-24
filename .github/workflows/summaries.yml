@@ -1,30 +1,27 @@
 name: Summaries
 
 # A one-time job: AI summaries for projects whose owner wrote no usable description.
-# Two separate starts by hand, so that a person can read the sentences in between.
+# Started once by hand, it goes on by itself until hardly anything is left:
 #
-#   gh workflow run summaries.yml -f projects=20
-#       writes sentences and keeps them as an artifact of the run. Changes nothing else.
-#   gh workflow run summaries.yml -f publish_run=<id of that run> -f least=0.7
-#       puts the ones that score well enough into the data snapshot.
-#   gh workflow run site.yml
-#       carries them to the live site. Start it right after: "Spare start" takes the
-#       new snapshot for a refreshed one, and this makes that true.
+#   write > clear > publish > next, which starts "Site" and then this workflow again
 #
-# Publish before writing the next ones: projects with a published summary are left out.
+#   gh workflow run summaries.yml
+#   gh workflow run summaries.yml -f publish_run=<id>    begins with what that run wrote
+#
+# To stop it, cancel the run. What it wrote so far stays as an artifact.
 
 on:
   workflow_dispatch:
     inputs:
       projects:
-        description: Write for this many projects, most stars first
-        default: '20'
+        description: Write for this many projects at most, most stars first
+        default: '20000'
       publish_run:
-        description: Or publish what this run wrote (its id)
+        description: Skip the writing and publish what this run wrote (its id)
         default: ''
       least:
-        description: When publishing, leave out sentences that score lower (0 to 1)
-        default: '0.7'
+        description: Leave out sentences that score lower (0 to 1)
+        default: '0.52'
 
 permissions: {}
 
@@ -82,36 +79,43 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  # Refuses to publish while "Site" runs or is about to. GitHub keeps one waiting run per
-  # group by default, and a newer one replaces it.
+  # Waits until no "Site" run is active or about to start. GitHub keeps one waiting run
+  # per group by default, and a newer one replaces it.
   clear:
-    if: github.ref == 'refs/heads/main' && inputs.publish_run != ''
+    needs: write
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      (needs.write.result == 'success' || inputs.publish_run != '')
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 350
     permissions:
       actions: read
     steps:
-      - name: Check that nothing else is using the snapshot
+      - name: Wait until nothing else is using the snapshot
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           # The nightly start is at 21:43 UTC and the spare one at 23:43 or later.
-          now=$((10#$(date -u +%H) * 60 + 10#$(date -u +%M)))
-          if [ "$now" -ge 1280 ] || [ "$now" -lt 60 ]; then
-            echo "::error::Too close to the nightly refresh. Publish between 01:00 and 21:20 UTC."
-            exit 1
-          fi
-          active=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow site.yml --limit 20 \
-            --json status --jq 'map(select(.status != "completed")) | length')
-          if [ "$active" != 0 ]; then
-            echo "::error::$active runs of Site are not finished. Publish after them."
-            exit 1
-          fi
+          for _ in $(seq 1 68); do
+            now=$((10#$(date -u +%H) * 60 + 10#$(date -u +%M)))
+            if [ "$now" -ge 60 ] && [ "$now" -lt 1280 ]; then
+              active=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow site.yml --limit 20 \
+                --json status --jq 'map(select(.status != "completed")) | length') || active=unknown
+              if [ "$active" = 0 ]; then
+                exit 0
+              fi
+            fi
+            sleep 300
+          done
+          echo "::error::The snapshot was in use for hours. Start again with publish_run."
+          exit 1
 
   # May write to the repository, so it has no AI key, installs nothing and does not
   # trust the artifact. The code it runs is this repository's and needs no package.
   publish:
     needs: clear
+    # Said in full: a skipped `write` would skip this job too.
+    if: ${{ !cancelled() && needs.clear.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -121,6 +125,8 @@ jobs:
       group: site
       # So that a run of Site that came in meanwhile keeps its place.
       queue: max
+    outputs:
+      added: ${{ steps.merge.outputs.added }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -130,7 +136,7 @@ jobs:
         with:
           name: summaries
           path: ${{ runner.temp }}/summaries
-          run-id: ${{ inputs.publish_run }}
+          run-id: ${{ inputs.publish_run || github.run_id }}
           github-token: ${{ github.token }}
 
       - name: Download the data snapshot
@@ -142,6 +148,7 @@ jobs:
           gzip -t "$RUNNER_TEMP/old.jsonl.gz"
 
       - name: Put the summaries in
+        id: merge
         env:
           LEAST: ${{ inputs.least }}
           PYTHONPATH: pipeline/src
@@ -152,8 +159,10 @@ jobs:
             echo "::error::That run left no summaries."
             exit 1
           fi
+          set -o pipefail
           python3 -m gitglobe.summaries.merge "$RUNNER_TEMP/old.jsonl.gz" "$found" \
-            "$RUNNER_TEMP/snapshot.jsonl.gz" --least "$LEAST"
+            "$RUNNER_TEMP/snapshot.jsonl.gz" --least "$LEAST" | tee "$RUNNER_TEMP/added"
+          echo "added=$(tr -dc 0-9 < "$RUNNER_TEMP/added")" >> "$GITHUB_OUTPUT"
 
       # A second opinion that shares no code with the step above.
       - name: Check that only summaries changed
@@ -177,3 +186,28 @@ jobs:
           for file in snapshot.prev.jsonl.gz snapshot.jsonl.gz; do
             gh release upload data-snapshot "$RUNNER_TEMP/$file" --repo "$GITHUB_REPOSITORY" --clobber
           done
+
+  # "Site" carries the summaries to the live site. "Spare start" takes the new snapshot
+  # for a refreshed one, and this makes that true.
+  next:
+    needs: publish
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # To start the two workflows. It runs no code of the project here.
+      actions: write
+    steps:
+      - name: Take the summaries live, then go on
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ADDED: ${{ needs.publish.outputs.added }}
+          LEAST: ${{ inputs.least }}
+        run: |
+          gh workflow run site.yml --repo "$GITHUB_REPOSITORY" --ref main
+          # What is left then are projects whose README says too little.
+          if [ "$ADDED" -lt 100 ]; then
+            echo "::notice::Only $ADDED new summaries. The job is done."
+            exit 0
+          fi
+          gh workflow run summaries.yml --repo "$GITHUB_REPOSITORY" --ref main -f least="$LEAST"
