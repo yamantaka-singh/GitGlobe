@@ -157,6 +157,32 @@ def build_lookup_query(names: list[str]) -> str:
     )
 
 
+def build_discover_query(page_size: int) -> str:
+    """Metadata-only search query (no README blobs or trees) for finding new repos."""
+    return """
+query($q: String!, $after: String) {
+  rateLimit { cost remaining resetAt }
+  search(query: $q, type: REPOSITORY, first: %d, after: $after) {
+    pageInfo { hasNextPage endCursor }
+    nodes {
+      ... on Repository {
+        nameWithOwner
+        description
+        stargazerCount
+        pushedAt
+        isArchived
+        isFork
+        isPrivate
+        primaryLanguage { name }
+        licenseInfo { spdxId }
+        repositoryTopics(first: 20) { nodes { topic { name } } }
+      }
+    }
+  }
+}
+""" % page_size
+
+
 def _not_found_aliases(errors: Iterable[Any]) -> set[str]:
     """The aliases of a lookup query that GitHub says do not exist.
 
@@ -438,6 +464,36 @@ class GitHubIngest:
 
             if not search["pageInfo"]["hasNextPage"] or not batch:
                 return
+
+    async def discover(self, query: str, *, limit: int = 500) -> list[dict[str, Any]]:
+        """Raw GraphQL repository nodes matching `query`, without README blobs."""
+        found: list[dict[str, Any]] = []
+        cursor: str | None = None
+        pages = 0
+        # Allow enough pages even if `_post` shrinks `page_size` to MIN_PAGE_SIZE on 5xx.
+        max_pages = max(1, -(-limit // max(1, MIN_PAGE_SIZE))) + 2
+
+        while len(found) < limit and pages < max_pages:
+            pages += 1
+            step = max(1, min(self.page_size, 50, limit - len(found)))
+            data = await self._post(
+                build_discover_query(step),
+                {"q": query, "after": cursor},
+            )
+            search = data.get("search") if isinstance(data, dict) else None
+            if not isinstance(search, dict):
+                break
+            raw_nodes = search.get("nodes")
+            if not isinstance(raw_nodes, list):
+                break
+            nodes = [n for n in raw_nodes if isinstance(n, dict) and n.get("nameWithOwner")]
+            found.extend(nodes)
+            page_info = search.get("pageInfo") if isinstance(search.get("pageInfo"), dict) else {}
+            cursor = page_info.get("endCursor")
+            if not page_info.get("hasNextPage") or not nodes:
+                break
+
+        return found[:limit]
 
 
     async def fetch_by_name(

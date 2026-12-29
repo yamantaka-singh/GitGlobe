@@ -746,6 +746,33 @@ async def _cmd_summarize(args: argparse.Namespace) -> int:
     return 0 if totals.written else 1
 
 
+async def _cmd_add_repos(args: argparse.Namespace) -> int:
+    """Discover new public GitHub repositories and append them to band-2 + snapshot."""
+    from pathlib import Path
+
+    import httpx
+
+    from .add_repos import add_repos
+    from .settings import Settings
+
+    try:
+        result = await add_repos(
+            Path(args.snapshot).resolve(),
+            Path(args.tiles).resolve(),
+            Settings.from_env().github_tokens,
+            min_stars=args.min_stars,
+            max_new=args.max_new,
+            days=args.days,
+            out_tiles=Path(args.out_tiles).resolve() if args.out_tiles else None,
+            out_snapshot=Path(args.out_snapshot).resolve() if args.out_snapshot else None,
+        )
+    except (ValueError, RuntimeError, OSError, httpx.HTTPError) as exc:
+        print(f"add-repos: {exc}", file=sys.stderr)
+        return 1
+    print(f"{result.added} new repositories appended (total {result.total:,}, scanned {result.discovered:,})")
+    return 0
+
+
 async def _cmd_spotcheck(args: argparse.Namespace) -> int:
     """The Phase 2 exit criterion.
 
@@ -1034,6 +1061,16 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--minutes", type=float, default=300, help="start no new project after this long")
     p.add_argument("--out", required=True, help="folder for summaries.jsonl and skipped.jsonl")
     p.set_defaults(func=_cmd_summarize, is_async=True)
+
+    p = sub.add_parser("add-repos", help="Discover new public GitHub repos and append to band-2 + snapshot (no database)")
+    p.add_argument("--tiles", default="../web/public/tiles")
+    p.add_argument("--snapshot", default="../web/data/snapshot.jsonl.gz")
+    p.add_argument("--min-stars", type=int, default=100)
+    p.add_argument("--max-new", type=int, default=500)
+    p.add_argument("--days", type=int, default=14)
+    p.add_argument("--out-tiles", help="write updated band-2/meta-2/names-2/manifest here (default: in place)")
+    p.add_argument("--out-snapshot", help="write updated snapshot.jsonl.gz here (default: in place)")
+    p.set_defaults(func=_cmd_add_repos, is_async=True)
 
     p = sub.add_parser("spotcheck", help="Does the map mean anything? The Phase 2 exit criterion")
     p.set_defaults(func=_cmd_spotcheck, is_async=True)

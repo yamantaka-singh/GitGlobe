@@ -1,0 +1,344 @@
+name: Add new repos
+
+# Weekly job: finds new public GitHub repositories with >= 100 stars, places
+# each beside its metadata neighbors on the sphere, and appends them to
+# band-2 + snapshot.jsonl.gz without moving existing repositories or touching
+# graph.bin. `score` and `brain` stay null; `starRank` is interpolated from
+# existing rungs. After publishing, starts `Summaries` for thin descriptions.
+#
+#   discover (contents: read) > publish (contents: write) > next (actions: write)
+
+on:
+  schedule:
+    # Sundays 06:00 UTC — well clear of the 21:43 UTC daily refresh and 23:43 spare.
+    - cron: '0 6 * * 0'
+  workflow_dispatch:
+    inputs:
+      min_stars:
+        description: Minimum star count for new repositories
+        default: '100'
+      max_new:
+        description: Maximum new repositories to append in this run
+        default: '500'
+      days:
+        description: Look back this many days for created or pushed repos
+        default: '14'
+
+permissions: {}
+
+concurrency:
+  group: add-repos
+
+jobs:
+  discover:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      added: ${{ steps.run.outputs.added }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download the data snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download data-snapshot --repo "$GITHUB_REPOSITORY" \
+            --pattern snapshot.jsonl.gz --output "$RUNNER_TEMP/snapshot.jsonl.gz"
+          gzip -t "$RUNNER_TEMP/snapshot.jsonl.gz"
+
+      - run: pipx install uv==0.11.29
+
+      - name: Install the pipeline
+        working-directory: pipeline
+        env:
+          UV_PYTHON: '3.12'
+        run: uv sync --locked
+
+      - name: Discover and append new repositories
+        id: run
+        working-directory: pipeline
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MIN_STARS: ${{ inputs.min_stars || '100' }}
+          MAX_NEW: ${{ inputs.max_new || '500' }}
+          DAYS: ${{ inputs.days || '14' }}
+        run: |
+          set -o pipefail
+          uv run --no-sync gitglobe add-repos \
+            --tiles ../web/public/tiles \
+            --snapshot "$RUNNER_TEMP/snapshot.jsonl.gz" \
+            --min-stars "$MIN_STARS" \
+            --max-new "$MAX_NEW" \
+            --days "$DAYS" \
+            --out-tiles "$RUNNER_TEMP/out/tiles" \
+            --out-snapshot "$RUNNER_TEMP/out/snapshot.jsonl.gz" | tee "$RUNNER_TEMP/result"
+          added=$(head -n 1 "$RUNNER_TEMP/result" | awk '{print $1}')
+          case "$added" in
+            ''|*[!0-9]*)
+              echo "::error::Could not parse added count from: $(cat "$RUNNER_TEMP/result")"
+              exit 1
+              ;;
+          esac
+          echo "added=$added" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        if: steps.run.outputs.added != '0'
+        with:
+          name: new-repos
+          path: ${{ runner.temp }}/out
+          if-no-files-found: error
+          retention-days: 7
+
+  # Waits until no "Site" run is active or about to start (same guard as summaries.yml).
+  clear:
+    needs: discover
+    if: ${{ !cancelled() && needs.discover.result == 'success' && needs.discover.outputs.added != '0' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    permissions:
+      actions: read
+    steps:
+      - name: Wait until nothing else is using the snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for _ in $(seq 1 68); do
+            now=$((10#$(date -u +%H) * 60 + 10#$(date -u +%M)))
+            if [ "$now" -ge 60 ] && [ "$now" -lt 1280 ]; then
+              active=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow site.yml --limit 20 \
+                --json status --jq 'map(select(.status != "completed")) | length') || active=unknown
+              if [ "$active" = 0 ]; then
+                exit 0
+              fi
+            fi
+            sleep 300
+          done
+          echo "::error::The snapshot was in use for hours."
+          exit 1
+
+  # Holds write permission, so installs nothing and verifies with stdlib only
+  # that every existing point, name, score, manifest field, and snapshot row is
+  # untouched and only the tail grew.
+  publish:
+    needs: [discover, clear]
+    if: ${{ !cancelled() && needs.clear.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      group: site
+      queue: max
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: new-repos
+          path: ${{ runner.temp }}/out
+          run-id: ${{ github.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Download the live data snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download data-snapshot --repo "$GITHUB_REPOSITORY" \
+            --pattern snapshot.jsonl.gz --output "$RUNNER_TEMP/old.jsonl.gz"
+          gzip -t "$RUNNER_TEMP/old.jsonl.gz"
+
+      - name: Verify only the tail grew
+        env:
+          MAX_NEW: ${{ inputs.max_new || '500' }}
+        run: |
+          python3 - <<'PY'
+          import gzip, json, os, re, struct, sys
+          from pathlib import Path
+
+          out = Path(os.environ["RUNNER_TEMP"]) / "out"
+          old_tiles = Path("web/public/tiles")
+          new_tiles = out / "tiles"
+          old_snap = Path(os.environ["RUNNER_TEMP"]) / "old.jsonl.gz"
+          new_snap = out / "snapshot.jsonl.gz"
+          max_new = int(os.environ["MAX_NEW"])
+          name_re = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
+
+          required = [
+              new_tiles / "band-2.bin",
+              new_tiles / "names-2.json",
+              new_tiles / "meta-2.json",
+              new_tiles / "manifest.json",
+              new_snap,
+          ]
+          if out.is_symlink() or new_tiles.is_symlink():
+              sys.exit("::error::Artifact directory is a symlink.")
+          for path in required:
+              if not path.is_file() or path.is_symlink():
+                  sys.exit(f"::error::{path} is missing or a symlink.")
+
+          old_m = json.loads((old_tiles / "manifest.json").read_text("utf-8"))
+          new_m = json.loads((new_tiles / "manifest.json").read_text("utf-8"))
+          if len(old_m["bands"]) != 3 or old_m["bands"][2]["band"] != 2 or len(new_m["bands"]) != 3:
+              sys.exit("::error::Unexpected manifest bands layout.")
+          old_n = old_m["bands"][2]["count"]
+          new_n = new_m["bands"][2]["count"]
+          added = new_n - old_n
+          if not (0 < added <= max_new):
+              sys.exit(f"::error::Unexpected added count: {added} (max {max_new}).")
+          if new_m["total"] != old_m["total"] + added:
+              sys.exit("::error::manifest total mismatch.")
+          for key in set(old_m) | set(new_m):
+              if key in ("total", "bands"):
+                  continue
+              if old_m.get(key) != new_m.get(key):
+                  sys.exit(f"::error::manifest.{key} changed.")
+          if old_m["bands"][:2] != new_m["bands"][:2]:
+              sys.exit("::error::band 0 or 1 manifest entry changed.")
+
+          def split_tile(path):
+              b = path.read_bytes()
+              magic, n, ver, band, res = struct.unpack_from("<IIHHI", b, 0)
+              if magic != 0x47475431 or len(b) != 16 + 12 * n:
+                  sys.exit(f"::error::Invalid tile header/length in {path}.")
+              sizes = [2*n, 2*n, 4*n, 2*n, n, n]
+              cols, off = [], 16
+              for sz in sizes:
+                  cols.append(b[off:off+sz])
+                  off += sz
+              return (n, ver, band, res), cols, len(b)
+
+          oh, ocols, _ = split_tile(old_tiles / "band-2.bin")
+          nh, ncols, nbytes = split_tile(new_tiles / "band-2.bin")
+          if oh[2] != 2 or nh[2] != 2 or nh[0] != new_n or oh[1:] != nh[1:] or new_m["bands"][2]["bytes"] != nbytes:
+              sys.exit("::error::band-2 header or manifest byte count mismatch.")
+          for i, (oc, nc) in enumerate(zip(ocols, ncols)):
+              if not nc.startswith(oc):
+                  sys.exit(f"::error::band-2 existing column {i} changed.")
+
+          existing_ids = set()
+          for b in old_m["bands"]:
+              bh, bcols, _ = split_tile(old_tiles / b["file"])
+              existing_ids.update(struct.unpack(f"<{bh[0]}I", bcols[2]))
+          new_ids = struct.unpack(f"<{added}I", ncols[2][4 * old_n:])
+          for rid in new_ids:
+              if rid == 0 or rid in existing_ids:
+                  sys.exit(f"::error::Invalid or duplicate repo_id {rid}.")
+              existing_ids.add(rid)
+
+          def valid_name(nm):
+              if not isinstance(nm, str) or not name_re.fullmatch(nm):
+                  return False
+              owner, repo = nm.split("/", 1)
+              return owner not in (".", "..") and repo not in (".", "..")
+
+          old_names = json.loads((old_tiles / "names-2.json").read_text("utf-8"))
+          new_names = json.loads((new_tiles / "names-2.json").read_text("utf-8"))
+          if new_names[:len(old_names)] != old_names or len(new_names) != new_n:
+              sys.exit("::error::names-2.json prefix or count mismatch.")
+          all_existing = set()
+          for b in old_m["bands"]:
+              all_existing.update(n.lower() for n in json.loads((old_tiles / b["names"]).read_text("utf-8")))
+          for nm in new_names[len(old_names):]:
+              if not valid_name(nm) or nm.lower() in all_existing:
+                  sys.exit(f"::error::Invalid or duplicate new repo name: {nm!r}.")
+              all_existing.add(nm.lower())
+
+          old_meta = json.loads((old_tiles / "meta-2.json").read_text("utf-8"))
+          new_meta = json.loads((new_tiles / "meta-2.json").read_text("utf-8"))
+          if set(new_meta) != set(old_meta):
+              sys.exit("::error::meta-2.json keys changed.")
+          for key in ("score", "starRank", "brain"):
+              ov, nv = old_meta[key], new_meta[key]
+              if nv[:len(ov)] != ov or len(nv) != new_n:
+                  sys.exit(f"::error::meta-2.json {key} prefix or length mismatch.")
+          if any(v is not None for v in new_meta["score"][old_n:] + new_meta["brain"][old_n:]):
+              sys.exit("::error::New score/brain values must be null.")
+          if any(v is not None and (type(v) is not int or v < 1) for v in new_meta["starRank"][old_n:]):
+              sys.exit("::error::New starRank values must be null or positive ints.")
+
+          with gzip.open(old_snap, "rb") as f:
+              old_hdr, *old_rows = list(f)
+          with gzip.open(new_snap, "rb") as f:
+              new_hdr, *new_rows = list(f)
+          hdr = json.loads(new_hdr)
+          if hdr.get("format") != 1 or hdr.get("count") != new_m["total"]:
+              sys.exit("::error::New snapshot header invalid.")
+          if new_rows[:len(old_rows)] != old_rows or len(new_rows) != new_m["total"]:
+              sys.exit("::error::Snapshot changed outside appended tail.")
+          expected_tail = new_names[len(old_names):]
+          tail_rows = [json.loads(line) for line in new_rows[len(old_rows):]]
+          if [r.get("name") for r in tail_rows] != expected_tail:
+              sys.exit("::error::Snapshot tail names do not match names-2.json.")
+          for r in tail_rows:
+              if (
+                  type(r.get("stars")) is not int
+                  or not isinstance(r.get("topics"), list)
+                  or type(r.get("archived")) is not bool
+                  or r.get("summary") is not None
+                  or r.get("onboardingEase") is not None
+                  or not isinstance(r.get("checkedAt"), str)
+              ):
+                  sys.exit(f"::error::Invalid appended snapshot row for {r.get('name')!r}.")
+          print(f"Verified +{added} appended repositories (total {new_m['total']:,}).")
+          PY
+
+      - name: Commit tiles and publish snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ADDED: ${{ needs.discover.outputs.added }}
+        run: |
+          base=$(git rev-parse HEAD)
+          for file in band-2.bin names-2.json meta-2.json manifest.json; do
+            cp "$RUNNER_TEMP/out/tiles/$file" "web/public/tiles/$file"
+          done
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- web/public/tiles/band-2.bin web/public/tiles/names-2.json \
+            web/public/tiles/meta-2.json web/public/tiles/manifest.json
+          git commit -m "chore(data): append $ADDED new repositories"
+          if ! git push origin HEAD:main; then
+            echo "::error::Could not push tile commit to main (base $base moved or refused). Snapshot left untouched."
+            exit 1
+          fi
+
+          mv "$RUNNER_TEMP/old.jsonl.gz" "$RUNNER_TEMP/snapshot.prev.jsonl.gz"
+          for file in snapshot.prev.jsonl.gz snapshot.jsonl.gz; do
+            src="$RUNNER_TEMP/$file"
+            [ "$file" = "snapshot.jsonl.gz" ] && src="$RUNNER_TEMP/out/snapshot.jsonl.gz"
+            ok=0
+            for attempt in 1 2 3; do
+              if gh release upload data-snapshot "$src" --repo "$GITHUB_REPOSITORY" --clobber; then
+                ok=1
+                break
+              fi
+              echo "::warning::Upload attempt $attempt failed for $file."
+              sleep $((attempt * 5))
+            done
+            if [ "$ok" != 1 ]; then
+              echo "::error::Uploading $file failed after 3 attempts; reverting tile commit on main."
+              git revert --no-edit HEAD
+              git push origin HEAD:main || echo "::error::Automatic revert failed; main and data-snapshot differ."
+              exit 1
+            fi
+          done
+
+  next:
+    needs: [discover, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Start Summaries for newly added repositories
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run summaries.yml --repo "$GITHUB_REPOSITORY" --ref main
