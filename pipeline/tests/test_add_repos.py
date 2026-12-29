@@ -165,6 +165,7 @@ class TestAddRepos(unittest.TestCase):
             make_node("new/arch-missing", stars=5000, isArchived=None),
             make_node("new/bool-stars", stars=5000, stargazerCount=True),
             make_node("new/none-stars", stars=5000, stargazerCount=None),
+            make_node("new/empty-meta", stars=5000, language="", topics=[], description="   "),
             make_node("ORG/TOP", stars=5000),  # case-insensitive duplicate
             make_node("new/BEST", stars=4000),  # duplicate within batch
             make_node("../evil", stars=5000),

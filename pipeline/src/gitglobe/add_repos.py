@@ -356,6 +356,9 @@ def filter_candidates(
         row = row_from_github(name, safe_node, today)
         if row.get("missing"):
             continue
+        # Skip zero-metadata repos (no description, topics, or language to place them by).
+        if not row.get("description") and not row.get("topics") and not row.get("language"):
+            continue
         seen.add(key)
         picked.append(row)
 
