@@ -166,6 +166,7 @@ jobs:
 
       # A second opinion that shares no code with the step above.
       - name: Check that only summaries changed
+        if: steps.merge.outputs.added != '0'
         run: |
           set -o pipefail
           rest() {
@@ -179,6 +180,7 @@ jobs:
           fi
 
       - name: Keep the old snapshot as the previous one, then publish the new one
+        if: steps.merge.outputs.added != '0'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -204,6 +206,10 @@ jobs:
           ADDED: ${{ needs.publish.outputs.added }}
           LEAST: ${{ inputs.least }}
         run: |
+          if [ "$ADDED" -eq 0 ]; then
+            echo "::notice::No new summaries. The job is done."
+            exit 0
+          fi
           gh workflow run site.yml --repo "$GITHUB_REPOSITORY" --ref main
           # What is left then are projects whose README says too little.
           if [ "$ADDED" -lt 100 ]; then

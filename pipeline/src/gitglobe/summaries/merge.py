@@ -51,7 +51,7 @@ def _new_line(text: bytes, line: dict[str, Any] | None, least: float) -> bytes:
 
 
 def merge(old: Path, summaries: Path, new: Path, least: float) -> int:
-    """How many rows got a sentence. Raises ValueError and writes nothing if anything is off."""
+    """How many rows got a sentence. Raises ValueError and writes nothing if anything is off; returns 0 without writing if none qualified."""
     if not 0 <= least <= 1:
         raise ValueError("The least score must be between 0 and 1")
     found = read_summaries(summaries)
@@ -64,7 +64,7 @@ def merge(old: Path, summaries: Path, new: Path, least: float) -> int:
     merged = [_new_line(row, found.get(name), least) for name, row in zip(names, rows, strict=True)]
     added = sum(before != after for before, after in zip(rows, merged, strict=True))
     if not added:
-        raise ValueError("There is nothing to add")
+        return 0
     new.write_bytes(gzip.compress(b"".join([header, *merged]), mtime=0))
     return added
 

@@ -375,9 +375,10 @@ class TestMerge(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.merge(self.line("a/a"), self.line("a/a"))
 
-    def test_nothing_to_add_is_an_error(self):
-        with self.assertRaises(ValueError):
-            self.merge(self.line("d/d"))
+    def test_nothing_to_add_returns_zero_without_writing(self):
+        added = self.merge(self.line("d/d"))
+        self.assertEqual(added, 0)
+        self.assertFalse(self.new.exists())
 
 
 if __name__ == "__main__":
