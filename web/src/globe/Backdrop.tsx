@@ -76,11 +76,13 @@ const PLANET_FRAG = /* glsl */ `
 
     vec3 n = normalize(mat3(viewMatrix) * mix(d, shape.rgb * 2.0 - 1.0, land));
     vec3 rgb = mix(uBody, ground.rgb, land);
+    float pixel = length(fwidth(d));
     // The baked ground runs out of detail close up, so rock takes over: four sizes
     // of it, each only while it is larger than a pixel, lit from its own slopes.
+    vec3 px = dFdx(vPosV);
+    vec3 py = dFdy(vPosV);
+    float rock = 0.0;
     if (uNear > 0.01) {
-      float pixel = length(fwidth(d));
-      float rock = 0.0;
       float size = 170.0;
       float tall = 0.5;
       vec3 at = d;
@@ -92,13 +94,17 @@ const PLANET_FRAG = /* glsl */ `
         size *= 2.7;
         tall *= 0.6;
       }
-      vec3 px = dFdx(vPosV);
-      vec3 py = dFdy(vPosV);
+    }
+    float rxRock = dFdx(rock);
+    float ryRock = dFdy(rock);
+    if (uNear > 0.01) {
       vec3 rx = cross(py, ball);
       vec3 ry = cross(ball, px);
       float area = dot(px, rx);
-      vec3 slope = sign(area) * (dFdx(rock) * rx + dFdy(rock) * ry);
-      n = normalize(mix(n, normalize(abs(area) * n - 0.0016 * slope), uNear));
+      if (abs(area) > 1e-10) {
+        vec3 slope = sign(area) * (rxRock * rx + ryRock * ry);
+        n = normalize(mix(n, normalize(abs(area) * n - 0.0016 * slope), uNear));
+      }
       rgb *= mix(1.0, 0.62 + 0.7 * rock, uNear);
     }
 
@@ -111,8 +117,12 @@ const PLANET_FRAG = /* glsl */ `
     float day = smoothstep(-0.3, 0.55, dot(ball, uLight));
     float lit = max(dot(n, uLight), 0.0);
     rgb *= 0.05 + 1.9 * lit * day + 0.04 * day;
-    // Firelight on the ground beside a rift, plainest in the dark.
-    rgb += uEmber * ground.rgb * smoothstep(0.75, 0.1, ground.a) * fire * (1.3 - 0.9 * day);
+    // Magma under-lighting climbing the steep inward-facing basalt canyon walls.
+    float steep = clamp(1.0 - dot(n, ball), 0.0, 1.0);
+    float rimProx = smoothstep(0.62, 0.08, ground.a);
+    float wallBounce = rimProx * (0.28 + 1.45 * steep);
+    rgb += mix(vec3(0.42, 0.05, 0.01), uEmber, smoothstep(0.0, 0.65, wallBounce))
+         * (0.1 + ground.rgb * 1.4) * wallBounce * fire * (1.3 - 0.82 * day);
     // Bright ground rolls off before it burns out.
     rgb = rgb / (1.0 + 0.45 * rgb);
     float grey = dot(rgb, vec3(0.3, 0.55, 0.15));
@@ -122,16 +132,39 @@ const PLANET_FRAG = /* glsl */ `
     towns = towns / (0.5 + max(towns.r, max(towns.g, towns.b)));
     rgb += towns * mix(1.35, 0.95, day) * mix(0.1, 1.0, chosen) * (1.0 - 0.82 * uNear) * (1.0 - 0.5 * uQuiet);
 
-    // The glow breathes slowly, each stretch in its own time.
-    float breath = 0.86 + 0.14 * sin(uTime * 0.7 + dot(d, vec3(9.0, 7.0, 11.0)));
-    // Close up the fire has a crust. Fainter fire than this does not reach the screen.
-    float crust = uNear > 0.01 && shape.a > 0.03 ? smoothstep(0.22, 0.72, 0.6 * noise(d * 85.0) + 0.4 * noise(d * 230.0)) : 1.0;
-    float glow = shape.a * mix(1.0, 0.25 + 0.75 * crust, uNear) * fire * breath * mix(0.35, 1.0, chosen) * (1.0 - 0.55 * uQuiet);
-    rgb += mix(uEmber, uHeat, glow * glow * glow) * glow * glow * 1.35;
+    // Close up, offset the magma lookup inside the chasm so lava sits beneath the cliff lip.
+    vec3 viewDirV = normalize(-vPosV);
+    float lavaHeat = shape.a;
+    if (uNear > 0.05 && ground.a < 0.28) {
+      vec3 tangViewV = viewDirV - ball * dot(viewDirV, ball);
+      // Row-vector multiply avoids transpose() for GLSL ES 1.00 compatibility.
+      vec3 tangView = tangViewV * mat3(viewMatrix);
+      float depth = (1.0 - smoothstep(0.0, 0.26, ground.a)) * 0.011 * uNear;
+      lavaHeat = mix(shape.a, textureCube(uShape, normalize(d - tangView * depth)).a, uNear * 0.85);
+    }
+
+    // Cooling basalt crust + slow thermal convection + 4-stop blackbody curve (only where hot).
+    if (lavaHeat > 0.02) {
+      float wCrust = 1.0 - smoothstep(0.16, 0.45, pixel * 85.0);
+      float wFine = 1.0 - smoothstep(0.16, 0.45, pixel * 220.0);
+      float driftA = noise(d * 52.0 + vec3(uTime * 0.045, -uTime * 0.032, uTime * 0.025));
+      float driftB = wCrust > 0.0 ? mix(0.5, noise(d * 98.0 - vec3(uTime * 0.03, uTime * 0.04, 0.0)), wCrust) : 0.5;
+      float micro = wFine > 0.0 ? mix(0.5, noise(d * 230.0), wFine) : 0.5;
+      float skin = smoothstep(0.24, 0.74, 0.45 * driftA + 0.35 * driftB + 0.2 * micro);
+      float convection = 0.84 + 0.16 * sin(uTime * 0.55 + driftA * 6.2831 + dot(d, vec3(9.0, 7.0, 11.0)));
+      float temp = clamp(lavaHeat * mix(0.58 + 0.42 * skin, 0.2 + 0.8 * skin, uNear) * fire * convection, 0.0, 1.0);
+      vec3 crimson = vec3(0.32, 0.025, 0.004);
+      vec3 whiteHot = vec3(1.0, 0.96, 0.84);
+      vec3 lava = mix(crimson, uEmber, smoothstep(0.08, 0.46, temp));
+      lava = mix(lava, uHeat, smoothstep(0.46, 0.82, temp));
+      lava = mix(lava, whiteHot, smoothstep(0.82, 0.99, temp));
+      float power = smoothstep(0.03, 0.28, temp) * mix(0.38, 1.0, chosen) * (1.0 - 0.55 * uQuiet);
+      rgb += lava * power * (0.55 + 1.35 * temp * temp);
+    }
 
     // Bad air at the edge, brightest on the lit side.
-    float facing = max(dot(ball, normalize(-vPosV)), 0.0);
-    rgb += uRim * pow(1.0 - facing, 4.0) * (0.03 + 0.38 * day) * (1.0 - 0.7 * uNear);
+    float facing = clamp(dot(ball, viewDirV), 0.0, 1.0);
+    rgb += uRim * pow(max(1.0 - facing, 0.0), 4.0) * (0.03 + 0.38 * day) * (1.0 - 0.7 * uNear);
     gl_FragColor = vec4(rgb, 1.0);
   }
 `;
