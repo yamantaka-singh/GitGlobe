@@ -64,6 +64,46 @@ describe('procedural rock archetypes', () => {
       // Vast majority of normals face outward from the rock centre.
       expect(outwardCount / pos.count).toBeGreaterThan(0.95);
 
+      // Verify watertight manifold edges and outward CCW triangle winding.
+      const key = (idx: number) =>
+        `${Math.round(pos.getX(idx) * 1e4)},${Math.round(pos.getY(idx) * 1e4)},${Math.round(pos.getZ(idx) * 1e4)}`;
+      const directedEdges = new Set<string>();
+      for (let t = 0; t < pos.count; t += 3) {
+        const ax = pos.getX(t);
+        const ay = pos.getY(t);
+        const az = pos.getZ(t);
+        const e1x = pos.getX(t + 1) - ax;
+        const e1y = pos.getY(t + 1) - ay;
+        const e1z = pos.getZ(t + 1) - az;
+        const e2x = pos.getX(t + 2) - ax;
+        const e2y = pos.getY(t + 2) - ay;
+        const e2z = pos.getZ(t + 2) - az;
+        const fnx = e1y * e2z - e1z * e2y;
+        const fny = e1z * e2x - e1x * e2z;
+        const fnz = e1x * e2y - e1y * e2x;
+        const cx = (ax + pos.getX(t + 1) + pos.getX(t + 2)) / 3;
+        const cy = (ay + pos.getY(t + 1) + pos.getY(t + 2)) / 3;
+        const cz = (az + pos.getZ(t + 1) + pos.getZ(t + 2)) / 3;
+        expect(fnx * cx + fny * cy + fnz * cz).toBeGreaterThan(0);
+
+        const k0 = key(t);
+        const k1 = key(t + 1);
+        const k2 = key(t + 2);
+        for (const [u, w] of [
+          [k0, k1],
+          [k1, k2],
+          [k2, k0],
+        ]) {
+          const edge = `${u}->${w}`;
+          expect(directedEdges.has(edge)).toBe(false);
+          directedEdges.add(edge);
+        }
+      }
+      for (const edge of directedEdges) {
+        const [u, w] = edge.split('->');
+        expect(directedEdges.has(`${w}->${u}`)).toBe(true);
+      }
+
       geo.dispose();
     }
   });
@@ -111,9 +151,11 @@ describe('procedural rock archetypes', () => {
   it('throws on an invalid archetype index instead of silently returning another shape', () => {
     expect(() => buildRockGeometry(-1, 2)).toThrow(RangeError);
     expect(() => buildRockGeometry(ROCK_ARCHETYPES.length, 2)).toThrow(RangeError);
+    expect(() => buildRockGeometry(1.5, 2)).toThrow(RangeError);
+    expect(() => buildRockGeometry(Number.NaN, 2)).toThrow(RangeError);
   });
 
-  it('bakes both flat cleavage faces / ridges and sunken cavities onto every archetype', () => {
+  it('bakes both elevated ridges and sunken cavities onto every archetype', () => {
     for (let i = 0; i < ROCK_ARCHETYPES.length; i++) {
       const geo = buildRockGeometry(i, 2);
       const cavity = geo.getAttribute('aCavity');
@@ -197,7 +239,7 @@ describe('debris belt layout', () => {
     expect(max).toBeGreaterThan(median * 3);
   });
 
-  it('is deterministic for the same seed and scales down cleanly for lite mode', () => {
+  it('is deterministic for the same seed and count', () => {
     const a = buildBeltLayout({ count: 96, seed: 23, inner: 1.24, outer: 1.95, archetypeCount: 5 });
     const b = buildBeltLayout({ count: 96, seed: 23, inner: 1.24, outer: 1.95, archetypeCount: 5 });
     expect(a.reduce((sum, x) => sum + x.count, 0)).toBe(96);

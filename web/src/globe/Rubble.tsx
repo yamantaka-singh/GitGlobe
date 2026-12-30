@@ -33,6 +33,7 @@ const VERT = /* glsl */ `
   varying vec4 vTint;
   varying float vCavity;
   varying float vRidge;
+  varying float vBumpScale;
 
   void main() {
     // Slow independent tumbling via Rodrigues rotation (zero CPU updates per frame).
@@ -60,6 +61,7 @@ const VERT = /* glsl */ `
     vTint = aTint;
     vCavity = aCavity;
     vRidge = aRidge;
+    vBumpScale = shown * (length(inst[0]) + length(inst[1]) + length(inst[2])) / 3.0;
     gl_Position = projectionMatrix * p;
   }
 `;
@@ -78,6 +80,7 @@ const FRAG = /* glsl */ `
   varying vec4 vTint;
   varying float vCavity;
   varying float vRidge;
+  varying float vBumpScale;
 
   const mat3 TURN = mat3(0.0, 0.8, 0.6, -0.8, 0.36, -0.48, -0.6, -0.48, 0.64);
 
@@ -116,14 +119,18 @@ const FRAG = /* glsl */ `
     float bump = coarse * 0.55 + med * 0.3 + fine * 0.15;
 
     // Screen-space tangent-plane bump perturbation (matching Backdrop.tsx).
+    // Derivatives stay outside the branch (GLSL ES requires uniform flow);
+    // scaling by vBumpScale keeps normal tilt invariant to rock size and uNear.
     vec3 px = dFdx(vPosV);
     vec3 py = dFdy(vPosV);
+    float bx = dFdx(bump);
+    float by = dFdy(bump);
     vec3 rx = cross(py, n);
     vec3 ry = cross(n, px);
     float area = dot(px, rx);
-    if (abs(area) > 1e-10) {
-      vec3 slope = sign(area) * (dFdx(bump) * rx + dFdy(bump) * ry);
-      n = normalize(abs(area) * n - 0.032 * slope);
+    if (abs(area) > 1e-10 && vBumpScale > 1e-5) {
+      vec3 slope = sign(area) * (bx * rx + by * ry);
+      n = normalize(abs(area) * n - (0.032 * vBumpScale) * slope);
     }
 
     // Thermal/impact fractures that darken across rock faces without aliasing afar.
@@ -139,8 +146,8 @@ const FRAG = /* glsl */ `
     albedo *= 1.0 + 0.26 * vRidge;
 
     // Airless regolith reflectance: hybrid Lommel-Seeliger + Oren-Nayar (no plastic sheen).
-    float ndotl = max(dot(n, uLight), 0.0);
-    float ndotv = max(dot(n, v), 0.0);
+    float ndotl = clamp(dot(n, uLight), 0.0, 1.0);
+    float ndotv = clamp(dot(n, v), 0.0, 1.0);
     float ls = ndotl / max(ndotl + ndotv, 0.001);
 
     float sigma2 = 0.88 * 0.88;
@@ -176,7 +183,7 @@ const FRAG = /* glsl */ `
     rgb += uEmber * planetLit * prox * (1.0 - smoothstep(0.0, 0.5, ndotl)) * 0.075;
 
     // Subtle crisp edge separation against deep space on shadowed grazing rims.
-    float rim = pow(1.0 - ndotv, 3.5);
+    float rim = pow(max(1.0 - ndotv, 0.0), 3.5);
     rgb += mix(albedo * 0.7, uRim * 0.55, 0.45) * rim * (0.05 + 0.18 * ndotl);
 
     // Soft highlight rolloff matching Backdrop.tsx.
