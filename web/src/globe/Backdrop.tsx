@@ -101,7 +101,7 @@ const PLANET_FRAG = /* glsl */ `
       vec3 rx = cross(py, ball);
       vec3 ry = cross(ball, px);
       float area = dot(px, rx);
-      if (abs(area) > 1e-10) {
+      if (abs(area) > 1e-12) {
         vec3 slope = sign(area) * (rxRock * rx + ryRock * ry);
         n = normalize(mix(n, normalize(abs(area) * n - 0.0016 * slope), uNear));
       }
@@ -119,7 +119,7 @@ const PLANET_FRAG = /* glsl */ `
     rgb *= 0.05 + 1.9 * lit * day + 0.04 * day;
     // Magma under-lighting climbing the steep inward-facing basalt canyon walls.
     float steep = clamp(1.0 - dot(n, ball), 0.0, 1.0);
-    float rimProx = smoothstep(0.62, 0.08, ground.a);
+    float rimProx = 1.0 - smoothstep(0.08, 0.62, ground.a);
     float wallBounce = rimProx * (0.28 + 1.45 * steep);
     rgb += mix(vec3(0.42, 0.05, 0.01), uEmber, smoothstep(0.0, 0.65, wallBounce))
          * (0.1 + ground.rgb * 1.4) * wallBounce * fire * (1.3 - 0.82 * day);
@@ -133,33 +133,42 @@ const PLANET_FRAG = /* glsl */ `
     rgb += towns * mix(1.35, 0.95, day) * mix(0.1, 1.0, chosen) * (1.0 - 0.82 * uNear) * (1.0 - 0.5 * uQuiet);
 
     // Close up, offset the magma lookup inside the chasm so lava sits beneath the cliff lip.
+    // Kept in uniform uNear flow so implicit-LOD cubemap sampling stays spec-compliant.
     vec3 viewDirV = normalize(-vPosV);
+    vec3 dLava = d;
     float lavaHeat = shape.a;
-    if (uNear > 0.05 && ground.a < 0.28) {
+    if (uNear > 0.05) {
       vec3 tangViewV = viewDirV - ball * dot(viewDirV, ball);
       // Row-vector multiply avoids transpose() for GLSL ES 1.00 compatibility.
       vec3 tangView = tangViewV * mat3(viewMatrix);
       float depth = (1.0 - smoothstep(0.0, 0.26, ground.a)) * 0.011 * uNear;
-      lavaHeat = mix(shape.a, textureCube(uShape, normalize(d - tangView * depth)).a, uNear * 0.85);
+      dLava = normalize(d - tangView * depth);
+      lavaHeat = mix(shape.a, textureCube(uShape, dLava).a, uNear * 0.85 * step(0.0001, depth));
     }
 
-    // Cooling basalt crust + slow thermal convection + 4-stop blackbody curve (only where hot).
+    // Cooling basalt crust + sharp close-up fracture plates + convection + 4-stop blackbody curve.
     if (lavaHeat > 0.02) {
-      float wCrust = 1.0 - smoothstep(0.16, 0.45, pixel * 85.0);
-      float wFine = 1.0 - smoothstep(0.16, 0.45, pixel * 220.0);
-      float driftA = noise(d * 52.0 + vec3(uTime * 0.045, -uTime * 0.032, uTime * 0.025));
-      float driftB = wCrust > 0.0 ? mix(0.5, noise(d * 98.0 - vec3(uTime * 0.03, uTime * 0.04, 0.0)), wCrust) : 0.5;
-      float micro = wFine > 0.0 ? mix(0.5, noise(d * 230.0), wFine) : 0.5;
-      float skin = smoothstep(0.24, 0.74, 0.45 * driftA + 0.35 * driftB + 0.2 * micro);
-      float convection = 0.84 + 0.16 * sin(uTime * 0.55 + driftA * 6.2831 + dot(d, vec3(9.0, 7.0, 11.0)));
-      float temp = clamp(lavaHeat * mix(0.58 + 0.42 * skin, 0.2 + 0.8 * skin, uNear) * fire * convection, 0.0, 1.0);
+      float wCrust = 1.0 - smoothstep(0.16, 0.45, pixel * 95.0);
+      float wFine = 1.0 - smoothstep(0.16, 0.45, pixel * 240.0);
+      float wMicro = 1.0 - smoothstep(0.16, 0.45, pixel * 480.0);
+      float driftA = noise(dLava * 52.0 + vec3(uTime * 0.045, -uTime * 0.032, uTime * 0.025));
+      float driftB = wCrust > 0.0 ? mix(0.5, noise(dLava * 110.0 - vec3(uTime * 0.03, uTime * 0.04, 0.0)), wCrust) : 0.5;
+      float micro = wFine > 0.0 ? mix(0.5, noise(dLava * 240.0), wFine) : 0.5;
+      float microR = wMicro > 0.0 ? mix(0.5, 1.0 - abs(2.0 * noise(TURN * dLava * 420.0) - 1.0), wMicro) : 0.5;
+      // Sharp basalt plates breaking across the molten core close up so zoomed-in lava stays crisp.
+      float plateMask = 0.42 * driftA + 0.34 * driftB + 0.14 * micro + 0.1 * microR;
+      float skin = mix(smoothstep(0.24, 0.74, plateMask), smoothstep(0.32, 0.62, plateMask), uNear);
+      float convection = 0.84 + 0.16 * sin(uTime * 0.55 + driftA * 6.2831 + dot(dLava, vec3(9.0, 7.0, 11.0)));
+      float temp = clamp(lavaHeat * mix(0.58 + 0.42 * skin, 0.16 + 0.84 * skin, uNear) * fire * convection, 0.0, 1.0);
       vec3 crimson = vec3(0.32, 0.025, 0.004);
-      vec3 whiteHot = vec3(1.0, 0.96, 0.84);
+      vec3 whiteHot = vec3(1.0, 0.94, 0.78);
       vec3 lava = mix(crimson, uEmber, smoothstep(0.08, 0.46, temp));
       lava = mix(lava, uHeat, smoothstep(0.46, 0.82, temp));
-      lava = mix(lava, whiteHot, smoothstep(0.82, 0.99, temp));
+      lava = mix(lava, whiteHot, smoothstep(0.84, 1.0, temp));
       float power = smoothstep(0.03, 0.28, temp) * mix(0.38, 1.0, chosen) * (1.0 - 0.55 * uQuiet);
-      rgb += lava * power * (0.55 + 1.35 * temp * temp);
+      vec3 emit = lava * power * (0.52 + 0.95 * temp * temp);
+      // Soft peak rolloff preserves molten cream-gold core detail instead of clipping flat white.
+      rgb += emit / (1.0 + 0.32 * max(emit.r, max(emit.g, emit.b)));
     }
 
     // Bad air at the edge, brightest on the lit side.

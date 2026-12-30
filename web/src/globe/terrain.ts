@@ -116,6 +116,12 @@ const COMMON = /* glsl */ `
     return vec2(floor(texture2D(uOwner, uv).r * 255.0 + 0.5), texture2D(uInside, uv).r);
   }
 
+  // Shared jagged fault-edge coordinate so cliff normals and scorched albedo align pixel-for-pixel.
+  float riftEdge(vec3 d, float inside) {
+    float rimBreak = noise(d * 52.0) * 0.6 + noise(d * 118.0) * 0.4;
+    return inside + (rimBreak - 0.5) * 0.14;
+  }
+
   float heightAt(vec3 d, out int land, out float inside, out float form) {
     vec2 r = rough(d);
     land = int(r.x);
@@ -124,12 +130,11 @@ const COMMON = /* glsl */ `
     form = ground(d * kind.x + float(land) * 7.3, kind.y);
     // Stepped horst-and-graben tectonic fault: shattered uplifted rim, steep basalt cliff,
     // narrow faulted ledge, and recessed abyssal canyon floor.
-    float rimBreak = noise(d * 52.0) * 0.6 + noise(d * 118.0) * 0.4;
-    float edge = inside + (rimBreak - 0.5) * 0.14;
+    float edge = riftEdge(d, inside);
     float lowerWall = smoothstep(0.075, 0.16, edge);
     float upperWall = smoothstep(0.21, 0.34, edge);
     float shelf = lowerWall * 0.42 + upperWall * 0.58;
-    float shoulder = smoothstep(0.22, 0.34, edge) * smoothstep(0.62, 0.36, edge) * (0.065 + 0.055 * noise(d * 29.0));
+    float shoulder = smoothstep(0.22, 0.34, edge) * (1.0 - smoothstep(0.36, 0.62, edge)) * (0.065 + 0.055 * noise(d * 29.0));
     float chasmFloor = (1.0 - lowerWall) * 0.08 * noise(d * 64.0);
     return chasmFloor + shoulder + shelf * (0.48 + kind.z * (0.75 * form + 0.35 * craters(d * 6.5) + 0.12 * craters(d * 17.0)));
   }
@@ -144,9 +149,8 @@ const GROUND_FRAG = /* glsl */ `
     vec3 rgb = mix(uLow[land], uHigh[land], smoothstep(0.2, 0.85, form));
     // Patches of the same ground, lighter and darker.
     rgb *= 0.78 + 0.44 * ground(d * 3.1 + 40.0, 0.0);
-    // Scorched soot/ash margin fading into a chilled dark basalt lip and pitch-black chasm floor.
-    float rimBreak = noise(d * 48.0) * 0.65 + noise(d * 110.0) * 0.35;
-    float edge = inside + (rimBreak - 0.5) * 0.12;
+    // Scorched soot/ash margin aligned with the cliff geometry, fading to dark basalt and abyss.
+    float edge = riftEdge(d, inside);
     float soot = smoothstep(0.24, 0.58, edge);
     float grey = dot(rgb, vec3(0.3, 0.55, 0.15));
     rgb = mix(vec3(grey * 0.34, grey * 0.29, grey * 0.26), rgb, soot);
@@ -176,18 +180,20 @@ const SHAPE_FRAG = /* glsl */ `
     // Normalized magma heat: variable-width primary fissure broken by cooling basalt crust rafts,
     // plus forked secondary fault cracks radiating into the scorched rim.
     float widthVar = 0.72 + 0.56 * noise(d * 27.0);
-    float chasm = smoothstep(0.24 * widthVar, 0.05, inside);
+    float chasm = 1.0 - smoothstep(0.05, 0.24 * widthVar, inside);
     vec3 w = d * 36.0 + vec3(noise(d * 17.0), noise(d * 17.0 + 19.0), noise(d * 17.0 + 43.0)) * 1.1;
     float platesA = ridgeNoise(w);
     float platesB = ridgeNoise(TURN * w * 2.15 + 7.3);
     float moltenSeam = smoothstep(0.42, 0.9, max(platesA, platesB * 0.85));
-    float openCore = smoothstep(0.11 * widthVar, 0.015, inside);
+    float openCore = 1.0 - smoothstep(0.015, 0.11 * widthVar, inside);
     float mainMagma = chasm * mix(0.12 + 0.88 * moltenSeam, 0.68 + 0.32 * moltenSeam, openCore);
 
+    // Widen secondary crack floor slightly with uStep so hairline cracks stay continuous at 384 (lite).
+    float stepPad = min(uStep * 18.0, 0.08);
     vec3 cw = d * 24.0 + vec3(noise(d * 12.0), noise(d * 12.0 + 23.0), noise(d * 12.0 + 51.0)) * 0.9;
-    float fault1 = smoothstep(0.91, 0.992, ridgeNoise(cw));
-    float fault2 = smoothstep(0.93, 0.996, ridgeNoise(TURN * cw * 1.9 + 11.7));
-    float cracks = max(fault1, fault2 * 0.78) * smoothstep(0.68, 0.08, inside);
+    float fault1 = smoothstep(0.91 - stepPad, 0.992, ridgeNoise(cw));
+    float fault2 = smoothstep(0.93 - stepPad * 1.25, 0.996, ridgeNoise(TURN * cw * 1.9 + 11.7));
+    float cracks = max(fault1, fault2 * 0.78) * (1.0 - smoothstep(0.08, 0.68, inside));
 
     vec3 vw = d * 17.0 + vec3(noise(d * 9.0 + 5.0), noise(d * 9.0 + 29.0), noise(d * 9.0 + 61.0)) * 0.75;
     float veins = smoothstep(0.915, 0.99, ridgeNoise(vw)) * uKind[land].w;
