@@ -153,6 +153,9 @@ def build_lookup_query(names: list[str]) -> str:
         "  description stargazerCount pushedAt isArchived isPrivate\n"
         "  primaryLanguage { name } licenseInfo { spdxId }\n"
         "  repositoryTopics(first: 20) { nodes { topic { name } } }\n"
+        "  goodFirstIssues: issues(states: OPEN, filterBy: {labels: [\"good first issue\"], assignee: null}) { totalCount }\n"
+        "  helpWantedIssues: issues(states: OPEN, filterBy: {labels: [\"help wanted\"], assignee: null}) { totalCount }\n"
+        "  contributingGuidelines { resourcePath }\n"
         "}"
     )
 

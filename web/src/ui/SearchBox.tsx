@@ -148,7 +148,7 @@ export function SearchBox() {
         >
           <label
             className="control control--check"
-            title="Only show beginner-friendly, licensed, actively maintained projects"
+            title="Only show active, licensed projects with CONTRIBUTING.md and open unassigned good first issues"
           >
             <input type="checkbox" checked={approachable} onChange={(e) => setApproachable(e.target.checked)} />
             Beginner friendly only

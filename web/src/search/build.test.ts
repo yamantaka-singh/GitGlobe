@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { RepoDetails, RepoRow } from '../data/repos';
-import { buildIndex, isApproachable } from './build';
+import { buildIndex, isBeginnerFriendly, isEasySetup } from './build';
 import { decodePostings, encodePostings, type Hit } from './postings';
 import { scoreQuery, type SearchSources } from './search';
 import { shardOf } from './tokenize';
@@ -16,6 +16,9 @@ const row = (over: Partial<RepoRow> & { name: string }): RepoRow => ({
   archived: false,
   summary: null,
   onboardingEase: 60,
+  goodFirstIssues: 2,
+  helpWantedIssues: 1,
+  hasContributing: true,
   checkedAt: '2026-09-03',
   ...over,
 });
@@ -112,19 +115,45 @@ describe('postings', () => {
   });
 });
 
-describe('isApproachable', () => {
+describe('isBeginnerFriendly', () => {
   const base = row({ name: 'a/b' });
 
   it.each<[string, Partial<RepoRow>, boolean]>([
-    ['pushed exactly 2 years before the check', { pushedAt: '2024-09-03' }, false],
-    ['pushed a day inside 2 years', { pushedAt: '2024-09-04' }, true],
-    ['ease 50', { onboardingEase: 50 }, true],
-    ['ease just under 50', { onboardingEase: 49.9 }, false],
-    ['no ease score', { onboardingEase: null }, false],
+    ['pushed exactly 6 months before the check', { pushedAt: '2026-03-03' }, false],
+    ['pushed a day inside 6 months', { pushedAt: '2026-03-04' }, true],
+    ['clamps month-end across February', { checkedAt: '2026-08-31', pushedAt: '2026-03-01' }, true],
+    ['clamps month-end boundary', { checkedAt: '2026-08-31', pushedAt: '2026-02-28' }, false],
+    ['no onboardingEase still passes when contributor signals pass', { onboardingEase: null }, true],
+    ['zero good first issues', { goodFirstIssues: 0 }, false],
+    ['missing goodFirstIssues', { goodFirstIssues: undefined }, false],
+    ['null goodFirstIssues', { goodFirstIssues: null }, false],
+    ['one good first issue', { goodFirstIssues: 1 }, true],
+    ['no contributing guide', { hasContributing: false }, false],
+    ['missing contributing guide', { hasContributing: undefined }, false],
     ['no license', { license: null }, false],
     ['never pushed', { pushedAt: null }, false],
     ['archived', { archived: true }, false],
   ])('%s', (_, over, expected) => {
-    expect(isApproachable({ ...base, ...over })).toBe(expected);
+    expect(isBeginnerFriendly({ ...base, ...over })).toBe(expected);
+  });
+
+  it('rejects missing repositories', () => {
+    expect(isBeginnerFriendly({ name: 'a/b', missing: true })).toBe(false);
+  });
+});
+
+describe('isEasySetup', () => {
+  const base = row({ name: 'a/b' });
+
+  it.each<[string, Partial<RepoRow>, boolean]>([
+    ['ease 50', { onboardingEase: 50 }, true],
+    ['ease just under 50', { onboardingEase: 49.9 }, false],
+    ['no ease score', { onboardingEase: null }, false],
+  ])('%s', (_, over, expected) => {
+    expect(isEasySetup({ ...base, ...over })).toBe(expected);
+  });
+
+  it('rejects missing repositories', () => {
+    expect(isEasySetup({ name: 'a/b', missing: true })).toBe(false);
   });
 });

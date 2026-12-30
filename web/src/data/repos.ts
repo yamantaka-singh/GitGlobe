@@ -15,6 +15,9 @@ export interface RepoRow {
   archived: boolean;
   summary: string | null;
   onboardingEase: number | null;
+  goodFirstIssues?: number | null;
+  helpWantedIssues?: number | null;
+  hasContributing?: boolean | null;
   checkedAt: string;
 }
 

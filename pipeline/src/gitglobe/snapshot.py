@@ -92,6 +92,22 @@ def row_from_db(row: Any) -> dict[str, Any]:
     }
 
 
+def _issue_count(value: Any) -> int | None:
+    if not isinstance(value, dict):
+        return None
+    count = value.get("totalCount")
+    return count if type(count) is int and count >= 0 else None
+
+
+def _has_contributing(value: Any) -> bool | None:
+    if value is None:
+        return False
+    if isinstance(value, dict):
+        path = value.get("resourcePath")
+        return bool(isinstance(path, str) and path)
+    return None
+
+
 def row_from_github(name: str, node: dict[str, Any] | None, today: str) -> dict[str, Any]:
     """One GraphQL node, or a `missing` row when the public can no longer see it.
 
@@ -103,7 +119,7 @@ def row_from_github(name: str, node: dict[str, Any] | None, today: str) -> dict[
     """
     if node is None or node["isPrivate"]:
         return {"name": name, "missing": True}
-    return {
+    row: dict[str, Any] = {
         "name": name,
         "description": _description(node.get("description")),
         "language": (node.get("primaryLanguage") or {}).get("name"),
@@ -116,6 +132,13 @@ def row_from_github(name: str, node: dict[str, Any] | None, today: str) -> dict[
         "onboardingEase": None,
         "checkedAt": today,
     }
+    if "goodFirstIssues" in node:
+        row["goodFirstIssues"] = _issue_count(node["goodFirstIssues"])
+    if "helpWantedIssues" in node:
+        row["helpWantedIssues"] = _issue_count(node["helpWantedIssues"])
+    if "contributingGuidelines" in node:
+        row["hasContributing"] = _has_contributing(node["contributingGuidelines"])
+    return row
 
 
 def write_snapshot(path: Path, rows: Iterable[dict[str, Any]], exported_at: datetime) -> int:

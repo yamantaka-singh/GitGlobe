@@ -157,6 +157,33 @@ class TestMerge(unittest.TestCase):
             "checkedAt": TODAY,
         })
 
+    def test_contributor_signals_are_parsed_from_github_nodes(self):
+        with_signals = node(
+            goodFirstIssues={"totalCount": 3},
+            helpWantedIssues={"totalCount": 1},
+            contributingGuidelines={"resourcePath": "/a/a/blob/main/CONTRIBUTING.md"},
+        )
+        [got] = merge([full("a/a")], {"a/a": with_signals}, TODAY)
+        self.assertEqual(got["goodFirstIssues"], 3)
+        self.assertEqual(got["helpWantedIssues"], 1)
+        self.assertIs(got["hasContributing"], True)
+
+        without_guide = node(
+            goodFirstIssues={"totalCount": True},  # bool is not a count
+            helpWantedIssues={"totalCount": -2},
+            contributingGuidelines=None,
+        )
+        [bad] = merge([full("a/a")], {"a/a": without_guide}, TODAY)
+        self.assertIsNone(bad["goodFirstIssues"])
+        self.assertIsNone(bad["helpWantedIssues"])
+        self.assertIs(bad["hasContributing"], False)
+
+        # Absent keys stay omitted (backward compatibility with old nodes).
+        [old] = merge([full("a/a")], {"a/a": node()}, TODAY)
+        self.assertNotIn("goodFirstIssues", old)
+        self.assertNotIn("helpWantedIssues", old)
+        self.assertNotIn("hasContributing", old)
+
     def test_names_order_and_unasked_rows_do_not_change(self):
         rows = [full("c/c"), gone("a/a"), full("b/b")]
         merged = merge(rows, {"b/b": node(nameWithOwner="renamed/b")}, TODAY)

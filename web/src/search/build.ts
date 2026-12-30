@@ -15,15 +15,33 @@ type Doc = Record<Field, string[]>;
 const K = 1.2;
 const B = 0.6;
 const MIN_EASE = 50;
-const MAX_AGE_YEARS = 2;
+const MAX_AGE_MONTHS = 6;
 
-/** Port of `APPROACHABLE_PREDICATE`, judged as of when the row was checked. */
-export function isApproachable(row: RepoDetails): boolean {
+function monthsBefore(isoDate: string, months: number): string {
+  const year = Number(isoDate.slice(0, 4));
+  const month = Number(isoDate.slice(5, 7)); // 1..12
+  const day = Number(isoDate.slice(8, 10));
+  const total = year * 12 + (month - 1) - months;
+  const y = Math.floor(total / 12);
+  const m = (total % 12) + 1;
+  // Clamp day to month end (e.g. Aug 31 -> Feb 28/29).
+  const maxDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const d = Math.min(day, maxDay);
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
+/** Easy to install and try, from the README onboarding rubric. */
+export function isEasySetup(row: RepoDetails): boolean {
+  return !row.missing && row.onboardingEase !== null && row.onboardingEase >= MIN_EASE;
+}
+
+/** Active, licensed project with a contributing guide and open unassigned good first issues. */
+export function isBeginnerFriendly(row: RepoDetails): boolean {
   if (row.missing || row.archived || row.license === null || row.pushedAt === null) return false;
-  if (row.onboardingEase === null || row.onboardingEase < MIN_EASE) return false;
-  // `YYYY-MM-DD` compares correctly as text, 29 February included.
-  const year = Number(row.checkedAt.slice(0, 4)) - MAX_AGE_YEARS;
-  return row.pushedAt > `${year}${row.checkedAt.slice(4)}`;
+  if (row.hasContributing !== true) return false;
+  if (typeof row.goodFirstIssues !== 'number' || row.goodFirstIssues < 1) return false;
+  // `YYYY-MM-DD` compares correctly as text.
+  return row.pushedAt > monthsBefore(row.checkedAt, MAX_AGE_MONTHS);
 }
 
 function docTokens(row: RepoDetails): Doc {
@@ -66,13 +84,13 @@ function collectHits(docs: readonly Doc[]): Map<string, Hit[]> {
   return postings;
 }
 
-/** N bytes of quantised log-stars, then N bytes of flags (bit 0: approachable). */
+/** N bytes of quantised log-stars, then N bytes of flags (bit 0: beginner friendly). */
 function docBytes(rows: readonly RepoDetails[]): Uint8Array {
   const bytes = new Uint8Array(rows.length * 2);
   rows.forEach((row, ordinal) => {
     const stars = row.missing ? 0 : row.stars;
     bytes[ordinal] = Math.round(255 * Math.min(1, Math.log10(1 + stars) / 6));
-    bytes[rows.length + ordinal] = isApproachable(row) ? 1 : 0;
+    bytes[rows.length + ordinal] = isBeginnerFriendly(row) ? 1 : 0;
   });
   return bytes;
 }

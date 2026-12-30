@@ -8,8 +8,11 @@ type Check = (value: unknown) => boolean;
 
 const isText: Check = (v) => typeof v === 'string';
 const isNumber: Check = (v) => typeof v === 'number' && Number.isFinite(v);
+const isNonNegInt: Check = (v) => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+const isBool: Check = (v) => typeof v === 'boolean';
 const isDate: Check = (v) => typeof v === 'string' && DATE.test(v);
 const orNull = (check: Check): Check => (v) => v === null || check(v);
+const optional = (check: Check): Check => (v) => v === undefined || check(v);
 
 const ROW_CHECKS: Record<string, Check> = {
   description: orNull(isText),
@@ -18,9 +21,12 @@ const ROW_CHECKS: Record<string, Check> = {
   license: orNull(isText),
   stars: (v) => isNumber(v) && (v as number) >= 0,
   pushedAt: orNull(isDate),
-  archived: (v) => typeof v === 'boolean',
+  archived: isBool,
   summary: orNull(isText),
   onboardingEase: orNull(isNumber),
+  goodFirstIssues: optional(orNull(isNonNegInt)),
+  helpWantedIssues: optional(orNull(isNonNegInt)),
+  hasContributing: optional(orNull(isBool)),
   checkedAt: isDate,
 };
 

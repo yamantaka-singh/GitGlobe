@@ -12,6 +12,7 @@ import { goToCluster, goToProject } from '../camera/goTo';
 import { useQuery } from '@tanstack/react-query';
 import { useState, useEffect, useMemo } from 'react';
 import { writeAddress } from '../share/address';
+import { isBeginnerFriendly, isEasySetup } from '../search/build';
 import { CloseButton } from './CloseButton';
 import { CopyLink } from './CopyLink';
 import { group } from './num';
@@ -116,18 +117,18 @@ export function RepoDetailPanel() {
   // sentence inferred from a title and a badge row.
   const summary = repo?.summary ?? null;
 
-  // Same 50-point bar the "Beginner friendly" search filter uses
-  // (`isApproachable` in search/build.ts) — kept identical so a repo the
-  // filter would surface is the same one this badge calls friendly. The score
-  // comes from the teacher where one rated this repo, the student everywhere
-  // else; either way it never read `stars` to get there.
-  const onboardingEase = repo?.onboardingEase ?? null;
-  const isBeginnerFriendly = onboardingEase !== null && onboardingEase >= 50;
+  // Shared rules with search/build.ts so badges and search filters never drift.
+  const beginnerFriendly = repo ? isBeginnerFriendly(repo) : false;
+  const easySetup = repo ? isEasySetup(repo) : false;
 
   const activity = repo?.pushedAt ? activityLabel(repo.pushedAt, repo.checkedAt) : null;
   const isArchived = repo?.archived ?? false;
+  const goodFirstIssues =
+    typeof repo?.goodFirstIssues === 'number' && repo.goodFirstIssues > 0
+      ? plural(repo.goodFirstIssues, 'good first issue', 'good first issues')
+      : null;
   const facts = repo
-    ? [`${group(repo.stars)} stars`, repo.language, repo.license, activity].filter(Boolean)
+    ? [`${group(repo.stars)} stars`, repo.language, repo.license, activity, goodFirstIssues].filter(Boolean)
     : [];
 
   const hasPackageLinks = links.dependent.length + links.dependency.length > 0;
@@ -195,10 +196,11 @@ export function RepoDetailPanel() {
 
       {repo && (
         <div>
-          {(isBeginnerFriendly || isArchived) && (
+          {(beginnerFriendly || easySetup || isArchived) && (
             <p className="detail-panel__flags">
               {isArchived && <strong className="is-bad">Archived</strong>}
-              {isBeginnerFriendly && <strong className="is-good">Beginner friendly</strong>}
+              {beginnerFriendly && <strong className="is-good">Beginner friendly</strong>}
+              {easySetup && <strong className="is-good">Easy setup</strong>}
             </p>
           )}
           <p>{facts.join(' · ')}</p>

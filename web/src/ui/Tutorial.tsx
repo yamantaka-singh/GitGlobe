@@ -49,7 +49,7 @@ const STEPS = [
   },
   {
     title: 'Narrow it down',
-    body: 'Pick a region by its name on the globe or in the menu. In search, "Beginner friendly only" keeps projects that are easier to start on.',
+    body: 'Pick a region by its name on the globe or in the menu. In search, "Beginner friendly only" keeps active projects with contributing guides and open good first issues.',
   },
 ];
 
