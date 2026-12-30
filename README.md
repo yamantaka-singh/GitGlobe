@@ -83,7 +83,7 @@ Five ideas do the heavy lifting:
 
 **6. Rank is measured, not modelled.** GitHub's search API reports exact counts, so walking a star ladder yields the empirical survival function over hundreds of millions of repositories. A repository's rank is its position among *all* public repositories, not among the ones this corpus happens to hold — which would flatter every result by orders of magnitude.
 
-**7. Approachability is a first-class signal, not just a ranking input.** The same teacher rubric that scores quality also scores `onboarding_ease` and `learning_value` — how easy a project is to get into, not how good it is. The detail panel surfaces that directly (a "Beginner friendly" badge, license, last-push recency), and the "Beginner friendly" search filter keeps repos that are alive, licensed, unarchived, and score above the onboarding-ease bar.
+**7. Setup ease and contributor readiness are separate signals.** The LLM teacher rubric scores `onboarding_ease` ("Easy setup" badge — how quick a project is to install and run). The "Beginner friendly" badge and search filter instead use live GitHub signals refreshed daily: active (pushed in 6 months), licensed, unarchived, has a contributing guide, and has open unassigned `good first issue` issues.
 
 ---
 
@@ -281,7 +281,7 @@ The refresh stops, and changes nothing, when more than 2% of the repositories it
 
 - Which repositories are on the globe, and their names. New repositories are not added, and a renamed one keeps its old name, which GitHub redirects.
 - Positions, point sizes, regions, connections, quality scores and global rank. They are part of the tiles.
-- Summaries and beginner-friendly ratings, which are kept as they are.
+- Summaries and easy-setup ratings, which are kept as they are. (Contributor signals — open unassigned `good first issue` count and contributing guide presence — refresh daily.)
 
 To change those, follow [Rebuilding the corpus](#rebuilding-the-corpus) and commit the new tiles without pushing yet. Check in the **Actions** tab that no run is active or waiting, because a refresh would overwrite your upload. Then run `gh release upload data-snapshot web/data/snapshot.jsonl.gz --repo yamantaka-singh/GitGlobe --clobber` and push: the build refuses a snapshot that does not match the tiles.
 

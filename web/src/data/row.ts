@@ -25,7 +25,6 @@ const ROW_CHECKS: Record<string, Check> = {
   summary: orNull(isText),
   onboardingEase: orNull(isNumber),
   goodFirstIssues: optional(orNull(isNonNegInt)),
-  helpWantedIssues: optional(orNull(isNonNegInt)),
   hasContributing: optional(orNull(isBool)),
   checkedAt: isDate,
 };

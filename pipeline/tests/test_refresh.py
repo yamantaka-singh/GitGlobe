@@ -158,31 +158,67 @@ class TestMerge(unittest.TestCase):
         })
 
     def test_contributor_signals_are_parsed_from_github_nodes(self):
+        from gitglobe.ingest.github import build_lookup_query, GitHubIngest
+        import asyncio
+        from unittest import mock
+
+        query = build_lookup_query(["a/a"])
+        self.assertIn('issues(states: OPEN, filterBy: {labels: ["good first issue"], assignee: null}) { totalCount }', query)
+        self.assertIn("contributingGuidelines { resourcePath }", query)
+        self.assertNotIn("helpWantedIssues", query)
+
         with_signals = node(
             goodFirstIssues={"totalCount": 3},
-            helpWantedIssues={"totalCount": 1},
             contributingGuidelines={"resourcePath": "/a/a/blob/main/CONTRIBUTING.md"},
         )
         [got] = merge([full("a/a")], {"a/a": with_signals}, TODAY)
         self.assertEqual(got["goodFirstIssues"], 3)
-        self.assertEqual(got["helpWantedIssues"], 1)
         self.assertIs(got["hasContributing"], True)
 
-        without_guide = node(
-            goodFirstIssues={"totalCount": True},  # bool is not a count
-            helpWantedIssues={"totalCount": -2},
-            contributingGuidelines=None,
-        )
-        [bad] = merge([full("a/a")], {"a/a": without_guide}, TODAY)
-        self.assertIsNone(bad["goodFirstIssues"])
-        self.assertIsNone(bad["helpWantedIssues"])
-        self.assertIs(bad["hasContributing"], False)
+        for bad_gfi in ({"totalCount": True}, {"totalCount": -2}, {"totalCount": 1.5}, {"totalCount": "3"}, "bad", None):
+            with self.subTest(bad_gfi=bad_gfi):
+                [res] = merge([full("a/a")], {"a/a": node(goodFirstIssues=bad_gfi)}, TODAY)
+                self.assertIsNone(res["goodFirstIssues"])
 
-        # Absent keys stay omitted (backward compatibility with old nodes).
-        [old] = merge([full("a/a")], {"a/a": node()}, TODAY)
-        self.assertNotIn("goodFirstIssues", old)
-        self.assertNotIn("helpWantedIssues", old)
-        self.assertNotIn("hasContributing", old)
+        [zero] = merge([full("a/a")], {"a/a": node(goodFirstIssues={"totalCount": 0})}, TODAY)
+        self.assertEqual(zero["goodFirstIssues"], 0)
+
+        for bad_cg, expected in (
+            (None, False),
+            ({"resourcePath": ""}, False),
+            ({"resourcePath": None}, False),
+            ("invalid", None),
+        ):
+            with self.subTest(bad_cg=bad_cg):
+                [res] = merge([full("a/a")], {"a/a": node(contributingGuidelines=bad_cg)}, TODAY)
+                self.assertIs(res["hasContributing"], expected)
+
+        # Prior contributor signals survive when a partial GraphQL response omits them.
+        prev = full("a/a", goodFirstIssues=4, hasContributing=True)
+        [kept] = merge([prev], {"a/a": node()}, TODAY)
+        self.assertEqual(kept["goodFirstIssues"], 4)
+        self.assertIs(kept["hasContributing"], True)
+
+        # fetch_by_name strips field-level GraphQL errors so null doesn't wipe prior values.
+        async def run_fetch():
+            ingest = GitHubIngest(["tok"])
+            payload = {
+                "r0": node(goodFirstIssues=None, contributingGuidelines=None),
+            }
+            async def fake_post(_q, _v, errors=None):
+                errors.extend([
+                    {"path": ["r0", "goodFirstIssues"], "message": "timeout"},
+                    {"path": ["r0", "contributingGuidelines"], "message": "timeout"},
+                ])
+                return payload
+            with mock.patch.object(ingest, "_post", side_effect=fake_post):
+                out = await ingest.fetch_by_name(["a/a"], batch=2, concurrency=1, pace=0)
+            await ingest.aclose()
+            return out
+
+        fetched = asyncio.run(run_fetch())
+        self.assertNotIn("goodFirstIssues", fetched["a/a"])
+        self.assertNotIn("contributingGuidelines", fetched["a/a"])
 
     def test_names_order_and_unasked_rows_do_not_change(self):
         rows = [full("c/c"), gone("a/a"), full("b/b")]

@@ -134,8 +134,6 @@ def row_from_github(name: str, node: dict[str, Any] | None, today: str) -> dict[
     }
     if "goodFirstIssues" in node:
         row["goodFirstIssues"] = _issue_count(node["goodFirstIssues"])
-    if "helpWantedIssues" in node:
-        row["helpWantedIssues"] = _issue_count(node["helpWantedIssues"])
     if "contributingGuidelines" in node:
         row["hasContributing"] = _has_contributing(node["contributingGuidelines"])
     return row

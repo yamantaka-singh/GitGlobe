@@ -125,7 +125,7 @@ export function RepoDetailPanel() {
   const isArchived = repo?.archived ?? false;
   const goodFirstIssues =
     typeof repo?.goodFirstIssues === 'number' && repo.goodFirstIssues > 0
-      ? plural(repo.goodFirstIssues, 'good first issue', 'good first issues')
+      ? `open, unassigned: ${plural(repo.goodFirstIssues, 'good first issue', 'good first issues')}`
       : null;
   const facts = repo
     ? [`${group(repo.stars)} stars`, repo.language, repo.license, activity, goodFirstIssues].filter(Boolean)

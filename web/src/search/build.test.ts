@@ -17,7 +17,6 @@ const row = (over: Partial<RepoRow> & { name: string }): RepoRow => ({
   summary: null,
   onboardingEase: 60,
   goodFirstIssues: 2,
-  helpWantedIssues: 1,
   hasContributing: true,
   checkedAt: '2026-09-03',
   ...over,
@@ -34,8 +33,10 @@ const row = (over: Partial<RepoRow> & { name: string }): RepoRow => ({
  * name term: tf 2 (length equals average), impact round(255*2/3.2) = 159
  */
 const CORPUS: RepoDetails[] = [
-  row({ name: 'x/alpha', description: 'cache cache', topics: ['cache'], stars: 999_999, language: 'Zig' }),
-  row({ name: 'y/beta', description: 'cache server store', stars: 999 }),
+  // Low onboardingEase (not Easy setup) but valid contributor signals -> flag 1.
+  row({ name: 'x/alpha', description: 'cache cache', topics: ['cache'], stars: 999_999, language: 'Zig', onboardingEase: 10 }),
+  // High onboardingEase (Easy setup) but no contributing guide -> flag 0.
+  row({ name: 'y/beta', description: 'cache server store', stars: 999, onboardingEase: 90, hasContributing: false }),
   { name: 'z/gamma', missing: true },
 ];
 
@@ -69,7 +70,8 @@ describe('buildIndex', () => {
 
   it('writes log-stars then flags', () => {
     // 999 stars: log10(1000)/6 = 0.5 -> 127.5 rounds to 128.
-    expect([...index.docs]).toEqual([255, 128, 0, 1, 1, 0]);
+    // Flag 0/1 comes strictly from isBeginnerFriendly, not onboardingEase.
+    expect([...index.docs]).toEqual([255, 128, 0, 1, 0, 0]);
   });
 
   it('does not mutate its input', () => {
@@ -129,6 +131,7 @@ describe('isBeginnerFriendly', () => {
     ['null goodFirstIssues', { goodFirstIssues: null }, false],
     ['one good first issue', { goodFirstIssues: 1 }, true],
     ['no contributing guide', { hasContributing: false }, false],
+    ['null contributing guide', { hasContributing: null }, false],
     ['missing contributing guide', { hasContributing: undefined }, false],
     ['no license', { license: null }, false],
     ['never pushed', { pushedAt: null }, false],

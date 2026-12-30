@@ -154,7 +154,6 @@ def build_lookup_query(names: list[str]) -> str:
         "  primaryLanguage { name } licenseInfo { spdxId }\n"
         "  repositoryTopics(first: 20) { nodes { topic { name } } }\n"
         "  goodFirstIssues: issues(states: OPEN, filterBy: {labels: [\"good first issue\"], assignee: null}) { totalCount }\n"
-        "  helpWantedIssues: issues(states: OPEN, filterBy: {labels: [\"help wanted\"], assignee: null}) { totalCount }\n"
         "  contributingGuidelines { resourcePath }\n"
         "}"
     )
@@ -184,6 +183,16 @@ query($q: String!, $after: String) {
   }
 }
 """ % page_size
+
+
+def _errored_fields(errors: Iterable[Any]) -> dict[str, set[str]]:
+    """Field-level GraphQL errors keyed by alias (path `[alias, field, ...]`)."""
+    bad: dict[str, set[str]] = {}
+    for err in errors:
+        path = err.get("path") if isinstance(err, dict) else None
+        if isinstance(path, list) and len(path) >= 2 and isinstance(path[0], str) and isinstance(path[1], str):
+            bad.setdefault(path[0], set()).add(path[1])
+    return bad
 
 
 def _not_found_aliases(errors: Iterable[Any]) -> set[str]:
@@ -503,13 +512,13 @@ class GitHubIngest:
         self,
         names: list[str],
         *,
-        batch: int = 50,
+        batch: int = 25,
         concurrency: int = 5,
         pace: float = LOOKUP_PACE_SECONDS,
     ) -> dict[str, dict[str, Any] | None]:
         """Current metadata for known repositories, in one of three outcomes.
 
-        * A node: GitHub answered.
+        * A node: GitHub answered (fields with GraphQL errors are stripped).
         * None: GitHub reported NOT_FOUND, so our token can see no such repository.
         * No key at all: no answer. GitHub also sends null for a node that timed
           out or is blocked, so such a null is asked once more and then left out.
@@ -527,12 +536,19 @@ class GitHubIngest:
                 await steady.turn()
                 data = await self._post(build_lookup_query(chunk), {}, errors=errors)
             gone = _not_found_aliases(errors)
+            bad_fields = _errored_fields(errors)
             aliases = {name: f"r{i}" for i, name in enumerate(chunk)}
-            return {
-                name: data.get(alias)
-                for name, alias in aliases.items()
-                if data.get(alias) is not None or alias in gone
-            }
+            out: dict[str, dict[str, Any] | None] = {}
+            for name, alias in aliases.items():
+                node = data.get(alias)
+                if node is None:
+                    if alias in gone:
+                        out[name] = None
+                    continue
+                if isinstance(node, dict) and alias in bad_fields:
+                    node = {k: v for k, v in node.items() if k not in bad_fields[alias]}
+                out[name] = node
+            return out
 
         for _pass in range(2):
             pending = [name for name in names if name not in found]

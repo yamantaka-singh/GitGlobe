@@ -120,7 +120,11 @@ def merge(rows: Sequence[Row], fetched: Mapping[str, Row | None], today: str) ->
         fresh = row_from_github(row["name"], fetched[row["name"]], today)
         if fresh.get("missing") or row.get("missing"):
             return fresh
-        return {**fresh, **{field: row[field] for field in KEPT_FIELDS}}
+        merged = {**fresh, **{field: row[field] for field in KEPT_FIELDS}}
+        for signal in ("goodFirstIssues", "hasContributing"):
+            if signal not in merged and signal in row:
+                merged[signal] = row[signal]
+        return merged
 
     return [pick(row) for row in rows]
 

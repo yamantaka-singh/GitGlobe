@@ -91,6 +91,10 @@ describe('buildData', () => {
     ['line that is not JSON', () => [header(101), '{oops', ...rows()], /line 2 is not valid JSON/],
     ['blank line', () => [header(101), '', ...rows()], /line 2 is not valid JSON/],
     ['row with a bad field', () => [header(101), { ...row('org/repo0'), stars: -1 }], /line 2 is not a repository row/],
+    ['row with negative goodFirstIssues', () => [header(101), { ...row('org/repo0'), goodFirstIssues: -1 }], /line 2 is not a repository row/],
+    ['row with float goodFirstIssues', () => [header(101), { ...row('org/repo0'), goodFirstIssues: 1.5 }], /line 2 is not a repository row/],
+    ['row with bool goodFirstIssues', () => [header(101), { ...row('org/repo0'), goodFirstIssues: true }], /line 2 is not a repository row/],
+    ['row with string hasContributing', () => [header(101), { ...row('org/repo0'), hasContributing: 'yes' }], /line 2 is not a repository row/],
     ['row with a bad date', () => [header(101), { ...row('org/repo0'), checkedAt: 'today' }], /line 2 is not a repository row/],
   ];
 
