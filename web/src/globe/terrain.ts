@@ -101,11 +101,17 @@ const COMMON = /* glsl */ `
     return v;
   }
 
-  // The rough map, looked up off to one side so that its borders break up.
+  // Sharp fracture ridge: 0 on dark plates, 1 along angular glowing seams.
+  float ridgeNoise(vec3 p) {
+    return 1.0 - abs(2.0 * noise(p) - 1.0);
+  }
+
+  // The rough map, looked up off to one side with angular fracture jitter so borders snap cleanly.
   vec2 rough(vec3 d) {
     vec3 torn = vec3(noise(d * 13.0), noise(d * 13.0 + 31.0), noise(d * 13.0 + 67.0)) - 0.5;
-    vec3 fine = vec3(noise(d * 41.0), noise(d * 41.0 + 19.0), noise(d * 41.0 + 53.0)) - 0.5;
-    d = normalize(d + torn * 0.07 + fine * 0.03);
+    vec3 fine = vec3(noise(d * 39.0), noise(d * 39.0 + 19.0), noise(d * 39.0 + 53.0)) - 0.5;
+    vec3 shard = abs(vec3(noise(d * 91.0), noise(d * 91.0 + 13.0), noise(d * 91.0 + 47.0)) - 0.5) - 0.25;
+    d = normalize(d + torn * 0.068 + fine * 0.028 + shard * 0.014);
     vec2 uv = vec2(fract(atan(d.z, d.x) / (2.0 * PI)), acos(clamp(d.y, -1.0, 1.0)) / PI);
     return vec2(floor(texture2D(uOwner, uv).r * 255.0 + 0.5), texture2D(uInside, uv).r);
   }
@@ -116,9 +122,16 @@ const COMMON = /* glsl */ `
     inside = r.y;
     vec4 kind = uKind[land];
     form = ground(d * kind.x + float(land) * 7.3, kind.y);
-    // A cliff down into the rift, then the land's own ground.
-    float shelf = smoothstep(0.06, 0.3, inside);
-    return shelf * (0.5 + kind.z * (0.75 * form + 0.35 * craters(d * 6.5) + 0.12 * craters(d * 17.0)));
+    // Stepped horst-and-graben tectonic fault: shattered uplifted rim, steep basalt cliff,
+    // narrow faulted ledge, and recessed abyssal canyon floor.
+    float rimBreak = noise(d * 52.0) * 0.6 + noise(d * 118.0) * 0.4;
+    float edge = inside + (rimBreak - 0.5) * 0.14;
+    float lowerWall = smoothstep(0.075, 0.16, edge);
+    float upperWall = smoothstep(0.21, 0.34, edge);
+    float shelf = lowerWall * 0.42 + upperWall * 0.58;
+    float shoulder = smoothstep(0.22, 0.34, edge) * smoothstep(0.62, 0.36, edge) * (0.065 + 0.055 * noise(d * 29.0));
+    float chasmFloor = (1.0 - lowerWall) * 0.08 * noise(d * 64.0);
+    return chasmFloor + shoulder + shelf * (0.48 + kind.z * (0.75 * form + 0.35 * craters(d * 6.5) + 0.12 * craters(d * 17.0)));
   }
 `;
 
@@ -131,8 +144,15 @@ const GROUND_FRAG = /* glsl */ `
     vec3 rgb = mix(uLow[land], uHigh[land], smoothstep(0.2, 0.85, form));
     // Patches of the same ground, lighter and darker.
     rgb *= 0.78 + 0.44 * ground(d * 3.1 + 40.0, 0.0);
-    // Scorched along the rifts.
-    rgb *= mix(0.25, 1.0, smoothstep(0.1, 0.62, inside));
+    // Scorched soot/ash margin fading into a chilled dark basalt lip and pitch-black chasm floor.
+    float rimBreak = noise(d * 48.0) * 0.65 + noise(d * 110.0) * 0.35;
+    float edge = inside + (rimBreak - 0.5) * 0.12;
+    float soot = smoothstep(0.24, 0.58, edge);
+    float grey = dot(rgb, vec3(0.3, 0.55, 0.15));
+    rgb = mix(vec3(grey * 0.34, grey * 0.29, grey * 0.26), rgb, soot);
+    vec3 basaltLip = vec3(0.055, 0.05, 0.048) * (0.75 + 0.5 * noise(d * 84.0));
+    rgb = mix(basaltLip, rgb, smoothstep(0.13, 0.28, edge));
+    rgb = mix(vec3(0.015, 0.012, 0.011), rgb, smoothstep(0.06, 0.13, edge));
     gl_FragColor = vec4(rgb, inside);
   }
 `;
@@ -149,13 +169,29 @@ const SHAPE_FRAG = /* glsl */ `
     float h = heightAt(d, land, inside, form);
     float ha = heightAt(normalize(d + a * uStep), l2, i2, f2);
     float hb = heightAt(normalize(d + b * uStep), l2, i2, f2);
-    vec3 n = normalize(d - 0.03 / uStep * ((ha - h) * a + (hb - h) * b));
+    // Sharper normals along the fractured canyon walls so directional light carves real cliffs.
+    float cliffGain = mix(0.055, 0.03, smoothstep(0.1, 0.45, inside));
+    vec3 n = normalize(d - cliffGain / uStep * ((ha - h) * a + (hb - h) * b));
 
-    // Cracks run out of the rifts, and some lands burn from inside.
-    float web = abs(noise(d * 21.0) + 0.5 * noise(d * 43.0) - 0.75);
-    float cracks = smoothstep(0.075, 0.0, web) * smoothstep(0.75, 0.1, inside);
-    float veins = smoothstep(0.05, 0.0, abs(noise(d * 15.0) + 0.5 * noise(d * 33.0) - 0.75)) * uKind[land].w;
-    float glow = max(max(smoothstep(0.24, 0.03, inside), cracks * 0.85), veins * 0.75);
+    // Normalized magma heat: variable-width primary fissure broken by cooling basalt crust rafts,
+    // plus forked secondary fault cracks radiating into the scorched rim.
+    float widthVar = 0.72 + 0.56 * noise(d * 27.0);
+    float chasm = smoothstep(0.24 * widthVar, 0.05, inside);
+    vec3 w = d * 36.0 + vec3(noise(d * 17.0), noise(d * 17.0 + 19.0), noise(d * 17.0 + 43.0)) * 1.1;
+    float platesA = ridgeNoise(w);
+    float platesB = ridgeNoise(TURN * w * 2.15 + 7.3);
+    float moltenSeam = smoothstep(0.42, 0.9, max(platesA, platesB * 0.85));
+    float openCore = smoothstep(0.11 * widthVar, 0.015, inside);
+    float mainMagma = chasm * mix(0.12 + 0.88 * moltenSeam, 0.68 + 0.32 * moltenSeam, openCore);
+
+    vec3 cw = d * 24.0 + vec3(noise(d * 12.0), noise(d * 12.0 + 23.0), noise(d * 12.0 + 51.0)) * 0.9;
+    float fault1 = smoothstep(0.91, 0.992, ridgeNoise(cw));
+    float fault2 = smoothstep(0.93, 0.996, ridgeNoise(TURN * cw * 1.9 + 11.7));
+    float cracks = max(fault1, fault2 * 0.78) * smoothstep(0.68, 0.08, inside);
+
+    vec3 vw = d * 17.0 + vec3(noise(d * 9.0 + 5.0), noise(d * 9.0 + 29.0), noise(d * 9.0 + 61.0)) * 0.75;
+    float veins = smoothstep(0.915, 0.99, ridgeNoise(vw)) * uKind[land].w;
+    float glow = clamp(max(max(mainMagma, cracks * 0.88), veins * 0.75), 0.0, 1.0);
     gl_FragColor = vec4(n * 0.5 + 0.5, glow);
   }
 `;
